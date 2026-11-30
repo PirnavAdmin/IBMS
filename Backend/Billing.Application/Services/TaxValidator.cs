@@ -6,6 +6,30 @@ namespace Billing.Application.Services;
 
 public static class TaxValidator
 {
+    private const int MinSupportedYear = 1900;
+    private const int MaxSupportedYear = 9999;
+
+    private static void ValidateEffectiveDates(DateTime? effectiveFrom, DateTime? effectiveTo, List<string> errors)
+    {
+        var validFrom = !effectiveFrom.HasValue || (effectiveFrom.Value.Year >= MinSupportedYear && effectiveFrom.Value.Year <= MaxSupportedYear);
+        var validTo = !effectiveTo.HasValue || (effectiveTo.Value.Year >= MinSupportedYear && effectiveTo.Value.Year <= MaxSupportedYear);
+
+        if (!validFrom)
+        {
+            errors.Add($"EffectiveFrom date must have a 4-digit year between {MinSupportedYear} and {MaxSupportedYear}.");
+        }
+
+        if (!validTo)
+        {
+            errors.Add($"EffectiveTo date must have a 4-digit year between {MinSupportedYear} and {MaxSupportedYear}.");
+        }
+
+        if (validFrom && validTo && effectiveFrom.HasValue && effectiveTo.HasValue && effectiveTo.Value < effectiveFrom.Value)
+        {
+            errors.Add("EffectiveTo date cannot be earlier than EffectiveFrom date.");
+        }
+    }
+
     private static readonly HashSet<string> ValidTaxTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "GST", "CGST", "SGST", "IGST", "VAT", "Custom"
@@ -74,10 +98,7 @@ public static class TaxValidator
             errors.Add("Priority must be greater than or equal to 1.");
         }
 
-        if (request.EffectiveFrom.HasValue && request.EffectiveTo.HasValue && request.EffectiveTo.Value < request.EffectiveFrom.Value)
-        {
-            errors.Add("EffectiveTo date cannot be earlier than EffectiveFrom date.");
-        }
+        ValidateEffectiveDates(request.EffectiveFrom, request.EffectiveTo, errors);
 
         return errors;
     }
@@ -131,10 +152,7 @@ public static class TaxValidator
             errors.Add("Priority must be greater than or equal to 1.");
         }
 
-        if (request.EffectiveFrom.HasValue && request.EffectiveTo.HasValue && request.EffectiveTo.Value < request.EffectiveFrom.Value)
-        {
-            errors.Add("EffectiveTo date cannot be earlier than EffectiveFrom date.");
-        }
+        ValidateEffectiveDates(request.EffectiveFrom, request.EffectiveTo, errors);
 
         return errors;
     }

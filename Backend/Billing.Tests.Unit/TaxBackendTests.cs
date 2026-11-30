@@ -228,6 +228,26 @@ public class TaxBackendTests
         Assert.Contains(errors, e => e.Contains("EffectiveTo date cannot be earlier"));
     }
 
+    [Theory]
+    [InlineData(1899)]
+    [InlineData(1)]
+    public void CreateTaxRate_YearOutsideSupportedRange_FailsValidation(int year)
+    {
+        var req = new CreateTaxRateRequest
+        {
+            Name = "Invalid Year Tax",
+            Code = $"YR_{year}",
+            TaxType = "GST",
+            Rate = 18.00m,
+            EffectiveFrom = new DateTime(year, 11, 9),
+            EffectiveTo = new DateTime(year, 12, 3)
+        };
+
+        var errors = TaxValidator.ValidateCreateRate(req);
+        Assert.Contains(errors, e => e.Contains("EffectiveFrom date must have a 4-digit year between 1900 and 9999."));
+        Assert.Contains(errors, e => e.Contains("EffectiveTo date must have a 4-digit year between 1900 and 9999."));
+    }
+
     #endregion
 
     #region 2. IBMSBE-002: GET / PUT Tax Settings & Rates Endpoints

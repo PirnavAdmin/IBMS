@@ -87,25 +87,116 @@ export function getLiveTaxRateError(rate) {
   return validateTaxRate(raw);
 }
 
-export function validateTax(values) {
+export const TAX_DATE_MIN_YEAR = 1900;
+export const TAX_DATE_MAX_YEAR = 9999;
+export const TAX_DATE_MIN = `${TAX_DATE_MIN_YEAR}-01-01`;
+export const TAX_DATE_MAX = `${TAX_DATE_MAX_YEAR}-12-31`;
+
+function extractDateYear(raw) {
+  const isoMatch = /^([+-]?\d+)-(\d{1,2})-(\d{1,2})$/.exec(raw);
+  if (isoMatch && !/^\d{1,2}-\d{1,2}-\d{5,}$/.test(raw)) {
+    return isoMatch[1];
+  }
+  const dmyMatch = /^\d{1,2}[-/]\d{1,2}[-/]([+-]?\d+)$/.exec(raw);
+  if (dmyMatch) {
+    return dmyMatch[1];
+  }
+  return null;
+}
+
+export function isValidTaxDate(value) {
+  const raw = String(value ?? '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < TAX_DATE_MIN_YEAR || year > TAX_DATE_MAX_YEAR) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    Number.isFinite(dt.getTime()) &&
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() + 1 === month &&
+    dt.getUTCDate() === day
+  );
+}
+
+export function validateTaxDate(value, { label = 'Effective from', required = false, badInput = false } = {}) {
+  const raw = String(value ?? '').trim();
+  if (badInput) {
+    return `${label} must be a valid date with a 4-digit year (${TAX_DATE_MIN_YEAR}-${TAX_DATE_MAX_YEAR}).`;
+  }
+  if (!raw) {
+    return required ? `${label} is required.` : '';
+  }
+  const yearStr = extractDateYear(raw);
+  if (yearStr !== null) {
+    const yearNum = Number(yearStr);
+    if (!/^\d{4}$/.test(yearStr) || yearNum < TAX_DATE_MIN_YEAR || yearNum > TAX_DATE_MAX_YEAR) {
+      return `${label} year must be 4 digits between ${TAX_DATE_MIN_YEAR} and ${TAX_DATE_MAX_YEAR}.`;
+    }
+  }
+  if (!isValidTaxDate(raw)) {
+    return 'Enter a valid date.';
+  }
+  return '';
+}
+
+/** Validates date values while typing, deferring intermediate 1-3 digit browser year states (<1000) until blur or submit. */
+export function getLiveTaxDateError(value, { label = 'Effective from', badInput = false } = {}) {
+  if (badInput) {
+    return `${label} must be a valid date with a 4-digit year (${TAX_DATE_MIN_YEAR}-${TAX_DATE_MAX_YEAR}).`;
+  }
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const yearStr = extractDateYear(raw);
+  if (yearStr !== null && /^\d{4}$/.test(yearStr)) {
+    const yearNum = Number(yearStr);
+    if (yearNum > 0 && yearNum < 1000) {
+      return '';
+    }
+  }
+  return validateTaxDate(raw, { label, required: false, badInput: false });
+}
+
+export function validateTaxDateFields(values, { requireFrom = false, badInputs = {}, live = false } = {}) {
+  const errors = {};
+  const fromBad = Boolean(badInputs.effectiveFrom);
+  const toBad = Boolean(badInputs.effectiveTo);
+  const fromError = live && !fromBad
+    ? getLiveTaxDateError(values.effectiveFrom, { label: 'Effective from' })
+    : validateTaxDate(values.effectiveFrom, { label: 'Effective from', required: requireFrom, badInput: fromBad });
+  const toError = live && !toBad
+    ? getLiveTaxDateError(values.effectiveTo, { label: 'Effective to' })
+    : validateTaxDate(values.effectiveTo, { label: 'Effective to', required: false, badInput: toBad });
+
+  if (fromError) errors.effectiveFrom = fromError;
+  if (toError) {
+    errors.effectiveTo = toError;
+  } else if (
+    !fromError &&
+    isValidTaxDate(values.effectiveFrom) &&
+    isValidTaxDate(values.effectiveTo) &&
+    values.effectiveTo < values.effectiveFrom
+  ) {
+    errors.effectiveTo = 'End date cannot be earlier than start date.';
+  }
+  return errors;
+}
+
+export function validateTax(values, badInputs = {}) {
   const errors = {};
   const nameError = validateTaxName(values.name);
   if (nameError) errors.name = nameError;
   const codeError = validateTaxCode(values.code);
   if (codeError) errors.code = codeError;
-  for (const [key, label] of [['effectiveFrom', 'Effective from']]) {
-    if (!String(values[key] ?? '').trim()) errors[key] = `${label} is required.`;
-  }
   if (!TAX_TYPES.includes(values.type)) errors.type = 'Select a tax type.';
   const rateError = validateTaxRate(values.rate);
   if (rateError) errors.rate = rateError;
   if (String(values.priority).trim() === '' || !Number.isSafeInteger(Number(values.priority)) || Number(values.priority) < 1) errors.priority = 'Enter a whole number starting from 1.';
   if (!['Inclusive', 'Exclusive'].includes(values.calculation)) errors.calculation = 'Select a calculation method.';
   if (!['Active', 'Inactive'].includes(values.status)) errors.status = 'Select a status.';
-  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
-  if (values.effectiveFrom && !validDate(values.effectiveFrom)) errors.effectiveFrom = 'Enter a valid date.';
-  if (values.effectiveTo && !validDate(values.effectiveTo)) errors.effectiveTo = 'Enter a valid date.';
-  else if (values.effectiveTo && values.effectiveTo < values.effectiveFrom) errors.effectiveTo = 'End date cannot be earlier than start date.';
+  Object.assign(errors, validateTaxDateFields(values, { requireFrom: true, badInputs, live: false }));
   return errors;
 }
 

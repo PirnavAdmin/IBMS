@@ -37,6 +37,11 @@ export function NotificationTemplates() {
   const [actionError, setActionError] = useState(null);
   const locked = useRef(false);
   const query = useQuery({ queryKey: ['notification-templates', filters], queryFn: ({ signal }) => notificationService.getTemplates(filters, { signal }), retry: false });
+  const totalTemplates = query.data?.length || 0;
+  const maxPage = Math.max(1, Math.ceil(totalTemplates / pageSize));
+  useEffect(() => {
+    if (query.data && page > maxPage) setPage(maxPage);
+  }, [query.data, page, maxPage]);
   const confirm = value => { setActionError(null); setConfirmation(value); };
   const perform = async () => {
     if (locked.current) return;

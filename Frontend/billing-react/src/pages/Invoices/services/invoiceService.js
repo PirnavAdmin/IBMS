@@ -345,11 +345,19 @@ export const invoiceService = {
     return response.data;
   },
   discountSettings: () => phase5Api.getDiscountConfiguration(),
-  validateDiscount: (value, invoiceAmount) =>
+  discountRules: () =>
+    phase5Api.getDiscountRules(1, 100).then((res) => (Array.isArray(res?.items) ? res.items : [])),
+  validateDiscount: (value, invoiceAmount, options = undefined) =>
     phase5Api.validateMaximumDiscount({
       value,
       discountType: "Fixed",
       invoiceAmount,
+      ...(options?.isManualOverride
+        ? {
+            isManualOverride: true,
+            overrideReason: options.overrideReason || null,
+          }
+        : {}),
     }),
   charges: () => phase5Api.getCharges(),
   calculateCharges: (subtotal, ids) =>

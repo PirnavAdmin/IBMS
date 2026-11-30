@@ -107,9 +107,10 @@ export const validateDiscountConfiguration = (form) => {
   return errors;
 };
 
-export const validateRolePermissions = (roles) => roles.reduce((errors, role) => {
+export const validateRolePermissions = (roles, maximumType = null) => roles.reduce((errors, role) => {
   if (!validStatus(role.status)) errors[role.id] = 'Role status must be Active or Inactive.';
   else if (!Number.isFinite(Number(role.maximum)) || Number(role.maximum) < 0) errors[role.id] = 'Maximum must be a non-negative number.';
+  else if (maximumType === 'Percentage' && role.canApply && Number(role.maximum) > 100) errors[role.id] = 'Maximum percentage cannot exceed 100%.';
   return errors;
 }, {});
 

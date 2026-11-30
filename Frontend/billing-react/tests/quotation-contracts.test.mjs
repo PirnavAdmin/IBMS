@@ -446,3 +446,37 @@ test('QuotationForm displays auto-filled read-only HSN/SAC column from selected 
  assert.equal(hsnInputs[1].props.value,'');
  assert.equal(hsnInputs[1].props.placeholder,'N/A');
 });
+test('quotation preview company info header aligns contact rows cleanly without overlapping diagonal stripe',async()=>{
+ const source=await readFile(new URL('../src/pages/Quotations/styles/quotations.css',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/112deg/);
+ assert.match(source,/\.invoice-design-sheet,\s*\.invoice-design-sheet \* \{\s*box-sizing: border-box;\s*\}/);
+ assert.match(source,/\.invoice-brand-block \{ width: 41%; flex: 0 0 41%; gap: 12px; \}/);
+ assert.match(source,/\.invoice-brand-contact \{\s*width: 47%;\s*flex: 0 0 47%;\s*min-width: 0;\s*margin-left: auto;[\s\S]*?padding: 2px 0 2px 32px;\s*box-sizing: border-box;/);
+ assert.match(source,/\.invoice-contact-row \{\s*display: grid;\s*grid-template-columns: 16px minmax\(0, 1fr\);\s*align-items: start;\s*column-gap: 8px;/);
+ assert.match(source,/\.invoice-contact-symbol \{\s*width: 16px;\s*height: 17px;/);
+ assert.match(source,/\.invoice-contact-text \{\s*min-width: 0;\s*overflow-wrap: anywhere;\s*word-break: normal;/);
+ assert.match(source,/\.invoice-design-sheet \.invoice-brand-header \{\s*background: linear-gradient\(108deg, #fff 0 44\.5%, var\(--quotation-orange\) 44\.5% 48%, var\(--quotation-sample\) 48% 100%\);/);
+ assert.match(source,/@media \(max-width: 760px\) \{[\s\S]*?\.invoice-brand-block \{ width: 100%; flex: none; \}[\s\S]*?\.invoice-brand-contact \{ width: 100%; flex: none; margin-left: 0; padding: 4px 0 0; \}/);
+ assert.match(source,/\.quotation-print-sheet \.invoice-contact-row \{ display: grid !important; grid-template-columns: 3mm minmax\(0, 1fr\) !important; column-gap: 1\.5mm !important; align-items: start !important; \}/);
+});
+
+test('quotation discount validation enforces invoice-level setting and charge bounds apply min and max limits',async()=>{
+ const {validateQuotationDiscounts}=await load('../src/pages/Quotations/utils/quotationDiscount.js',{'../../Settings/services/phase5Api':{phase5Api:{getDiscountConfiguration:async()=>({status:'Active',allowLineLevel:true,allowInvoiceLevel:false}),validateMaximumDiscount:async()=>({isValid:true})}}});
+ await assert.rejects(validateQuotationDiscounts(form().items,{type:'fixed',value:15}),/Invoice-level discounts are not enabled/);
+
+ const {quotationChargeSelection}=await load('../src/pages/Quotations/components/QuotationForm.jsx');
+ const configs=[
+  {id:21,name:'Handling',code:'HANDLING',value:10,calculationType:'Percentage',minInvoiceAmount:500,maxChargeAmount:40},
+ ];
+ const selected=quotationChargeSelection(configs,'21');
+ assert.equal(selected.minInvoiceAmount,500);
+ assert.equal(selected.maxChargeAmount,40);
+
+ const smallTotals=quotationTotals([{id:'i1',quantity:1,unitPrice:200}],undefined,[selected]);
+ assert.equal(smallTotals.chargesAmount,0);
+ const cappedTotals=quotationTotals([{id:'i1',quantity:1,unitPrice:1000}],undefined,[selected]);
+ assert.equal(cappedTotals.chargesAmount,40);
+
+ const mgmtSource=await readFile(new URL('../src/pages/Quotations/QuotationManagement.jsx',import.meta.url),'utf8');
+ assert.match(mgmtSource,/await validateQuotationDiscounts\(q\.items,\s*q\.invoiceDiscount\)/);
+});

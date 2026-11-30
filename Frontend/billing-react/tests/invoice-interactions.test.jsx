@@ -1576,3 +1576,113 @@ test('Send Invoice dialog toggle disables payment policy selection when OFF whil
     },
   );
 });
+
+test("Invoice form honors disabled line discounts, applies discount rule, sends manual override, and warns on charge min subtotal", async () => {
+  const validateCalls = [];
+  const savedPayloads = [];
+  const discountedInvoice = {
+    ...invoice,
+    items: [{ ...item, discountRate: 12 }],
+  };
+  await defaults(
+    {
+      get: async () => discountedInvoice,
+      discountSettings: async () => ({
+        status: "Active",
+        allowLineLevel: false,
+        allowInvoiceLevel: true,
+        allowManualOverride: true,
+        requireOverrideReason: true,
+        minimumReasonLength: 10,
+      }),
+      discountRules: async () => [
+        {
+          id: 5,
+          name: "Festive 15",
+          code: "FEST15",
+          type: "Percentage",
+          scope: "Invoice",
+          value: 15,
+          minInvoiceAmount: 50,
+          maxDiscountAmount: 10,
+          isActive: true,
+        },
+      ],
+      charges: async () => [
+        {
+          id: 9,
+          name: "Small Order Fee",
+          code: "MINFEE",
+          calculationType: "Fixed",
+          value: 50,
+          minInvoiceAmount: 500,
+          status: "Active",
+        },
+      ],
+      calculateCharges: async () => ({ totalCharges: 0 }),
+      validateDiscount: async (value, invoiceAmount, options) => {
+        validateCalls.push({ value, invoiceAmount, options });
+        return { isValid: true, message: "Accepted" };
+      },
+      save: async (_id, payload) => {
+        savedPayloads.push(payload);
+        return { ...discountedInvoice, ...payload, rowVersion: "v2" };
+      },
+    },
+    async () => {
+      const mounted = await mount(
+        <InvoiceForm />,
+        "/invoices/7/edit",
+        "/invoices/:id/edit",
+      );
+      try {
+        await flush(420);
+        // Line-level discount setting disabled -> line input displays 0 & helper text
+        const lineDiscInput = document.querySelector("#invoice-line-discount-1");
+        assert.equal(lineDiscInput.value, "0");
+        assert.match(mounted.host.textContent, /Line-level product discounts are currently disabled/);
+
+        // Apply active discount rule -> 15% of 100 = 15, capped by maxDiscountAmount 10
+        await input(document.querySelector('input[aria-label="Discount rule"]'), "5");
+        assert.match(mounted.host.textContent, /capped at/i);
+        const discountInput = [...document.querySelectorAll("input")].find(
+          (el) => el.closest("div")?.parentElement?.textContent?.includes("Invoice discount (fixed"),
+        );
+        assert.equal(discountInput.value, "10");
+
+        // Apply charge below minInvoiceAmount -> notice surfaced
+        await input(document.querySelector('input[aria-label="Configured charge"]'), "9");
+        await click(button("Apply charge"));
+        await flush();
+        assert.match(mounted.host.textContent, /applies only for subtotals of/i);
+
+        // Enable manual override + short reason -> blocks save, valid reason -> passes override to validateDiscount
+        const overrideCheckbox = [...document.querySelectorAll('input[type="checkbox"]')].find((el) =>
+          el.closest("label")?.textContent?.includes("Manual discount override"),
+        );
+        assert.ok(overrideCheckbox);
+        await click(overrideCheckbox);
+        const reasonInput = [...document.querySelectorAll("input")].find(
+          (el) => el.closest(".MuiFormControl-root")?.textContent?.includes("Override reason"),
+        );
+        assert.ok(reasonInput);
+        await input(reasonInput, "short");
+        await flush(420);
+        await click(button("Save Draft"));
+        await flush();
+        assert.equal(validateCalls.length, 0);
+        assert.match(mounted.host.textContent, /at least 10 characters/);
+
+        await input(reasonInput, "Approved VIP loyalty override");
+        await click(button("Save Draft"));
+        await flush();
+        assert.equal(validateCalls.length, 1);
+        assert.equal(validateCalls[0].options?.isManualOverride, true);
+        assert.equal(validateCalls[0].options?.overrideReason, "Approved VIP loyalty override");
+        assert.equal(savedPayloads.at(-1).items[0].discountRate, 0);
+      } finally {
+        await mounted.close();
+      }
+    },
+  );
+});

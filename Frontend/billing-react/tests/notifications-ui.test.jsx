@@ -563,3 +563,34 @@ test('Template and history tables attach the border class to Ant tables with int
     } finally { await ui.close(); }
   }
 });
+
+test('Deleting the last template on page 2 clamps page back to page 1 cleanly', async () => {
+  let rows = Array.from({ length: 11 }, (_, i) => ({
+    ...template,
+    id: 100 + i,
+    name: `Template ${i + 1}`,
+  }));
+  const ui = await mount(rootPath, (call) => {
+    if (call.url.endsWith('/notification-templates') && call.method === 'get') return envelope([...rows]);
+    if (call.method === 'delete') {
+      const deletedId = Number(call.url.split('/').pop());
+      rows = rows.filter((r) => r.id !== deletedId);
+      return envelope(true);
+    }
+    return undefined;
+  });
+  try {
+    await until(() => ui.host.textContent.includes('Template 1'));
+    assert.match(ui.host.textContent, /Showing 1–10 of 11 templates/);
+    await click(ui.host.querySelector('button[aria-label="Go to page 2"]') || button('2', ui.host));
+    await until(() => ui.host.textContent.includes('Template 11'));
+    await click(ui.host.querySelector('[aria-label="Actions for Template 11"]'));
+    await until(() => [...document.querySelectorAll('[role="menuitem"]')].some((item) => item.textContent === 'Delete'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Delete'));
+    await click(button('Delete Template'));
+    await until(() => ui.host.textContent.includes('Showing 1–10 of 10 templates'));
+    assert.match(ui.host.textContent, /Template 1/);
+  } finally {
+    await ui.close();
+  }
+});
