@@ -13,7 +13,16 @@ export function printDocument(report, id = 'billing-print-document') {
     printWindow.focus();
     printWindow.print();
   };
-  frame.srcdoc = report;
+  const sharedPrintStyles = `<style>@media print {
+    html, body { width: 100% !important; min-width: 0 !important; overflow: visible !important; }
+    *, *::before, *::after { box-sizing: border-box !important; }
+    img, svg, canvas, table { max-width: 100% !important; }
+    table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+    th, td { white-space: normal !important; overflow-wrap: anywhere !important; }
+  }</style>`;
+  frame.srcdoc = report.includes('</head>')
+    ? report.replace('</head>', `${sharedPrintStyles}</head>`)
+    : `${sharedPrintStyles}${report}`;
   window.document.body.appendChild(frame);
 }
 

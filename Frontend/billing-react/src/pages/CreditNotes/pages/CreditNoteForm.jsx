@@ -19,7 +19,7 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
 import SavingsOutlined from '@mui/icons-material/SavingsOutlined';
 import { creditNoteService } from '../services/creditNoteService';
-import { calculateCredit, creditBalance, creditLineAmounts, creditQuantitiesForScope, eligibleCredit, invoiceLineWarnings, money, reconcileFullCredit, roundCurrency, validateCreditQuantity } from '../utils/creditNoteCalculations';
+import { calculateCredit, creditApplicationAmounts, creditBalance, creditLineAmounts, creditQuantitiesForScope, eligibleCredit, invoiceLineWarnings, money, reconcileFullCredit, roundCurrency, validateCreditQuantity } from '../utils/creditNoteCalculations';
 import { CreditNoteStatusBadge } from '../components/CreditNoteStatusBadge';
 import { DashboardErrorState } from '../../../components/dashboard/DashboardStates';
 import { WorkspacePagination } from '../../../components/WorkspacePagination';
@@ -111,6 +111,12 @@ export function CreditNoteForm() {
       && String(selectedInvoiceData.customerId) !== String(customerContextId)
       ? null
       : selectedInvoiceData;
+  const priorRefundsQuery = useQuery({
+    queryKey: ['creditNotes', 'invoiceRefundHistory', invoiceId],
+    queryFn: () => creditNoteService.getPreviouslyRefundedAmount(invoiceId),
+    enabled: Boolean(invoiceId && Number(selectedInvoice?.paid) > 0),
+    staleTime: 30000,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const refreshData = async () => {
     if (refreshing) return;
@@ -119,6 +125,7 @@ export function CreditNoteForm() {
       await Promise.all([
         invoicesQuery.refetch(),
         ...(invoiceId ? [selectedSummaryQuery.refetch()] : []),
+        ...(invoiceId && Number(selectedInvoice?.paid) > 0 ? [priorRefundsQuery.refetch()] : []),
         ...(id ? [noteQuery.refetch()] : []),
       ]);
     } finally {
@@ -148,6 +155,24 @@ export function CreditNoteForm() {
     { charges: selectedInvoice?.charges, rounding: selectedInvoice?.rounding },
   );
   const creditAmounts = creditBalance(eligibleAmount, totals.total);
+  const applicationAmounts = creditApplicationAmounts({
+    invoiceTotal: selectedInvoice?.total,
+    customerPaid: selectedInvoice?.paid,
+    outstandingBalance: selectedInvoice?.currentDue,
+    availableCredit: creditAmounts.availableCredit,
+    selectedCredit: totals.total,
+    previouslyRefunded: Number(selectedInvoice?.paid) > 0 ? priorRefundsQuery.data : 0,
+  });
+  const refundableDisplay = applicationAmounts.refundableAmount == null
+    ? priorRefundsQuery.isError ? 'Unavailable' : 'Checking…'
+    : money(applicationAmounts.refundableAmount, selectedInvoice?.currency);
+  const refundGuidance = Number(selectedInvoice?.paid) <= 0
+    ? 'No payments have been received. This credit reduces the outstanding invoice balance and does not represent a cash refund.'
+    : applicationAmounts.refundableAmount == null
+      ? priorRefundsQuery.isError
+        ? 'Prior refund history could not be loaded, so the refundable amount cannot be confirmed. Refresh to try again.'
+        : 'Refund eligibility is being checked against payments and refunds already recorded for this invoice.'
+      : `Credit note value and cash refund are separate. Up to ${refundableDisplay} is eligible for refund based on payments received and prior refunds; any refund is recorded separately.`;
   const invoiceWarnings = useMemo(() => selectedItems
     .flatMap((item) => invoiceLineWarnings(item, selectedInvoice?.currency).map((warning, index) => ({ id: `${item.id}-${index}`, description: item.description, warning }))), [selectedItems, selectedInvoice?.currency]);
   const isEditing = Boolean(id);
@@ -288,11 +313,14 @@ export function CreditNoteForm() {
             {invoiceWarnings.length > 0 && <div className="cn-tax-warning" role="alert"><strong>Invoice financial data needs review</strong><ul>{invoiceWarnings.map((item) => <li key={item.id}>{item.description}: {item.warning}</li>)}</ul></div>}
             <div className={`cn-eligibility-message ${totals.total > eligibleAmount ? 'warning' : ''}`}>
               <div className="cn-credit-balance-values">
-                <div><small>Available credit</small><strong>{money(creditAmounts.availableCredit, selectedInvoice?.currency)}</strong></div>
-                <div><small>Selected credit</small><strong>{money(creditAmounts.selectedCredit, selectedInvoice?.currency)}</strong></div>
-                <div><small>Customer paid</small><strong>{money(selectedInvoice?.paid, selectedInvoice?.currency)}</strong></div>
-                <div><small>Remaining credit</small><strong>{money(creditAmounts.remainingCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Invoice total</small><strong>{money(applicationAmounts.invoiceTotal, selectedInvoice?.currency)}</strong></div>
+                <div><small>Customer paid</small><strong>{money(applicationAmounts.customerPaid, selectedInvoice?.currency)}</strong></div>
+                <div><small>Outstanding balance</small><strong>{money(applicationAmounts.outstandingBalance, selectedInvoice?.currency)}</strong></div>
+                <div><small>Available credit</small><strong>{money(applicationAmounts.availableCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Outstanding after credit</small><strong>{money(applicationAmounts.outstandingAfterCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Refund eligible</small><strong>{refundableDisplay}</strong></div>
               </div>
+              <p className="cn-refund-guidance">{refundGuidance}</p>
               {totals.total > eligibleAmount && <span className="cn-eligibility-warning-detail">{type === 'Partial' ? 'Partial credit exceeds the current amount due by' : 'Credit exceeds invoice eligibility by'} {money(totals.total - eligibleAmount, selectedInvoice?.currency)}.</span>}
             </div>
           </div>}
@@ -313,8 +341,14 @@ export function CreditNoteForm() {
                 <div><small>Tax adjustment</small><strong>{money(totals.taxAmount, selectedInvoice?.currency)}</strong></div>
                 {totals.rounding !== 0 && <div><small>Rounding adjustment</small><strong>{money(totals.rounding, selectedInvoice?.currency)}</strong></div>}
                 <div className="cn-review-calculation-total"><small>Total credit</small><strong>{money(totals.total, selectedInvoice?.currency)}</strong></div>
-                <div><small>Remaining credit</small><strong>{money(creditAmounts.remainingCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Invoice total</small><strong>{money(applicationAmounts.invoiceTotal, selectedInvoice?.currency)}</strong></div>
+                <div><small>Customer paid</small><strong>{money(applicationAmounts.customerPaid, selectedInvoice?.currency)}</strong></div>
+                <div><small>Outstanding balance</small><strong>{money(applicationAmounts.outstandingBalance, selectedInvoice?.currency)}</strong></div>
+                <div><small>Available credit</small><strong>{money(applicationAmounts.availableCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Outstanding after credit</small><strong>{money(applicationAmounts.outstandingAfterCredit, selectedInvoice?.currency)}</strong></div>
+                <div><small>Refund eligible</small><strong>{refundableDisplay}</strong></div>
               </div>
+              <p className="cn-refund-guidance">{refundGuidance}</p>
             </section>
             <div className="cn-review-reason"><small>Reason · {reason}</small><span className="cn-review-reason-scope">Applies to all credited items above</span><p>{reasonNote}</p></div>
           </div>}

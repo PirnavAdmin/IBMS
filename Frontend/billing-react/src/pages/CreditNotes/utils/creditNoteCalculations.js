@@ -43,6 +43,33 @@ export const creditBalance = (available, selected) => {
   };
 };
 
+export const creditApplicationAmounts = ({
+  invoiceTotal = 0,
+  customerPaid = 0,
+  outstandingBalance = 0,
+  availableCredit = 0,
+  selectedCredit = 0,
+  previouslyRefunded,
+} = {}) => {
+  const selected = roundCurrency(Math.max(0, Number(selectedCredit) || 0));
+  const paid = roundCurrency(Math.max(0, Number(customerPaid) || 0));
+  const priorRefundsKnown = paid <= 0 || (previouslyRefunded != null && Number.isFinite(Number(previouslyRefunded)));
+  const unrefundedPaidAmount = priorRefundsKnown
+    ? Math.max(0, paid - Math.max(0, Number(previouslyRefunded) || 0))
+    : 0;
+
+  return {
+    invoiceTotal: roundCurrency(Math.max(0, Number(invoiceTotal) || 0)),
+    customerPaid: paid,
+    outstandingBalance: roundCurrency(Math.max(0, Number(outstandingBalance) || 0)),
+    availableCredit: roundCurrency(Math.max(0, Number(availableCredit) || 0)),
+    selectedCredit: selected,
+    outstandingAfterCredit: roundCurrency(Math.max(0, Number(outstandingBalance) - selected)),
+    refundableAmount: priorRefundsKnown ? roundCurrency(Math.min(selected, unrefundedPaidAmount)) : null,
+    priorRefundsKnown,
+  };
+};
+
 export const validateRefundAmount = (value, remaining) => {
   const raw = String(value ?? '').trim();
   if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw)) {

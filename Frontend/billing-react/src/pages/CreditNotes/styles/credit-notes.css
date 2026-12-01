@@ -326,6 +326,8 @@ body:has(.cn-form-page) { overflow: hidden; }
 .cn-credit-balance-values small { color: #547258; font-size: .68rem; font-weight: 700; }
 .cn-credit-balance-values strong { overflow-wrap: anywhere; }
 .cn-eligibility-message.warning .cn-credit-balance-values small { color: #814a1e; }
+.cn-refund-guidance { margin: 10px 0 0; color: #547258; font-size: .72rem; font-weight: 500; line-height: 1.5; }
+.cn-eligibility-message.warning .cn-refund-guidance { color: #814a1e; }
 .cn-eligibility-warning-detail { display: block; margin-top: 8px; font-size: .72rem; }
 .cn-tax-warning { margin: 0 0 12px; padding: 10px 13px; border: 1px solid #e4c39e; border-left: 4px solid #b36a28; border-radius: 8px; background: #fff7eb; color: #70451f; font-size: .72rem; line-height: 1.45; }
 .cn-tax-warning strong { display: block; margin-bottom: 4px; font-size: .76rem; }
@@ -346,12 +348,13 @@ body:has(.cn-form-page) { overflow: hidden; }
 .cn-review-header .cn-type-pill { flex: 0 0 auto; }
 .cn-review-calculation { margin-top: 14px; padding: 13px; border: 1px solid #e7d9ca; border-radius: 10px; background: #fcf8f3; }
 .cn-review-calculation h3 { margin-bottom: 10px; color: #68472d; font-size: .82rem; }
-.cn-review-calculation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 9px; }
+.cn-review-calculation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .cn-review-calculation-grid > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 9px 10px; border: 1px solid #eee2d5; border-radius: 8px; background: #fffdf9; }
 .cn-review-calculation-grid small { color: #887665; font-size: .68rem; }
 .cn-review-calculation-grid strong { color: #573923; font-size: .86rem; font-variant-numeric: tabular-nums; }
 .cn-review-calculation-grid .cn-review-calculation-total { border-color: #d9e5d6; background: #f1f7ef; }
 .cn-review-calculation-total small,.cn-review-calculation-total strong { color: #49653f; }
+.cn-refund-guidance { margin: 10px 0 0; color: #6d5a46; font-size: .72rem; line-height: 1.5; }
 .cn-review-reason { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; margin-top: 14px; padding: 13px; border: 1px solid #eee2d5; border-radius: 9px; background: #fffaf5; }
 .cn-review-reason small { color: #765333; font-size: .74rem; font-weight: 750; }
 .cn-review-reason-scope { color: #8b7866; font-size: .68rem; text-align: right; }
@@ -538,6 +541,7 @@ body:has(.cn-form-page) { overflow: hidden; }
   .cn-form-layout-items { grid-template-columns: minmax(0, 1fr); }
   .cn-form-page .cn-lines-table:not(.cn-review-lines-table) .MuiTable-root { min-width: 0 !important; }
   .cn-credit-balance-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cn-review-calculation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cn-form-section { min-height: 0; padding: 17px; }
   .cn-source-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cn-stepper { column-gap: 4px; padding: 10px 6px; }
@@ -560,6 +564,7 @@ body:has(.cn-form-page) { overflow: hidden; }
 }
 @media (max-width: 480px) {
   .cn-credit-balance-values { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cn-review-calculation-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) { .cn-export-layout,.cn-form-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) {
