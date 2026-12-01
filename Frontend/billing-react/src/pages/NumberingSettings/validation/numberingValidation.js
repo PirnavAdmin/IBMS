@@ -16,7 +16,6 @@ export const DOCUMENT_TYPE_CARDS = [
   { id: 'Invoice', title: 'Invoice', description: 'Customer invoices' },
   { id: 'Credit Note', title: 'Credit Note', description: 'Credit documents' },
   { id: 'Payment Receipt', title: 'Payment Receipt', description: 'Payment receipts' },
-  { id: 'Debit Note', title: 'Debit Note', description: 'Debit documents' },
   { id: 'Quotation', title: 'Quotation', description: 'Sales quotations' },
 ];
 

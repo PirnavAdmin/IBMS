@@ -10,7 +10,7 @@ import {
 import { mapPayment, unwrapPayment } from "../../Payments/paymentService";
 import { phase5Api } from "../../Settings/services/phase5Api";
 import { hasPermission } from "../../../utils/permissionUtils";
-import { transportErrorMessage } from "../../../../billing-api-client/transportError.js";
+import { transportErrorMessage } from "../../../../../billing-api-client/transportError.js";
 export const INVOICE_STATUSES = [
   "Draft",
   "Issued",

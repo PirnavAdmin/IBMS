@@ -33,6 +33,7 @@ export function ProductFilters({ search, onSearch, params, onChange, categories,
   const sortSelectProps = useProductSelectProps();
 
   const sortValue = getSortValue(params.sortBy, params.sortOrder);
+  const selectedCategory = categories.find(category => String(category.id) === String(params.category));
 
   const handleSortChange = (value) => {
     if (!value) {
@@ -63,7 +64,7 @@ export function ProductFilters({ search, onSearch, params, onChange, categories,
         <MenuItem key={`${o.sortBy}:${o.sortOrder}`} value={`${o.sortBy}:${o.sortOrder}`}>{o.label}</MenuItem>
       ))}
     </FilterSelectField>
-    <FilterSelectField label="Category" disabled={categoriesLoading} select SelectProps={categorySelectProps} size="small" inputProps={{ 'aria-label': 'Filter products by category' }} value={params.category || ALL_CATEGORIES} onChange={event => onChange({ category: event.target.value === ALL_CATEGORIES ? '' : event.target.value })}>
+    <FilterSelectField label="Category" className="product-category-filter" disabled={categoriesLoading} select SelectProps={{ ...categorySelectProps, SelectDisplayProps: { title: selectedCategory?.name || 'All Categories' } }} size="small" inputProps={{ 'aria-label': 'Filter products by category' }} value={params.category || ALL_CATEGORIES} onChange={event => onChange({ category: event.target.value === ALL_CATEGORIES ? '' : event.target.value })}>
       <MenuItem value={ALL_CATEGORIES}>All Categories</MenuItem>{categories.map(category => <MenuItem key={category.id} value={String(category.id)}>{category.name}</MenuItem>)}
     </FilterSelectField>
     <FilterSelectField label="Status" select SelectProps={statusSelectProps} size="small" inputProps={{ 'aria-label': 'Filter products by status' }} value={params.status || ALL_STATUSES} onChange={event => onChange({ status: event.target.value === ALL_STATUSES ? '' : event.target.value })}>

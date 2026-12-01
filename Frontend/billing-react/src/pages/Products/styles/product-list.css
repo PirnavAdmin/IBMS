@@ -148,6 +148,12 @@
   border-radius: 8px;
   font-size: 0.85rem;
 }
+.product-list-page .product-category-filter .MuiSelect-select {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .product-list-page .product-filters .MuiOutlinedInput-root,
 .product-list-page .product-filters .MuiInputBase-root:has(.MuiSelect-select),
 .product-list-page .product-filters .ibms-filter-select .MuiOutlinedInput-root {

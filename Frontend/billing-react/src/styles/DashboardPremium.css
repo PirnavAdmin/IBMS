@@ -139,7 +139,7 @@
 .premium-actions .premium-action-product i { background: #e5e2f4; color: #6554a0; }
 .premium-actions .premium-action-credit i { background: #f4e1e4; color: #a34f5d; }
 .premium-analytics, .premium-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.premium-analytics { margin-bottom: 14px; align-items: stretch; }
+.premium-analytics { margin-bottom: 14px; align-items: start; }
 .premium-analytics > .premium-panel { display: flex; flex-direction: column; }
 .premium-analytics > .premium-panel > header { min-height: 44px; flex-shrink: 0; }
 .premium-analytics > .premium-panel > .premium-empty { flex: 1; display: grid; place-content: center; }
@@ -454,7 +454,8 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 
 
 /* Keep the graph cards and their disclosure footers aligned as content varies. */
-.premium-analytics > .premium-panel > :is(.premium-chart-data, .premium-outstanding-details) { margin-top: auto; }
+.premium-analytics > .premium-panel > .premium-chart-data { margin-top: 8px; }
+.premium-analytics > .premium-panel > .premium-outstanding-details { margin-top: 8px; }
 
 /* Quiet, consistently spaced billing summary cards with balanced visual hierarchy. */
 .app-layout .premium-dashboard .premium-kpis .premium-stat {
