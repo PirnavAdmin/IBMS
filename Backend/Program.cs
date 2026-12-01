@@ -56,10 +56,18 @@ builder.Services.AddControllers()
 // ============================================================
 // CORS
 // ============================================================
-builder.WebHost.UseUrls("https://localhost:7117", "http://localhost:5271");
-Billing.Application.Common.AppUrlResolver.Configure(
-    builder.Configuration["AppUrls:FrontendBaseUrl"],
-    builder.Configuration["AppUrls:ApiBaseUrl"]
+builder.WebHost.UseUrls("https://localhost:7117", "http://*:5271");
+void SyncAppUrls()
+{
+    Billing.Application.Common.AppUrlResolver.Configure(
+        builder.Configuration["AppUrls:FrontendBaseUrl"],
+        builder.Configuration["AppUrls:ApiBaseUrl"]
+    );
+}
+SyncAppUrls();
+Microsoft.Extensions.Primitives.ChangeToken.OnChange(
+    () => ((IConfiguration)builder.Configuration).GetReloadToken(),
+    SyncAppUrls
 );
 
 builder.Services.AddCors(options =>

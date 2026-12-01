@@ -112,11 +112,11 @@ public class EmailService : IEmailService
             {
                 var tenant = _tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId) : null;
                 var companyName = !string.IsNullOrWhiteSpace(tenant?.Name) ? tenant.Name.Trim() : $"Workspace #{tenantId}";
-                var registeredEmail = !string.IsNullOrWhiteSpace(tenant?.CompanyEmail)
+                var initRegisteredEmail = !string.IsNullOrWhiteSpace(tenant?.CompanyEmail)
                     ? tenant.CompanyEmail.Trim()
                     : tenant?.Users?.FirstOrDefault(u => !string.IsNullOrWhiteSpace(u.Email))?.Email?.Trim();
 
-                var senderEmail = !string.IsNullOrWhiteSpace(registeredEmail) ? registeredEmail : fallbackEmail;
+                var senderEmail = !string.IsNullOrWhiteSpace(initRegisteredEmail) ? initRegisteredEmail : fallbackEmail;
                 var cleanPass = fallbackPass.Replace(" ", "");
                 var passwordEnc = _encryptionService != null ? _encryptionService.Protect(cleanPass) : cleanPass;
 
@@ -163,10 +163,131 @@ public class EmailService : IEmailService
                 $"Email dispatch failed: SMTP email sending is currently disabled for workspace #{tenantId}. Please enable it under Settings -> Email Configuration.");
         }
 
-        await SendEmailWithConfigAsync(setting, toEmail, subject, body, attachmentBytes, attachmentName, cancellationToken);
+        var activeSetting = setting;
+        Tenant? resolvedTenant = null;
+        if (_tenantRepository != null)
+        {
+            try { resolvedTenant = await _tenantRepository.GetByIdAsync(tenantId); }
+            catch { }
+        }
+
+        var relayEmail = _configuration["EmailSettings:Email"]?.Trim();
+        var relayPass = _configuration["EmailSettings:AppPassword"]?.Trim();
+
+        var registeredEmail = !string.IsNullOrWhiteSpace(resolvedTenant?.CompanyEmail)
+            ? resolvedTenant.CompanyEmail.Trim()
+            : resolvedTenant?.Users?.FirstOrDefault(u => !string.IsNullOrWhiteSpace(u.Email))?.Email?.Trim();
+
+        var defaultCredentialsEmail = !string.IsNullOrWhiteSpace(relayEmail)
+            ? relayEmail
+            : (!string.IsNullOrWhiteSpace(registeredEmail) ? registeredEmail : setting.FromEmail?.Trim() ?? setting.Username);
+        var configuredSenderEmail = !string.IsNullOrWhiteSpace(setting.FromEmail)
+            ? setting.FromEmail.Trim()
+            : defaultCredentialsEmail;
+
+        // Toggle ON (UseRegisteredEmail = true): send from tenant's configured/registered sender email (e.g. sandeep06)
+        // Toggle OFF (UseRegisteredEmail = false): fall back to default platform/tenant credentials email (e.g. sandeep11)
+        var effectiveFromEmail = setting.UseRegisteredEmail
+            ? configuredSenderEmail
+            : defaultCredentialsEmail;
+        var effectiveFromName = !string.IsNullOrWhiteSpace(setting.FromName)
+            ? setting.FromName.Trim()
+            : (!string.IsNullOrWhiteSpace(resolvedTenant?.Name) ? resolvedTenant.Name.Trim() : $"Workspace #{tenantId}");
+
+        // Validate configured destination before considering platform relay so SSRF protections always apply
+        if (!string.IsNullOrWhiteSpace(setting.SmtpHost) &&
+            !_securityValidator.ValidateSmtpDestination(setting.SmtpHost, setting.SmtpPort, out var hostErr))
+        {
+            throw new InvalidOperationException($"Invalid SMTP configuration for workspace #{setting.TenantId}: {hostErr}");
+        }
+
+        var shouldUsePlatformRelay = !setting.UseRegisteredEmail || string.IsNullOrWhiteSpace(setting.PasswordProtected);
+        if (shouldUsePlatformRelay)
+        {
+            if (!string.IsNullOrWhiteSpace(relayEmail) && !string.IsNullOrWhiteSpace(relayPass))
+            {
+                activeSetting = new TenantEmailSetting
+                {
+                    TenantId = tenantId,
+                    Provider = setting.Provider,
+                    SmtpHost = _configuration["EmailSettings:Host"] ?? "smtp.gmail.com",
+                    SmtpPort = int.TryParse(_configuration["EmailSettings:Port"], out var rp) ? rp : 587,
+                    Username = relayEmail,
+                    PasswordProtected = relayPass.Replace(" ", ""),
+                    FromEmail = effectiveFromEmail,
+                    FromName = effectiveFromName,
+                    EncryptionMode = "StartTls",
+                    IsEnabled = true,
+                    UseRegisteredEmail = setting.UseRegisteredEmail,
+                    IsVerified = setting.IsVerified
+                };
+            }
+            else if (!string.Equals(effectiveFromEmail, setting.FromEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                activeSetting = new TenantEmailSetting
+                {
+                    Id = setting.Id,
+                    TenantId = setting.TenantId,
+                    Provider = setting.Provider,
+                    SmtpHost = setting.SmtpHost,
+                    SmtpPort = setting.SmtpPort,
+                    Username = setting.Username,
+                    PasswordProtected = setting.PasswordProtected,
+                    FromEmail = effectiveFromEmail,
+                    FromName = effectiveFromName,
+                    EncryptionMode = setting.EncryptionMode,
+                    IsEnabled = setting.IsEnabled,
+                    UseRegisteredEmail = setting.UseRegisteredEmail,
+                    IsVerified = setting.IsVerified
+                };
+            }
+        }
+
+        await SendEmailWithConfigAsync(activeSetting, toEmail, subject, body, attachmentBytes, attachmentName, cancellationToken);
     }
 
-    public Task SendEmailWithConfigAsync(
+    public string? GetPlatformRelayEmail() => _configuration["EmailSettings:Email"]?.Trim();
+
+    public async Task SendPlatformEmailAsync(
+        string toEmail,
+        string subject,
+        string body,
+        CancellationToken cancellationToken = default)
+    {
+        var relayEmail = _configuration["EmailSettings:Email"]?.Trim();
+        var relayPass = _configuration["EmailSettings:AppPassword"]?.Trim();
+        if (string.IsNullOrWhiteSpace(relayEmail) || string.IsNullOrWhiteSpace(relayPass))
+        {
+            throw new InvalidOperationException("Platform mail relay (EmailSettings) is not configured to send OTP verification emails.");
+        }
+
+        var platformSetting = new TenantEmailSetting
+        {
+            TenantId = 0,
+            Provider = "Gmail",
+            SmtpHost = _configuration["EmailSettings:Host"] ?? "smtp.gmail.com",
+            SmtpPort = int.TryParse(_configuration["EmailSettings:Port"], out var p) ? p : 587,
+            Username = relayEmail,
+            PasswordProtected = relayPass.Replace(" ", ""),
+            FromEmail = relayEmail,
+            FromName = "IBMS Verification",
+            EncryptionMode = "StartTls",
+            IsEnabled = true,
+            IsVerified = true
+        };
+
+        await SendEmailWithConfigInternalAsync(
+            platformSetting,
+            toEmail,
+            subject,
+            body,
+            attachmentBytes: null,
+            attachmentName: null,
+            allowDevSimulatedFallback: false,
+            cancellationToken);
+    }
+
+    public virtual Task SendEmailWithConfigAsync(
         TenantEmailSetting setting,
         string toEmail,
         string subject,
@@ -241,6 +362,26 @@ public class EmailService : IEmailService
             }
         }
 
+        var smtpHost = setting.SmtpHost;
+        var smtpPort = setting.SmtpPort;
+        var smtpUser = setting.Username;
+        var smtpPass = plainPassword;
+        var smtpEncMode = setting.EncryptionMode;
+
+        if (string.IsNullOrWhiteSpace(smtpPass))
+        {
+            var relayEmail = _configuration["EmailSettings:Email"]?.Trim();
+            var relayPass = _configuration["EmailSettings:AppPassword"]?.Trim();
+            if (!string.IsNullOrWhiteSpace(relayEmail) && !string.IsNullOrWhiteSpace(relayPass))
+            {
+                smtpHost = _configuration["EmailSettings:Host"] ?? "smtp.gmail.com";
+                smtpPort = int.TryParse(_configuration["EmailSettings:Port"], out var rp) ? rp : 587;
+                smtpUser = relayEmail;
+                smtpPass = relayPass.Replace(" ", "");
+                smtpEncMode = "StartTls";
+            }
+        }
+
         var email = new MimeMessage();
         var fromName = !string.IsNullOrWhiteSpace(setting.FromName) ? setting.FromName : "IBMS Notification";
         var fromEmail = !string.IsNullOrWhiteSpace(setting.FromEmail) ? setting.FromEmail : setting.Username;
@@ -248,13 +389,13 @@ public class EmailService : IEmailService
         email.To.Add(MailboxAddress.Parse(toEmail));
         email.Subject = subject ?? string.Empty;
 
-        // Route replies back to the registered company email:
+        // Route replies back to the selected sender email:
         email.ReplyTo.Add(new MailboxAddress(fromName, fromEmail));
 
         // When sending through an authenticated SMTP relay user whose username differs from FromEmail, set Sender header:
-        if (!string.IsNullOrWhiteSpace(setting.Username) && !string.Equals(setting.Username, fromEmail, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(smtpUser) && !string.Equals(smtpUser, fromEmail, StringComparison.OrdinalIgnoreCase))
         {
-            email.Sender = new MailboxAddress(fromName, setting.Username);
+            email.Sender = new MailboxAddress(fromName, smtpUser);
         }
 
         Tenant? tenant = null;
@@ -273,9 +414,9 @@ public class EmailService : IEmailService
         var companyName = !string.IsNullOrWhiteSpace(tenant?.Name)
             ? tenant.Name.Trim()
             : (!string.IsNullOrWhiteSpace(setting.FromName) ? setting.FromName.Trim() : $"Workspace #{setting.TenantId}");
-        var supportEmail = !string.IsNullOrWhiteSpace(tenant?.CompanyEmail)
-            ? tenant.CompanyEmail.Trim()
-            : (!string.IsNullOrWhiteSpace(setting.FromEmail) ? setting.FromEmail.Trim() : setting.Username);
+        var supportEmail = !string.IsNullOrWhiteSpace(fromEmail)
+            ? fromEmail.Trim()
+            : (!string.IsNullOrWhiteSpace(tenant?.CompanyEmail) ? tenant.CompanyEmail.Trim() : smtpUser);
         var supportPhone = tenant?.Phone;
         var address = tenant?.Address;
 
@@ -302,11 +443,11 @@ public class EmailService : IEmailService
 
         email.Body = builder.ToMessageBody();
 
-        var secureSocketOptions = (setting.EncryptionMode ?? string.Empty).ToLowerInvariant() switch
+        var secureSocketOptions = (smtpEncMode ?? string.Empty).ToLowerInvariant() switch
         {
             "ssltls" or "ssl" => SecureSocketOptions.SslOnConnect,
             "none" or "plain" => SecureSocketOptions.None,
-            _ => setting.SmtpPort == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls
+            _ => smtpPort == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls
         };
 
         using var smtp = new SmtpClient();
@@ -315,15 +456,15 @@ public class EmailService : IEmailService
         try
         {
             await smtp.ConnectAsync(
-                setting.SmtpHost,
-                setting.SmtpPort,
+                smtpHost,
+                smtpPort,
                 secureSocketOptions,
                 cancellationToken
             );
 
-            if (!string.IsNullOrWhiteSpace(plainPassword))
+            if (!string.IsNullOrWhiteSpace(smtpPass))
             {
-                await smtp.AuthenticateAsync(setting.Username, plainPassword, cancellationToken);
+                await smtp.AuthenticateAsync(smtpUser, smtpPass, cancellationToken);
             }
 
             await smtp.SendAsync(email, cancellationToken);
@@ -331,7 +472,7 @@ public class EmailService : IEmailService
 
             _logger.LogInformation(
                 "Successfully dispatched email to {Recipient} via tenant {TenantId} SMTP host {Host}:{Port}",
-                toEmail, setting.TenantId, setting.SmtpHost, setting.SmtpPort);
+                toEmail, setting.TenantId, smtpHost, smtpPort);
         }
         catch (Exception ex)
         {

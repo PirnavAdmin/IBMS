@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using Billing.API.Common;
@@ -74,6 +75,77 @@ public class EmailSettingsController : ControllerBase
             tenantId.Value,
             request,
             User?.Identity?.Name,
+            cancellationToken,
+            ResolveCallerEmail());
+
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>
+    /// Sends a 6-digit OTP to verify ownership when configuring a custom sender email address.
+    /// Skips OTP if the email matches the workspace's registered email or an already-verified sender.
+    /// </summary>
+    [HttpPost("send-otp")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager")]
+    [ProducesResponseType(typeof(ApiResponse<SendEmailSenderOtpResultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> SendEmailSenderOtp(
+        [FromBody] SendEmailSenderOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue || tenantId.Value <= 0) return Forbid();
+
+        if (request == null || !ModelState.IsValid)
+        {
+            var errors = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid input value." : e.ErrorMessage)
+                .ToList();
+            return BadRequest(ApiResponse<SendEmailSenderOtpResultDto>.Fail(
+                errors.FirstOrDefault() ?? "Please enter a valid sender email address.", errors, "VALIDATION_ERROR"));
+        }
+
+        var result = await _emailSettingService.SendSenderOtpAsync(
+            tenantId.Value,
+            request,
+            ResolveCallerEmail(),
+            User?.Identity?.Name,
+            cancellationToken);
+
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>
+    /// Verifies the OTP code and saves the tenant's verified custom sender email identity.
+    /// </summary>
+    [HttpPost("verify-otp")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager")]
+    [ProducesResponseType(typeof(ApiResponse<TenantEmailSettingDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> VerifyEmailSenderOtp(
+        [FromBody] VerifyEmailSenderOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue || tenantId.Value <= 0) return Forbid();
+
+        if (request == null || !ModelState.IsValid)
+        {
+            var errors = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid input value." : e.ErrorMessage)
+                .ToList();
+            return BadRequest(ApiResponse<TenantEmailSettingDto>.Fail(
+                errors.FirstOrDefault() ?? "Please enter valid verification details.", errors, "VALIDATION_ERROR"));
+        }
+
+        var result = await _emailSettingService.VerifySenderOtpAsync(
+            tenantId.Value,
+            request,
+            User?.Identity?.Name,
             cancellationToken);
 
         return result.Success ? Ok(result) : BadRequest(result);
@@ -129,10 +201,15 @@ public class EmailSettingsController : ControllerBase
             tenantId.Value,
             request.IsEnabled,
             User?.Identity?.Name,
-            cancellationToken);
+            cancellationToken,
+            request.UseRegisteredEmail);
 
         return result.Success ? Ok(result) : BadRequest(result);
     }
+
+    private string? ResolveCallerEmail()
+        => User?.FindFirst(ClaimTypes.Email)?.Value
+           ?? User?.FindFirst("email")?.Value;
 
     /// <summary>
     /// Returns the high-level configuration and verification status of the tenant's email configuration.

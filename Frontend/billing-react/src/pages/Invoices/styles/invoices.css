@@ -208,6 +208,13 @@
   max-width: 0.01px !important;
 }
 
+.invoice-public-payment-page,
+.invoice-public-payment-page .MuiPaper-root,
+.invoice-public-payment-page .MuiTabs-root {
+  max-width: 100%;
+  min-width: 0;
+}
+
 /* Focus Ring */
 .invoice-page :is(a, button, [tabindex]):focus-visible {
   outline: 3px solid rgba(212, 134, 79, 0.45);

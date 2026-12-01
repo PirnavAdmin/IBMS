@@ -19,6 +19,8 @@ public class TenantEmailSettingDto
     public string FromName { get; set; } = string.Empty;
     public string EncryptionMode { get; set; } = "StartTls";
     public bool IsEnabled { get; set; } = true;
+    public bool UseRegisteredEmail { get; set; } = true;
+    public string RegisteredEmail { get; set; } = string.Empty;
     public bool IsVerified { get; set; } = false;
     public bool HasPasswordConfigured { get; set; }
     public DateTime? LastTestedAtUtc { get; set; }
@@ -30,26 +32,25 @@ public class TenantEmailSettingDto
 }
 
 /// <summary>
-/// Request payload to create or update a tenant's SMTP configuration.
+/// Request payload to create or update a tenant's email sender configuration.
+/// Supports both simplified OTP-verified sender setup and explicit SMTP relay overrides.
 /// </summary>
 public class SaveTenantEmailSettingRequest
 {
     [MaxLength(64)]
     public string Provider { get; set; } = "Custom";
 
-    [Required(ErrorMessage = "SMTP Host is required.")]
     [MaxLength(255)]
     public string SmtpHost { get; set; } = string.Empty;
 
     [Range(1, 65535, ErrorMessage = "SMTP Port must be between 1 and 65535.")]
     public int SmtpPort { get; set; } = 587;
 
-    [Required(ErrorMessage = "Username is required.")]
     [MaxLength(255)]
     public string Username { get; set; } = string.Empty;
 
     /// <summary>
-    /// Password or app-specific password.
+    /// Password or app-specific password (optional in OTP-verified mode).
     /// When updating an existing configuration, leaving this blank preserves the existing password.
     /// </summary>
     [MaxLength(256)]
@@ -64,11 +65,15 @@ public class SaveTenantEmailSettingRequest
     [MaxLength(255)]
     public string FromName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "EncryptionMode is required.")]
     [MaxLength(32)]
     public string EncryptionMode { get; set; } = "StartTls";
 
     public bool IsEnabled { get; set; } = true;
+
+    public bool? UseRegisteredEmail { get; set; }
+
+    [MaxLength(16)]
+    public string? OtpCode { get; set; }
 }
 
 /// <summary>
@@ -94,11 +99,59 @@ public class TestEmailSettingRequest
 }
 
 /// <summary>
-/// Request payload to toggle enable/disable status.
+/// Request payload to toggle sender mode or enable/disable status.
 /// </summary>
 public class UpdateEmailSettingStatusRequest
 {
-    public bool IsEnabled { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public bool? UseRegisteredEmail { get; set; }
+}
+
+/// <summary>
+/// Request payload to send an OTP to verify ownership of a custom sender email address.
+/// </summary>
+public class SendEmailSenderOtpRequest
+{
+    [Required(ErrorMessage = "Sender email address is required.")]
+    [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    [MaxLength(255)]
+    public string FromEmail { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string? FromName { get; set; }
+}
+
+/// <summary>
+/// Response metadata returned after initiating sender email OTP verification.
+/// </summary>
+public class SendEmailSenderOtpResultDto
+{
+    public bool OtpRequired { get; set; } = true;
+    public string TargetEmail { get; set; } = string.Empty;
+    public string DetectedProvider { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public int ExpiresInSeconds { get; set; } = 600;
+}
+
+/// <summary>
+/// Request payload to verify an OTP code and persist the tenant's verified sender email.
+/// </summary>
+public class VerifyEmailSenderOtpRequest
+{
+    [Required(ErrorMessage = "Sender email address is required.")]
+    [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+    [MaxLength(255)]
+    public string FromEmail { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Sender display name is required.")]
+    [MaxLength(255)]
+    public string FromName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "OTP code is required.")]
+    [MaxLength(16)]
+    public string Otp { get; set; } = string.Empty;
+
+    public bool UseRegisteredEmail { get; set; } = false;
 }
 
 /// <summary>
@@ -108,6 +161,8 @@ public class EmailSettingStatusDto
 {
     public bool IsConfigured { get; set; }
     public bool IsEnabled { get; set; }
+    public bool UseRegisteredEmail { get; set; } = true;
+    public string RegisteredEmail { get; set; } = string.Empty;
     public bool IsVerified { get; set; }
     public string? Provider { get; set; }
     public string? FromEmail { get; set; }

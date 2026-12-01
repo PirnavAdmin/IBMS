@@ -285,6 +285,8 @@ public class DiscountSettingsTests
     [Fact]
     public async Task ValidateMaxDiscount_InactiveConfiguration_RejectsDiscount()
     {
+        var initial = await _service.GetDiscountConfigurationAsync(tenantId: 1);
+
         await _service.UpdateDiscountConfigurationAsync(new UpdateDiscountConfigurationRequest
         {
             Status = "Inactive",
@@ -298,7 +300,7 @@ public class DiscountSettingsTests
             AllowManualOverride = true,
             RequireOverrideReason = true,
             MinimumReasonLength = 10,
-            RowVersion = _currentRowVersion
+            RowVersion = initial.Data!.RowVersion
         }, tenantId: 1);
 
         var result = await _service.ValidateMaxDiscountAsync(new ValidateDiscountRequest
@@ -309,5 +311,46 @@ public class DiscountSettingsTests
 
         Assert.True(result.Success);
         Assert.False(result.Data!.IsValid);
+    }
+
+    [Fact]
+    public async Task GetDiscountConfiguration_WithRoleRepository_ReturnsOnlyCreatedCustomRolesAndPreservesLimits()
+    {
+        var roleRepo = new FakeRoleRepository();
+        await roleRepo.SeedDefaultRolesAndPermissionsAsync(); // System roles (Admin, TenantAdmin, BillingManager, User, etc.)
+        await roleRepo.AddAsync(new Role { Name = "Store Cashier", Description = "Custom", IsSystemRole = false, TenantId = null });
+        await roleRepo.AddAsync(new Role { Name = "Sales Lead", Description = "Custom", IsSystemRole = false, TenantId = 1 });
+        await roleRepo.AddAsync(new Role { Name = "Other Tenant Role", Description = "Other", IsSystemRole = false, TenantId = 2 });
+
+        var svc = new DiscountSettingService(
+            new FakeDiscountSettingRepository(),
+            NullLogger<DiscountSettingService>.Instance,
+            _auditLogRepository,
+            roleRepo);
+
+        var config = await svc.GetDiscountConfigurationAsync(tenantId: 1);
+        Assert.True(config.Success);
+        Assert.Equal(2, config.Data!.Roles.Count);
+        Assert.Contains(config.Data.Roles, r => r.Role == "Sales Lead");
+        Assert.Contains(config.Data.Roles, r => r.Role == "Store Cashier");
+        Assert.DoesNotContain(config.Data.Roles, r => r.Role == "Admin" || r.Role == "TenantAdmin" || r.Role == "Billing User" || r.Role == "Other Tenant Role");
+
+        // Update custom role limit and add another custom role -> saved limits stay intact
+        var lead = config.Data.Roles.First(r => r.Role == "Sales Lead");
+        lead.Maximum = 25.0m;
+        lead.CanOverride = true;
+        await svc.UpdateRolePermissionsAsync(new UpdateDiscountRolePermissionsRequest { Roles = config.Data.Roles }, tenantId: 1);
+
+        await roleRepo.AddAsync(new Role { Name = "Branch Clerk", Description = "Custom", IsSystemRole = false, TenantId = 1 });
+        var refreshed = await svc.GetDiscountConfigurationAsync(tenantId: 1);
+        Assert.Equal(3, refreshed.Data!.Roles.Count);
+        Assert.Equal(25.0m, refreshed.Data.Roles.First(r => r.Role == "Sales Lead").Maximum);
+        Assert.True(refreshed.Data.Roles.First(r => r.Role == "Sales Lead").CanOverride);
+
+        // Created custom role limit is enforced; TenantAdmin is not blocked by custom role cap
+        var clerkInvalid = await svc.ValidateMaxDiscountAsync(new ValidateDiscountRequest { Role = "Sales Lead", Value = 30.0m }, tenantId: 1);
+        Assert.False(clerkInvalid.Data!.IsValid);
+        var adminValid = await svc.ValidateMaxDiscountAsync(new ValidateDiscountRequest { Role = "TenantAdmin", Value = 40.0m }, tenantId: 1);
+        Assert.True(adminValid.Data!.IsValid);
     }
 }

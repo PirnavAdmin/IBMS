@@ -1156,6 +1156,7 @@ public class BillingDbContext : DbContext
             entity.Property(e => e.FromName).HasMaxLength(255).IsRequired();
             entity.Property(e => e.EncryptionMode).HasMaxLength(32).HasDefaultValue("StartTls").IsRequired();
             entity.Property(e => e.IsEnabled).HasDefaultValue(true);
+            entity.Property(e => e.UseRegisteredEmail).HasDefaultValue(true);
             entity.Property(e => e.IsVerified).HasDefaultValue(false);
             entity.Property(e => e.LastTestStatus).HasMaxLength(64);
             entity.Property(e => e.LastTestError).HasMaxLength(2048);

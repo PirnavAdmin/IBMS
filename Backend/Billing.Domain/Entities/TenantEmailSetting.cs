@@ -64,6 +64,12 @@ public class TenantEmailSetting
     public bool IsEnabled { get; set; } = true;
 
     /// <summary>
+    /// When true, workspace emails are sent using the tenant's registered CompanyEmail.
+    /// When false, workspace emails are sent using the OTP-verified custom FromEmail.
+    /// </summary>
+    public bool UseRegisteredEmail { get; set; } = true;
+
+    /// <summary>
     /// Indicates whether a test connection was successfully verified.
     /// </summary>
     public bool IsVerified { get; set; } = false;

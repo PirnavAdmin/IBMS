@@ -527,7 +527,8 @@ public class TenantEmailSettingServiceTests
             PasswordProtected = "enc:v2:oldkey:corrupt_or_missing_key",
             FromEmail = "acmetech@gmail.com",
             FromName = "ACME Tech",
-            EncryptionMode = "StartTls"
+            EncryptionMode = "StartTls",
+            UseRegisteredEmail = true
         };
 
         _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
@@ -548,5 +549,130 @@ public class TenantEmailSettingServiceTests
             It.IsAny<string>(),
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SendSenderOtpAsync_ReturnsOtpNotRequired_WhenEmailMatchesRegisteredEmail()
+    {
+        var service = CreateService();
+        _tenantRepoMock.Setup(t => t.GetByIdAsync(2))
+            .ReturnsAsync(new Tenant { Id = 2, Name = "ACME Tech", CompanyEmail = "owner@acmetech.com" });
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TenantEmailSetting?)null);
+
+        var result = await service.SendSenderOtpAsync(2, new SendEmailSenderOtpRequest
+        {
+            FromEmail = "owner@acmetech.com",
+            FromName = "ACME Billing"
+        }, callerEmail: "owner@acmetech.com", userName: "AcmeAdmin");
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Data);
+        Assert.False(result.Data!.OtpRequired);
+        _emailServiceMock.Verify(e => e.SendPlatformEmailAsync(
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SendSenderOtpAsync_AndVerifySenderOtpAsync_VerifyAndSaveCustomOutlookEmail()
+    {
+        var service = CreateService();
+        _tenantRepoMock.Setup(t => t.GetByIdAsync(2))
+            .ReturnsAsync(new Tenant { Id = 2, Name = "ACME Tech", CompanyEmail = "owner@acmetech.com" });
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TenantEmailSetting?)null);
+
+        string? capturedBody = null;
+        _emailServiceMock.Setup(e => e.SendPlatformEmailAsync(
+                "billing@outlook.com",
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, CancellationToken>((_, _, body, _) => capturedBody = body)
+            .Returns(Task.CompletedTask);
+
+        var otpSendResult = await service.SendSenderOtpAsync(2, new SendEmailSenderOtpRequest
+        {
+            FromEmail = "billing@outlook.com",
+            FromName = "ACME Outlook"
+        }, callerEmail: "owner@acmetech.com", userName: "AcmeAdmin");
+
+        Assert.True(otpSendResult.Success);
+        Assert.NotNull(otpSendResult.Data);
+        Assert.True(otpSendResult.Data!.OtpRequired);
+        Assert.Contains("Outlook", otpSendResult.Data.DetectedProvider, StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(capturedBody));
+
+        var match = System.Text.RegularExpressions.Regex.Match(capturedBody!, @">(\d{6})<");
+        Assert.True(match.Success, "OTP HTML body should contain the 6-digit verification code.");
+        var otpCode = match.Groups[1].Value;
+
+        var badVerify = await service.VerifySenderOtpAsync(2, new VerifyEmailSenderOtpRequest
+        {
+            FromEmail = "billing@outlook.com",
+            FromName = "ACME Outlook",
+            Otp = "000000",
+            UseRegisteredEmail = false
+        }, userName: "AcmeAdmin");
+        Assert.False(badVerify.Success);
+
+        TenantEmailSetting? saved = null;
+        _settingRepoMock.Setup(r => r.AddAsync(It.IsAny<TenantEmailSetting>(), It.IsAny<CancellationToken>()))
+            .Callback<TenantEmailSetting, CancellationToken>((s, _) => saved = s)
+            .ReturnsAsync((TenantEmailSetting s, CancellationToken _) => s);
+
+        var goodVerify = await service.VerifySenderOtpAsync(2, new VerifyEmailSenderOtpRequest
+        {
+            FromEmail = "billing@outlook.com",
+            FromName = "ACME Outlook",
+            Otp = otpCode,
+            UseRegisteredEmail = false
+        }, userName: "AcmeAdmin");
+
+        Assert.True(goodVerify.Success);
+        Assert.NotNull(saved);
+        Assert.Equal("billing@outlook.com", saved!.FromEmail);
+        Assert.Equal("smtp.office365.com", saved.SmtpHost);
+        Assert.Equal("Office365", saved.Provider);
+        Assert.False(saved.UseRegisteredEmail);
+        Assert.True(saved.IsVerified);
+        Assert.Null(saved.PasswordProtected);
+    }
+
+    [Fact]
+    public async Task SetStatusAsync_UpdatesUseRegisteredEmailToggle()
+    {
+        var service = CreateService();
+        _tenantRepoMock.Setup(t => t.GetByIdAsync(7))
+            .ReturnsAsync(new Tenant { Id = 7, Name = "Nova Corp", CompanyEmail = "registered@novacorp.com" });
+
+        var existing = new TenantEmailSetting
+        {
+            Id = 7,
+            TenantId = 7,
+            Provider = "Gmail",
+            SmtpHost = "smtp.gmail.com",
+            SmtpPort = 587,
+            Username = "custom@gmail.com",
+            FromEmail = "custom@gmail.com",
+            FromName = "Nova Billing",
+            EncryptionMode = "StartTls",
+            IsEnabled = true,
+            UseRegisteredEmail = false,
+            IsVerified = true
+        };
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.SetStatusAsync(7, isEnabled: true, userName: "NovaAdmin", useRegisteredEmail: true);
+
+        Assert.True(result.Success);
+        Assert.True(existing.UseRegisteredEmail);
+        Assert.True(result.Data!.UseRegisteredEmail);
+        Assert.Equal("registered@novacorp.com", result.Data.RegisteredEmail);
+        _settingRepoMock.Verify(r => r.UpdateAsync(existing, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

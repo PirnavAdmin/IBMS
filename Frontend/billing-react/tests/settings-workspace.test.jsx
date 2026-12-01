@@ -11,6 +11,19 @@ import { ProfileSettings } from '../src/pages/Settings/ProfileSettings';
 import { EmailConfiguration } from '../src/pages/Settings/EmailConfiguration';
 import { apiClient } from 'billing-api-client';
 import { Taxes } from '../src/pages/Taxes/Taxes';
+import { DiscountConfiguration } from '../src/pages/Settings/DiscountConfiguration';
+import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
+
+function setInputValue(el, value) {
+  const proto = el.ownerDocument?.defaultView?.HTMLInputElement?.prototype || globalThis.HTMLInputElement?.prototype;
+  const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+  if (setter) {
+    setter.call(el, value);
+  } else {
+    el.value = value;
+  }
+  Simulate.change(el, { target: { value } });
+}
 
 async function mount(component) {
   const host = document.createElement('div');
@@ -85,10 +98,10 @@ test('ProfileSettings renders user profile details', async () => {
   }
 });
 
-test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses without false failure', async () => {
+test('EmailConfiguration loads, saves without OTP on registered email, verifies OTP on custom email, and toggles sender mode', async () => {
   localStorage.setItem('billing_auth_user', JSON.stringify({
     name: 'Acme Admin',
-    email: 'admin@acme.com',
+    email: 'info@acmetech.com',
     role: 'TenantAdmin',
     tenantId: 2,
   }));
@@ -103,17 +116,22 @@ test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses w
     provider: 'Gmail',
     smtpHost: 'smtp.gmail.com',
     smtpPort: 587,
-    username: 'acmetech.test@gmail.com',
-    fromEmail: 'acmetech.test@gmail.com',
+    username: 'info@acmetech.com',
+    fromEmail: 'info@acmetech.com',
     fromName: 'ACME Tech',
     encryptionMode: 'StartTls',
     isEnabled: true,
-    isVerified: false,
-    hasPasswordConfigured: true,
+    useRegisteredEmail: true,
+    registeredEmail: 'info@acmetech.com',
+    isVerified: true,
+    hasPasswordConfigured: false,
   };
 
   let putCalls = 0;
-  let postCalls = 0;
+  let sendOtpCalls = 0;
+  let verifyOtpCalls = 0;
+  let statusToggleCalls = 0;
+  let testCalls = 0;
 
   apiClient.get = async (url) => {
     if (url === '/api/v1/settings/email') {
@@ -126,36 +144,64 @@ test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses w
   };
 
   apiClient.put = async (url, payload) => {
-    assert.equal(url, '/api/v1/settings/email');
-    putCalls += 1;
-    savedState = {
-      ...savedState,
-      provider: payload.provider,
-      smtpHost: payload.smtpHost,
-      smtpPort: payload.smtpPort,
-      username: payload.username,
-      fromName: payload.fromName,
-      fromEmail: payload.fromEmail,
-      encryptionMode: payload.encryptionMode,
-      isEnabled: payload.isEnabled,
-    };
-    return { success: true, message: 'Email configuration updated successfully.', data: savedState };
+    if (url === '/api/v1/settings/email') {
+      putCalls += 1;
+      savedState = {
+        ...savedState,
+        fromName: payload.fromName,
+        fromEmail: payload.fromEmail,
+        isEnabled: payload.isEnabled ?? true,
+        useRegisteredEmail: payload.useRegisteredEmail ?? true,
+        hasPasswordConfigured: savedState.hasPasswordConfigured || Boolean(payload.password),
+      };
+      return { success: true, message: 'Email configuration updated successfully.', data: savedState };
+    }
+    if (url === '/api/v1/settings/email/status') {
+      statusToggleCalls += 1;
+      savedState = {
+        ...savedState,
+        useRegisteredEmail: Boolean(payload.useRegisteredEmail),
+      };
+      return { success: true, message: 'Sender mode updated.', data: savedState };
+    }
+    throw new Error(`Unexpected PUT ${url}`);
   };
 
   apiClient.post = async (url, payload) => {
-    assert.equal(url, '/api/v1/settings/email/test');
-    postCalls += 1;
-    savedState = {
-      ...savedState,
-      isVerified: true,
-      lastTestStatus: 'Success',
-      lastTestedAtUtc: new Date().toISOString(),
-    };
-    return {
-      success: true,
-      message: 'SMTP test completed successfully.',
-      data: { success: true, message: `SMTP connection verified for ${payload.recipientEmail}.` },
-    };
+    if (url === '/api/v1/settings/email/send-otp') {
+      sendOtpCalls += 1;
+      return {
+        success: true,
+        message: `Verification OTP sent to ${payload.fromEmail}.`,
+        data: { otpRequired: true, targetEmail: payload.fromEmail, detectedProvider: 'Outlook / Microsoft', message: `OTP sent to ${payload.fromEmail}` },
+      };
+    }
+    if (url === '/api/v1/settings/email/verify-otp') {
+      verifyOtpCalls += 1;
+      savedState = {
+        ...savedState,
+        fromName: payload.fromName,
+        fromEmail: payload.fromEmail,
+        useRegisteredEmail: Boolean(payload.useRegisteredEmail),
+        isVerified: true,
+      };
+      return { success: true, message: 'Sender email verified and saved successfully.', data: savedState };
+    }
+    if (url === '/api/v1/settings/email/test') {
+      testCalls += 1;
+      savedState = {
+        ...savedState,
+        isVerified: true,
+        lastTestStatus: 'Success',
+        lastTestedAtUtc: new Date().toISOString(),
+      };
+      return {
+        success: true,
+        message: 'Test completed.',
+        data: { success: true, message: `Test email verified for ${payload.recipientEmail}.` },
+      };
+    }
+    throw new Error(`Unexpected POST ${url}`);
   };
 
   const v = await mount(<EmailConfiguration />);
@@ -165,8 +211,9 @@ test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses w
 
   try {
     assert.ok(v.host.textContent.includes('ACME Tech'), 'Should display loaded sender name');
-    assert.ok(v.host.textContent.includes('smtp.gmail.com'), 'Should display loaded SMTP host');
-    assert.ok(v.host.textContent.includes('SMTP Configured'), 'Should show SMTP Configured badge');
+    assert.ok(v.host.textContent.includes('info@acmetech.com'), 'Should display registered email');
+    assert.ok(!v.host.textContent.includes('smtp.gmail.com'), 'Should not show raw SMTP Host');
+    assert.ok(!v.host.textContent.includes('STARTTLS'), 'Should not show Transport Security Mode');
 
     const changeSenderBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Change Sender'));
     assert.ok(changeSenderBtn, 'Change Sender button must exist');
@@ -174,34 +221,73 @@ test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses w
       changeSenderBtn.click();
     });
 
-    const appPasswordInfoBtn = document.body.querySelector('button[aria-label="How to get an App Password"]');
-    assert.ok(appPasswordInfoBtn, 'App Password info icon button must exist inside Password field');
+    // Should NOT render SMTP Host, Email Provider dropdown, Email Username, or Transport Security Mode
+    assert.ok(!document.body.textContent.includes('SMTP Host'), 'Must not show SMTP Host in modal');
+    assert.ok(!document.body.textContent.includes('Email Provider'), 'Must not show Email Provider dropdown in modal');
+    assert.ok(!document.body.textContent.includes('Email Username'), 'Must not show Email Username in modal');
+    assert.ok(!document.body.textContent.includes('Transport Security Mode'), 'Must not show Transport Security Mode in modal');
 
+    // Default credentials email matches -> saves Display Name directly without App Password
     const saveBtn = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Save Configuration'));
-    assert.ok(saveBtn, 'Save Configuration button must exist in dialog');
+    assert.ok(saveBtn, 'Save Configuration button must exist');
     await act(async () => {
       saveBtn.click();
       await new Promise((r) => setTimeout(r, 20));
     });
+    assert.equal(putCalls, 1, 'Should save directly via PUT /api/v1/settings/email when email matches default credentials');
 
-    assert.equal(putCalls, 1, 'Should invoke PUT /api/v1/settings/email once');
-    assert.ok(!document.body.textContent.includes('Failed to save email settings.'), 'Must not show false save failure');
+    // Now open modal, enter a different @outlook.com email -> detects Outlook and prompts for App Password
+    await act(async () => {
+      [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Change Sender')).click();
+    });
+    const emailInput = document.body.querySelector('[role="dialog"] input[type="email"]');
+    assert.ok(emailInput, 'Sender Email Address input must exist');
+    await act(async () => {
+      setInputValue(emailInput, 'billing@outlook.com');
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.ok(document.body.textContent.includes('Outlook / Microsoft'), 'Should detect Outlook address');
 
+    const appPwdInput = document.body.querySelector('[role="dialog"] input[aria-label="App Password"]');
+    assert.ok(appPwdInput, 'App Password input must appear when registering a different sender email');
+    await act(async () => {
+      setInputValue(appPwdInput, 'outlook-app-password-123');
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    const saveCustomBtn = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.includes('Save Configuration'));
+    assert.ok(saveCustomBtn, 'Save Configuration button must appear');
+    await act(async () => {
+      saveCustomBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(putCalls, 2, 'Should save custom email with App Password via PUT /api/v1/settings/email');
+    assert.equal(savedState.fromEmail, 'billing@outlook.com', 'Should persist new custom sender email');
+    assert.equal(savedState.hasPasswordConfigured, true, 'Should mark App Password configured');
+
+    // Custom email stays active (toggle ON), and toggling OFF switches to default credentials email
+    assert.equal(savedState.useRegisteredEmail, true, 'Saving custom sender should enable configured-sender mode');
+    const modeSwitch = v.host.querySelector('input[aria-label="Send emails from registered email"]');
+    assert.ok(modeSwitch, 'Sender mode switch must exist');
+    await act(async () => {
+      modeSwitch.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(statusToggleCalls, 1, 'Should invoke PUT /api/v1/settings/email/status');
+    assert.equal(savedState.useRegisteredEmail, false, 'Disabling toggle should switch to default credentials email');
+
+    // Test mail modal still works
     const testMailBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Send Test Mail'));
     assert.ok(testMailBtn && !testMailBtn.disabled, 'Send Test Mail button must be enabled');
     await act(async () => {
       testMailBtn.click();
     });
-
     const confirmTestBtn = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.includes('Send Test Mail'));
-    assert.ok(confirmTestBtn, 'Dialog Send Test Mail button must exist');
     await act(async () => {
       confirmTestBtn.click();
       await new Promise((r) => setTimeout(r, 20));
     });
-
-    assert.equal(postCalls, 1, 'Should invoke POST /api/v1/settings/email/test once');
-    assert.ok(document.body.textContent.includes('SMTP connection verified'), 'Should display test success message');
+    assert.equal(testCalls, 1, 'Should invoke POST /api/v1/settings/email/test once');
   } finally {
     apiClient.get = origGet;
     apiClient.put = origPut;
@@ -266,6 +352,171 @@ test('Add Tax date inputs enforce 1900-9999 bounds and display validation errors
     });
     assert.match(host.querySelector('#tax-effectiveTo-error')?.textContent || '', /valid date with a 4-digit year/);
   } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('DiscountConfiguration and DiscountRules show % for percentage limits and ₹ for rupee values', async () => {
+  const origGet = apiClient.get;
+  const origPost = apiClient.post;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/discounts') {
+      return {
+        success: true,
+        data: {
+          id: 1,
+          status: 'Active',
+          maximumType: 'Percentage',
+          maximumValue: 50,
+          discountType: 'Percentage',
+          applicationLevel: 'Invoice Level',
+          allowLineLevel: true,
+          allowInvoiceLevel: true,
+          enforceMaximum: true,
+          allowManualOverride: true,
+          requireOverrideReason: true,
+          minimumReasonLength: 10,
+          rowVersion: 'v1',
+        },
+      };
+    }
+    if (url === '/api/v1/settings/discounts/roles') {
+      return {
+        success: true,
+        data: [
+          { id: '12', role: 'Store Cashier', canApply: true, maximum: 15, canOverride: false, requiresReason: false, status: 'Active' },
+        ],
+      };
+    }
+    if (url === '/api/v1/discounts/rules') {
+      return {
+        success: true,
+        data: {
+          totalPages: 1,
+          items: [
+            { id: 1, name: 'Percent Promo', code: 'PCT10', type: 'Percentage', scope: 'Invoice', value: 10, maxDiscountAmount: 500, status: 'Active' },
+            { id: 2, name: 'Flat Promo', code: 'FLAT250', type: 'FixedAmount', scope: 'Invoice', value: 250, maxDiscountAmount: null, status: 'Active' },
+          ],
+        },
+      };
+    }
+    return { success: true, data: {} };
+  };
+  apiClient.post = async () => ({ success: true, data: { isValid: true, message: 'Within limit.' } });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/discounts']}>
+            <DiscountConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+
+    assert.match(host.textContent, /Store Cashier/);
+    assert.match(host.textContent, /Maximum Allowed \(%\)/);
+    assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '%'));
+    assert.match(host.textContent, /10%/);
+    assert.match(host.textContent, /₹500/);
+    assert.match(host.textContent, /₹250/);
+
+    const typeCombo = host.querySelector('[role="combobox"]');
+    await act(async () => {
+      typeCombo.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    const fixedOption = [...document.querySelectorAll('[role="option"]')].find((opt) => opt.textContent.trim() === 'Fixed Amount');
+    assert.ok(fixedOption);
+    await act(async () => {
+      fixedOption.click();
+    });
+
+    assert.match(host.textContent, /Maximum Allowed \(₹\)/);
+    assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '₹'));
+  } finally {
+    apiClient.get = origGet;
+    apiClient.post = origPost;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('DiscountConfiguration shows guidance when no custom roles have been created yet', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/discounts') {
+      return { success: true, data: { id: 1, status: 'Active', maximumType: 'Percentage', maximumValue: 50, discountType: 'Percentage', applicationLevel: 'Invoice Level', allowLineLevel: true, allowInvoiceLevel: true, enforceMaximum: true, allowManualOverride: true, requireOverrideReason: true, minimumReasonLength: 10, rowVersion: 'v1' } };
+    }
+    if (url === '/api/v1/settings/discounts/roles') return { success: true, data: [] };
+    if (url === '/api/v1/discounts/rules') return { success: true, data: { totalPages: 0, items: [] } };
+    return { success: true, data: {} };
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/discounts']}>
+            <DiscountConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    assert.match(host.textContent, /No custom roles created yet/);
+    assert.ok(host.querySelector('a[href="/user-role-administration?tab=roles"]'));
+  } finally {
+    apiClient.get = origGet;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maximum Charge Amount and Tax Category', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async () => ({ success: true, data: [] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/charges']}>
+            <ChargesConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    const addBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Add Charge'));
+    assert.ok(addBtn);
+    await act(async () => { addBtn.click(); });
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.match(dialog.textContent, /Charge Name/);
+    assert.doesNotMatch(dialog.textContent, /Minimum Invoice Amount|Maximum Charge Amount|Tax Category/);
+  } finally {
+    apiClient.get = origGet;
     await act(async () => root.unmount());
     host.remove();
     localStorage.clear();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -6,12 +6,9 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
-import MenuItem from '@mui/material/MenuItem';
-import Select from '@mui/material/Select';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
@@ -24,41 +21,14 @@ import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
-import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
-import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
 
 import { apiClient, getUserFriendlyError } from 'billing-api-client';
 import { useCurrentUser } from '../../hooks/useCurrentUser';
 import { getDisplayName } from '../../utils/userDisplay';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import './emailConfiguration.css';
-
-const PROVIDER_PRESETS = {
-  Gmail: {
-    host: 'smtp.gmail.com',
-    port: 587,
-    encryption: 'StartTls',
-    note: 'Requires 2-Step Verification and an App Password (not your personal Google account password).'
-  },
-  Office365: {
-    host: 'smtp.office365.com',
-    port: 587,
-    encryption: 'StartTls',
-    note: 'Requires SMTP AUTH enabled in the Microsoft 365 Admin Center for this mailbox.'
-  },
-  Hostinger: {
-    host: 'smtp.hostinger.com',
-    port: 465,
-    encryption: 'SslTls',
-    note: 'Standard secure SMTP connection for Hostinger email mailboxes.'
-  },
-  Custom: {
-    host: '',
-    port: 587,
-    encryption: 'StartTls',
-    note: 'Configure custom business mail server or third-party SMTP relay credentials.'
-  }
-};
 
 const unwrapApiResponse = (res) => (res && typeof res.success === 'boolean' ? res : res?.data);
 
@@ -76,43 +46,68 @@ const extractErrorMessage = (errOrRes, fallback) => {
   return getUserFriendlyError(errOrRes) || fallback;
 };
 
-const APP_PASSWORD_GUIDES = {
-  Gmail: (
-    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>How to get a Gmail App Password:</div>
-      <ol style={{ margin: 0, paddingLeft: 16 }}>
-        <li>Go to your Google Account → <strong>Security</strong>.</li>
-        <li>Turn on <strong>2-Step Verification</strong> (required).</li>
-        <li>Search for <strong>App passwords</strong> in Google Account settings.</li>
-        <li>Enter a name (e.g. <em>IBMS Billing</em>) and click <strong>Create</strong>.</li>
-        <li>Copy the 16-character password and paste it here.</li>
-      </ol>
-    </div>
-  ),
-  Office365: (
-    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>Microsoft 365 SMTP Password:</div>
-      <ol style={{ margin: 0, paddingLeft: 16 }}>
-        <li>Enable <strong>Authenticated SMTP</strong> for the mailbox in Microsoft 365 Admin Center.</li>
-        <li>If MFA is enabled, generate an <strong>App password</strong> in Account Security Info → App passwords.</li>
-      </ol>
-    </div>
-  ),
-  Hostinger: (
-    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>Hostinger Email Password:</div>
-      <div>Use the mailbox password created in Hostinger hPanel → Emails → Email Accounts.</div>
-    </div>
-  ),
-  Custom: (
-    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>How to get an App Password:</div>
-      <div>
-        For Gmail/Google Workspace, enable <strong>2-Step Verification</strong> in Google Account → Security, open <strong>App passwords</strong>, create a 16-character password, and paste it here. For other providers, use your SMTP relay password or API key.
-      </div>
-    </div>
-  )
-};
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function detectEmailProviderInfo(email) {
+  const trimmed = (email || '').trim().toLowerCase();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex < 0 || atIndex === trimmed.length - 1) {
+    return {
+      provider: 'Custom',
+      label: 'Standard Email',
+      note: 'Enter your @gmail.com, @outlook.com, or business email address.'
+    };
+  }
+
+  const domain = trimmed.slice(atIndex + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    return {
+      provider: 'Gmail',
+      label: 'Gmail (@gmail.com)',
+      note: 'Gmail detected — emails will send using your Gmail sender identity and replies will route to this address.'
+    };
+  }
+  if (
+    domain === 'outlook.com' ||
+    domain === 'hotmail.com' ||
+    domain === 'live.com' ||
+    domain === 'msn.com' ||
+    domain === 'office365.com'
+  ) {
+    return {
+      provider: 'Office365',
+      label: `Outlook / Microsoft (@${domain})`,
+      note: 'Outlook / Microsoft detected — emails will send using this Outlook sender identity and replies will route here.'
+    };
+  }
+  if (domain.startsWith('yahoo.') || domain === 'ymail.com') {
+    return {
+      provider: 'Yahoo',
+      label: `Yahoo Mail (@${domain})`,
+      note: 'Yahoo Mail detected — emails will send using this Yahoo sender identity.'
+    };
+  }
+  if (domain === 'zoho.com' || domain === 'zohomail.in') {
+    return {
+      provider: 'Zoho',
+      label: `Zoho Mail (@${domain})`,
+      note: 'Zoho Mail detected — emails will send using this Zoho sender identity.'
+    };
+  }
+  if (domain.includes('hostinger')) {
+    return {
+      provider: 'Hostinger',
+      label: `Hostinger (@${domain})`,
+      note: 'Hostinger email detected — emails will send using this sender identity.'
+    };
+  }
+
+  return {
+    provider: 'Custom',
+    label: `Business Domain (@${domain})`,
+    note: `Emails will send via IBMS mail delivery using @${domain} as the sender identity.`
+  };
+}
 
 export function EmailConfiguration() {
   const user = useCurrentUser();
@@ -122,6 +117,7 @@ export function EmailConfiguration() {
   // Main State
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [togglingMode, setTogglingMode] = useState(false);
   const [testing, setTesting] = useState(false);
   const [config, setConfig] = useState(null);
   const [statusInfo, setStatusInfo] = useState(null);
@@ -135,21 +131,15 @@ export function EmailConfiguration() {
   const [testResult, setTestResult] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Form State
+  // Simplified Form State (No SMTP host/port/username/provider dropdown/transport security exposed)
   const [formData, setFormData] = useState({
-    provider: 'Custom',
-    smtpHost: '',
-    smtpPort: 587,
-    username: '',
-    password: '',
     fromName: '',
     fromEmail: '',
-    encryptionMode: 'StartTls',
-    isEnabled: true
+    password: '',
+    useRegisteredEmail: true
   });
   const [formErrors, setFormErrors] = useState({});
 
-  // Load Settings from API
   const fetchSettings = useCallback(async () => {
     try {
       setLoading(true);
@@ -167,15 +157,10 @@ export function EmailConfiguration() {
         const data = configRes.data;
         setConfig(data);
         setFormData({
-          provider: data.provider || 'Custom',
-          smtpHost: data.smtpHost || '',
-          smtpPort: data.smtpPort || 587,
-          username: data.username || '',
-          password: '', // Never populate password field
           fromName: data.fromName || fallbackUserName,
-          fromEmail: data.fromEmail || fallbackUserEmail,
-          encryptionMode: data.encryptionMode || 'StartTls',
-          isEnabled: data.isEnabled ?? true
+          fromEmail: data.fromEmail || data.registeredEmail || fallbackUserEmail,
+          password: '',
+          useRegisteredEmail: data.useRegisteredEmail ?? true
         });
       }
 
@@ -183,7 +168,7 @@ export function EmailConfiguration() {
         setStatusInfo(statusRes.data);
       }
     } catch (err) {
-      setPageError(extractErrorMessage(err, 'Failed to retrieve SMTP configuration.'));
+      setPageError(extractErrorMessage(err, 'Failed to retrieve email sender configuration.'));
     } finally {
       setLoading(false);
     }
@@ -193,66 +178,89 @@ export function EmailConfiguration() {
     fetchSettings();
   }, [fetchSettings]);
 
-  // Provider Preset Change Handler
-  const handleProviderChange = (e) => {
-    const selected = e.target.value;
-    const preset = PROVIDER_PRESETS[selected] || PROVIDER_PRESETS.Custom;
+  const registeredEmail = (config?.registeredEmail || statusInfo?.registeredEmail || fallbackUserEmail || '').trim();
+  const customEmail = (config?.fromEmail || '').trim();
+  const useRegisteredEmail = config?.useRegisteredEmail ?? statusInfo?.useRegisteredEmail ?? true;
 
-    setFormData((prev) => ({
-      ...prev,
-      provider: selected,
-      smtpHost: preset.host || prev.smtpHost,
-      smtpPort: preset.port,
-      encryptionMode: preset.encryption
-    }));
-  };
+  const modalDomainInfo = useMemo(
+    () => detectEmailProviderInfo(formData.fromEmail),
+    [formData.fromEmail]
+  );
 
-  // Form Field Validation
+  const normalizedModalEmail = (formData.fromEmail || '').trim().toLowerCase();
+  const isKeepingExistingPassword = Boolean(
+    config?.hasPasswordConfigured &&
+    customEmail &&
+    normalizedModalEmail === customEmail.toLowerCase()
+  );
+  const isDefaultCredentialsEmail = Boolean(
+    registeredEmail &&
+    normalizedModalEmail === registeredEmail.toLowerCase()
+  );
+  const appPasswordRequired = Boolean(
+    EMAIL_PATTERN.test(normalizedModalEmail) &&
+    !isKeepingExistingPassword &&
+    !isDefaultCredentialsEmail
+  );
+
+  const activeSenderEmail = useRegisteredEmail
+    ? (customEmail || registeredEmail || fallbackUserEmail)
+    : (registeredEmail || customEmail || fallbackUserEmail);
+  const activeSenderName = config?.fromName || fallbackUserName;
+  const activeDomainInfo = useMemo(
+    () => detectEmailProviderInfo(activeSenderEmail),
+    [activeSenderEmail]
+  );
+
+  const hasVerifiedCustomEmail = Boolean(
+    customEmail &&
+    (config?.isVerified || config?.hasPasswordConfigured)
+  );
+
   const validateForm = () => {
     const errors = {};
-    if (!formData.smtpHost.trim()) errors.smtpHost = 'SMTP Host is required.';
-    if (!formData.smtpPort || formData.smtpPort < 1 || formData.smtpPort > 65535) {
-      errors.smtpPort = 'Port must be between 1 and 65535.';
+    if (!formData.fromName.trim()) {
+      errors.fromName = 'Sender Display Name is required.';
     }
-    if (!formData.username.trim()) errors.username = 'Username is required.';
-    if (!config?.hasPasswordConfigured && !formData.password.trim()) {
-      errors.password = 'Password / App Password is required.';
-    }
-    if (!formData.fromName.trim()) errors.fromName = 'Sender Name is required.';
     if (!formData.fromEmail.trim()) {
-      errors.fromEmail = 'Sender Email is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.fromEmail.trim())) {
+      errors.fromEmail = 'Sender Email Address is required.';
+    } else if (!EMAIL_PATTERN.test(formData.fromEmail.trim())) {
       errors.fromEmail = 'Enter a valid sender email address.';
     }
-
+    if (appPasswordRequired && !(formData.password || '').trim()) {
+      errors.password = 'App Password is required when configuring a custom sender email so outgoing mail shows From: this address.';
+    }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
-  // Save Settings Handler
-  const handleSave = async (e) => {
+  const handleEmailChange = (value) => {
+    setFormData((prev) => ({ ...prev, fromEmail: value }));
+    setFormErrors((prev) => ({ ...prev, fromEmail: undefined, password: undefined, submit: undefined }));
+  };
+
+  const handleSaveSubmit = async (e) => {
     e?.preventDefault();
     if (!validateForm()) return;
 
     try {
       setSaving(true);
       setFormErrors({});
+      const normalizedEmail = formData.fromEmail.trim();
       const payload = {
-        provider: formData.provider,
-        smtpHost: formData.smtpHost.trim(),
-        smtpPort: Number(formData.smtpPort),
-        username: formData.username.trim(),
-        password: formData.password ? formData.password.trim() : null,
         fromName: formData.fromName.trim(),
-        fromEmail: formData.fromEmail.trim(),
-        encryptionMode: formData.encryptionMode,
-        isEnabled: formData.isEnabled
+        fromEmail: normalizedEmail,
+        isEnabled: true,
+        useRegisteredEmail: !isDefaultCredentialsEmail
       };
+      if ((formData.password || '').trim()) {
+        payload.password = formData.password.trim();
+      }
 
       const rawResponse = await apiClient.put('/api/v1/settings/email', payload);
       const response = unwrapApiResponse(rawResponse);
       if (response?.success) {
-        setToastMessage(response.message || 'SMTP configuration saved successfully.');
+        setToastMessage(response.message || 'Email sender settings saved successfully.');
         setEditModalOpen(false);
         await fetchSettings();
       } else {
@@ -265,9 +273,42 @@ export function EmailConfiguration() {
     }
   };
 
-  // Send Test Mail Handler
+  const handleToggleSenderMode = async (e) => {
+    const nextUseRegistered = Boolean(e.target.checked);
+    if (nextUseRegistered && !hasVerifiedCustomEmail && !customEmail) {
+      setPageError('');
+      openEditModalForCustom();
+      return;
+    }
+
+    try {
+      setTogglingMode(true);
+      setPageError('');
+      const rawResponse = await apiClient.put('/api/v1/settings/email/status', {
+        isEnabled: true,
+        useRegisteredEmail: nextUseRegistered
+      });
+      const response = unwrapApiResponse(rawResponse);
+      if (response?.success) {
+        setToastMessage(
+          response.message ||
+          (nextUseRegistered
+            ? 'All workspace emails will now send from your registered email.'
+            : 'All workspace emails will now send from your verified custom email.')
+        );
+        await fetchSettings();
+      } else {
+        setPageError(extractErrorMessage(response, 'Failed to switch sender email mode.'));
+      }
+    } catch (err) {
+      setPageError(extractErrorMessage(err, 'Failed to switch sender email mode.'));
+    } finally {
+      setTogglingMode(false);
+    }
+  };
+
   const handleSendTestMail = async () => {
-    if (!testRecipient.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testRecipient.trim())) {
+    if (!testRecipient.trim() || !EMAIL_PATTERN.test(testRecipient.trim())) {
       setTestResult({
         success: false,
         message: 'Please enter a valid recipient email address.'
@@ -287,68 +328,67 @@ export function EmailConfiguration() {
       if (response?.success && response?.data?.success !== false) {
         setTestResult({
           success: true,
-          message: response.data?.message || response.message || `Test message accepted by SMTP server for delivery to ${testRecipient}.`
+          message: response.data?.message || response.message || `Test message accepted for delivery to ${testRecipient}.`
         });
         setToastMessage('Test email sent successfully!');
-        // Refresh status
         await fetchSettings();
       } else {
         setTestResult({
           success: false,
-          message: extractErrorMessage(response?.data || response, 'SMTP test failed.')
+          message: extractErrorMessage(response?.data || response, 'Test email delivery failed.')
         });
       }
     } catch (err) {
       setTestResult({
         success: false,
-        message: extractErrorMessage(err, 'SMTP test connection failed.')
+        message: extractErrorMessage(err, 'Failed to dispatch test email.')
       });
     } finally {
       setTesting(false);
     }
   };
 
-  // Open Edit Modal
   const openEditModal = () => {
     setFormErrors({});
     setShowPassword(false);
-    if (config) {
-      setFormData({
-        provider: config.provider || 'Custom',
-        smtpHost: config.smtpHost || '',
-        smtpPort: config.smtpPort || 587,
-        username: config.username || '',
-        password: '',
-        fromName: config.fromName || fallbackUserName,
-        fromEmail: config.fromEmail || fallbackUserEmail,
-        encryptionMode: config.encryptionMode || 'StartTls',
-        isEnabled: config.isEnabled ?? true
-      });
-    }
+    setFormData({
+      fromName: config?.fromName || fallbackUserName,
+      fromEmail: config?.fromEmail || registeredEmail || fallbackUserEmail,
+      password: '',
+      useRegisteredEmail: config?.useRegisteredEmail ?? true
+    });
     setEditModalOpen(true);
   };
 
-  // Open Test Modal
+  const openEditModalForCustom = () => {
+    setFormErrors({});
+    setShowPassword(false);
+    setFormData({
+      fromName: config?.fromName || fallbackUserName,
+      fromEmail: (customEmail && customEmail.toLowerCase() !== registeredEmail.toLowerCase()) ? customEmail : '',
+      password: '',
+      useRegisteredEmail: true
+    });
+    setEditModalOpen(true);
+  };
+
   const openTestModal = () => {
-    setTestRecipient(fallbackUserEmail || config?.fromEmail || '');
+    setTestRecipient(fallbackUserEmail || activeSenderEmail || '');
     setTestResult(null);
     setTestModalOpen(true);
   };
 
-  const isConfigured = Boolean(config?.id && config.smtpHost);
-  const isEnabled = config?.isEnabled ?? false;
-  const isVerified = config?.isVerified ?? false;
-
-  const activeSenderName = config?.fromName || fallbackUserName;
-  const activeSenderEmail = config?.fromEmail || fallbackUserEmail;
-  const activeHost = config?.smtpHost || 'Not Configured';
-  const activePort = config?.smtpPort || 587;
-  const activeUsername = config?.username || 'Not Configured';
-  const secureConn = config?.encryptionMode === 'SslTls'
-    ? 'Yes (SSL/TLS)'
-    : config?.encryptionMode === 'StartTls'
-    ? 'Yes (STARTTLS)'
-    : 'No (Plain)';
+  const isConfigured = Boolean(activeSenderEmail);
+  const isVerified = useRegisteredEmail
+    ? Boolean(config?.isVerified || config?.hasPasswordConfigured)
+    : Boolean(registeredEmail);
+  const verificationBadgeLabel = !useRegisteredEmail
+    ? 'Default Relay Ready'
+    : config?.isVerified
+      ? 'Verified'
+      : config?.hasPasswordConfigured
+        ? 'App Password Saved'
+        : 'App Password Needed';
 
   return (
     <div className="email-config-container">
@@ -366,11 +406,12 @@ export function EmailConfiguration() {
         </div>
       ) : (
         <>
-          {/* Card 1: Workspace Mail Sender (Image 2 style) */}
+          {/* Card 1: Workspace Mail Sender */}
           <section className="email-card" aria-labelledby="workspace-sender-title">
             <header className="email-card-header">
               <div className="email-card-header-titles">
                 <h2 id="workspace-sender-title">Workspace Mail Sender</h2>
+                <p>Control which verified email identity sends invoices, quotations, and reminders across all workspace users and roles.</p>
               </div>
             </header>
 
@@ -381,30 +422,30 @@ export function EmailConfiguration() {
 
             <div className="active-sender-content">
               <div className="active-sender-identity">
-                <h3>{activeSenderName} (Admin)</h3>
+                <h3>{activeSenderName}</h3>
                 <p className="sender-email-text">{activeSenderEmail || 'No sender email configured'}</p>
               </div>
 
               <div className="active-sender-badges">
-                {isConfigured ? (
-                  <>
-                    <span className={`badge-pill ${isEnabled ? 'badge-configured' : 'badge-disabled'}`}>
-                      {isEnabled ? 'SMTP Configured' : 'SMTP Disabled'}
-                    </span>
-                    <span className={`badge-pill ${isVerified ? 'badge-configured' : 'badge-not-configured'}`}>
-                      {isVerified ? 'Verified' : 'Unverified'}
-                    </span>
-                  </>
-                ) : (
-                  <span className="badge-pill badge-not-configured">Not Configured</span>
-                )}
-                <span className="badge-pill badge-workspace-default">Workspace default</span>
-                <span className="badge-pill badge-active-sender">Active sender</span>
+                <span className={`badge-pill ${isConfigured ? 'badge-configured' : 'badge-not-configured'}`}>
+                  {isConfigured ? 'Sender Active' : 'Not Configured'}
+                </span>
+                <span className={`badge-pill ${isVerified ? 'badge-configured' : 'badge-not-configured'}`}>
+                  {verificationBadgeLabel}
+                </span>
+                <span className="badge-pill badge-workspace-default">
+                  {useRegisteredEmail ? 'Configured Sender Mode' : 'Default Credentials Mode'}
+                </span>
+                <span className="badge-pill badge-active-sender">
+                  {activeDomainInfo.label}
+                </span>
               </div>
             </div>
 
             <p className="sender-subtext-note">
-              SMTP Configured means settings are saved. Send Test Mail checks SMTP acceptance, not Inbox delivery.
+              {useRegisteredEmail
+                ? `Enabled: All workspace users and roles send customer emails from ${customEmail || activeSenderEmail}.`
+                : `Disabled: Outgoing emails fall back to the default credentials mail (${registeredEmail || activeSenderEmail}).`}
             </p>
 
             <div className="active-sender-actions">
@@ -425,84 +466,116 @@ export function EmailConfiguration() {
               </Button>
             </div>
 
-            {/* Sender Details Strip */}
+            {/* Sender Mode Toggle & Summary */}
             <div className="sender-details-section">
-              <div className="sender-details-section-title">Sender Details</div>
-              <div className="sender-details-strip">
-                <div className="sender-detail-capsule">
-                  <span className="detail-label">Role</span>
-                  <span className="detail-value">Admin</span>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '16px',
+                  flexWrap: 'wrap',
+                  padding: '14px 16px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  marginBottom: '16px'
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                    Send Emails Using Configured Sender Email
+                  </div>
+                  <div style={{ color: '#64748b', fontSize: '0.82rem', marginTop: '2px' }}>
+                    {useRegisteredEmail
+                      ? `ON: Workspace emails (for you and all created users) send from ${customEmail || registeredEmail || 'configured sender'}.`
+                      : `OFF: Workspace emails fall back to default credentials mail (${registeredEmail || 'system default'}).`}
+                  </div>
                 </div>
-                <div className="sender-detail-capsule">
-                  <span className="detail-label">Status</span>
-                  <span className="detail-value">
-                    {isConfigured ? (isEnabled ? 'Using workspace custom SMTP' : 'Disabled') : 'Using workspace default'}
-                  </span>
-                </div>
-                <div className="sender-detail-capsule">
-                  <span className="detail-label">Fallback</span>
-                  <span className="detail-value">Disabled (Tenant-isolated)</span>
-                </div>
+                <FormControlLabel
+                  sx={{ mr: 0 }}
+                  control={
+                    <Switch
+                      checked={Boolean(useRegisteredEmail)}
+                      onChange={handleToggleSenderMode}
+                      disabled={togglingMode}
+                      color="primary"
+                      inputProps={{ 'aria-label': 'Send emails from registered email' }}
+                    />
+                  }
+                  label={
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                      {useRegisteredEmail ? 'Configured Sender' : 'Default Credentials'}
+                    </span>
+                  }
+                />
               </div>
 
-              <div className="sender-footer-capsule">
-                Workspace default sender: <strong>{activeSenderName}</strong> ({activeSenderEmail || 'unconfigured'})
+              <div className="sender-details-strip">
+                <div className="sender-detail-capsule">
+                  <span className="detail-label">Mail Provider</span>
+                  <span className="detail-value">{activeDomainInfo.label}</span>
+                </div>
+                <div className="sender-detail-capsule">
+                  <span className="detail-label">Configured Sender Email</span>
+                  <span className="detail-value">{hasVerifiedCustomEmail ? customEmail : (customEmail || 'Not Set')}</span>
+                </div>
+                <div className="sender-detail-capsule">
+                  <span className="detail-label">Default Credentials Email</span>
+                  <span className="detail-value">{registeredEmail || 'Not Set'}</span>
+                </div>
               </div>
             </div>
           </section>
 
-          {/* Card 2: SMTP Configuration Details (Image 1 style) */}
+          {/* Card 2: Sender Identity Details (Simplified — no raw SMTP host/port/password) */}
           <section className="email-card" aria-labelledby="smtp-config-title">
             <header className="email-card-header">
               <div className="email-card-header-titles">
-                <h2 id="smtp-config-title">SMTP Configuration</h2>
-                <p>View and edit SMTP credentials for the currently selected workspace sender.</p>
+                <h2 id="smtp-config-title">Sender Identity &amp; Routing</h2>
+                <p>Manage display name and authenticate custom sender emails directly using an App Password.</p>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span className={`badge-pill ${isConfigured && isEnabled ? 'badge-configured' : isConfigured ? 'badge-disabled' : 'badge-not-configured'}`}>
-                  {isConfigured && isEnabled ? 'SMTP Configured' : isConfigured ? 'SMTP Disabled' : 'Not Configured'}
+                <span className={`badge-pill ${isConfigured ? 'badge-configured' : 'badge-not-configured'}`}>
+                  {useRegisteredEmail ? 'Using Configured Sender' : 'Using Default Mail'}
                 </span>
-                <Tooltip title="Edit SMTP Configuration">
-                  <IconButton onClick={openEditModal} size="small" aria-label="Edit SMTP Configuration">
+                <Tooltip title="Edit Sender Identity">
+                  <IconButton onClick={openEditModal} size="small" aria-label="Edit Sender Identity">
                     <EditOutlined fontSize="small" />
                   </IconButton>
                 </Tooltip>
               </div>
             </header>
 
-            {/* Read-Only Details Rows (matching Image 1) */}
             <div className="smtp-details-grid">
               <div className="smtp-detail-row">
-                <span className="row-label">SMTP Host</span>
-                <span className="row-value">{activeHost}</span>
-              </div>
-              <div className="smtp-detail-row">
-                <span className="row-label">SMTP Port</span>
-                <span className="row-value">{activePort}</span>
-              </div>
-              <div className="smtp-detail-row">
-                <span className="row-label">Email Username</span>
-                <span className="row-value">{activeUsername}</span>
-              </div>
-              <div className="smtp-detail-row">
-                <span className="row-label">From Name</span>
+                <span className="row-label">Sender Display Name</span>
                 <span className="row-value">{activeSenderName}</span>
               </div>
               <div className="smtp-detail-row">
-                <span className="row-label">From Email</span>
+                <span className="row-label">Active Sender Email</span>
                 <span className="row-value">{activeSenderEmail || 'Not Configured'}</span>
               </div>
               <div className="smtp-detail-row">
-                <span className="row-label">Secure Connection</span>
-                <span className="row-value">{secureConn}</span>
+                <span className="row-label">Detected Email Service</span>
+                <span className="row-value">{activeDomainInfo.label}</span>
               </div>
               <div className="smtp-detail-row">
-                <span className="row-label">SMTP Configured</span>
-                <span className="row-value">{isConfigured ? 'Yes' : 'No'}</span>
+                <span className="row-label">Default Credentials Email</span>
+                <span className="row-value">{registeredEmail || 'Not Configured'}</span>
+              </div>
+              <div className="smtp-detail-row">
+                <span className="row-label">Authentication</span>
+                <span className="row-value">
+                  {config?.hasPasswordConfigured
+                    ? 'App Password Encrypted'
+                    : useRegisteredEmail
+                      ? 'App Password Not Saved (Add to send directly)'
+                      : 'Default System Relay'}
+                </span>
               </div>
             </div>
 
-            {/* Last Verification Alert if tested */}
             {config?.lastTestedAtUtc && (
               <div style={{ marginTop: '20px' }}>
                 <Alert
@@ -510,10 +583,10 @@ export function EmailConfiguration() {
                   icon={config.lastTestStatus === 'Success' ? <CheckCircleOutline /> : <ErrorOutline />}
                   sx={{ borderRadius: '10px' }}
                 >
-                  <strong>Last Connection Test ({new Date(config.lastTestedAtUtc).toLocaleString()}):</strong>{' '}
+                  <strong>Last Test Mail ({new Date(config.lastTestedAtUtc).toLocaleString()}):</strong>{' '}
                   {config.lastTestStatus === 'Success'
-                    ? 'Connection authenticated and verified.'
-                    : config.lastTestError || 'Last connection test failed.'}
+                    ? 'Test email accepted and verified.'
+                    : config.lastTestError || 'Last test mail failed.'}
                 </Alert>
               </div>
             )}
@@ -521,16 +594,16 @@ export function EmailConfiguration() {
         </>
       )}
 
-      {/* Edit SMTP Configuration Dialog */}
+      {/* Edit Sender Identity Dialog */}
       <Dialog
         open={editModalOpen}
         onClose={() => !saving && setEditModalOpen(false)}
-        maxWidth="md"
+        maxWidth="sm"
         fullWidth
         className="smtp-edit-dialog"
       >
         <DialogTitle sx={{ fontWeight: 700, fontSize: '1.2rem', pb: 1 }}>
-          Edit SMTP Credentials
+          Configure Sender Identity
         </DialogTitle>
         <DialogContent dividers>
           {formErrors.submit && (
@@ -539,125 +612,19 @@ export function EmailConfiguration() {
             </Alert>
           )}
 
-          <div className="provider-preset-card">
-            <span>Provider Preset: </span>
-            <strong>{formData.provider}</strong> — {PROVIDER_PRESETS[formData.provider]?.note}
+          <div className="provider-preset-card" style={{ marginBottom: 16 }}>
+            <span>Routing Detection: </span>
+            <strong>{modalDomainInfo.label}</strong> — {modalDomainInfo.note}
           </div>
 
-          <form id="smtp-edit-form" onSubmit={handleSave} className="smtp-form-grid">
-            <FormControl fullWidth size="small" className="full-width">
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4 }}>
-                Email Provider
-              </label>
-              <Select
-                value={formData.provider}
-                onChange={handleProviderChange}
-                disabled={saving}
-              >
-                <MenuItem value="Gmail">Gmail SMTP</MenuItem>
-                <MenuItem value="Office365">Microsoft 365</MenuItem>
-                <MenuItem value="Hostinger">Hostinger SMTP</MenuItem>
-                <MenuItem value="Custom">Custom Business SMTP</MenuItem>
-              </Select>
-            </FormControl>
-
-            <TextField
-              label="SMTP Host"
-              value={formData.smtpHost}
-              onChange={(e) => setFormData({ ...formData, smtpHost: e.target.value })}
-              error={Boolean(formErrors.smtpHost)}
-              helperText={formErrors.smtpHost}
-              placeholder="e.g. smtp.hostinger.com"
-              size="small"
-              required
-              fullWidth
-              disabled={saving}
-            />
-
-            <TextField
-              label="SMTP Port"
-              type="number"
-              value={formData.smtpPort}
-              onChange={(e) => setFormData({ ...formData, smtpPort: e.target.value })}
-              error={Boolean(formErrors.smtpPort)}
-              helperText={formErrors.smtpPort || '465 for SSL/TLS, 587 for STARTTLS'}
-              size="small"
-              required
-              fullWidth
-              disabled={saving}
-            />
-
-            <TextField
-              label="Email Username"
-              value={formData.username}
-              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-              error={Boolean(formErrors.username)}
-              helperText={formErrors.username || 'Usually your full email address'}
-              placeholder="billing@company.com"
-              size="small"
-              required
-              fullWidth
-              disabled={saving}
-            />
-
-            <TextField
-              label="Password / App Password"
-              type={showPassword ? 'text' : 'password'}
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              error={Boolean(formErrors.password)}
-              helperText={
-                formErrors.password ||
-                (config?.hasPasswordConfigured
-                  ? 'Leave blank to retain currently saved password'
-                  : 'Enter password or generated App Password')
-              }
-              placeholder={config?.hasPasswordConfigured ? '••••••••••••' : 'Enter password'}
-              size="small"
-              fullWidth
-              disabled={saving}
-              InputLabelProps={{ shrink: true }}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <Tooltip
-                      title={APP_PASSWORD_GUIDES[formData.provider] || APP_PASSWORD_GUIDES.Custom}
-                      arrow
-                      placement="top"
-                      slotProps={{
-                        tooltip: {
-                          sx: { maxWidth: 340, bgcolor: '#1e293b', color: '#f8fafc', p: 1.25 }
-                        }
-                      }}
-                    >
-                      <IconButton
-                        aria-label="How to get an App Password"
-                        size="small"
-                        sx={{ mr: 0.25, color: '#64748b' }}
-                      >
-                        <InfoOutlined fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    <IconButton
-                      aria-label="toggle password visibility"
-                      onClick={() => setShowPassword(!showPassword)}
-                      edge="end"
-                      size="small"
-                    >
-                      {showPassword ? <VisibilityOffOutlined fontSize="small" /> : <VisibilityOutlined fontSize="small" />}
-                    </IconButton>
-                  </InputAdornment>
-                )
-              }}
-            />
-
+          <form id="smtp-edit-form" onSubmit={handleSaveSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <TextField
               label="Sender Display Name"
               value={formData.fromName}
               onChange={(e) => setFormData({ ...formData, fromName: e.target.value })}
               error={Boolean(formErrors.fromName)}
-              helperText={formErrors.fromName}
-              placeholder="e.g. Admin or Acme Billing"
+              helperText={formErrors.fromName || 'Displayed as the sender name in customer emails'}
+              placeholder="e.g. ACME Tech Corp"
               size="small"
               required
               fullWidth
@@ -668,48 +635,64 @@ export function EmailConfiguration() {
               label="Sender Email Address"
               type="email"
               value={formData.fromEmail}
-              onChange={(e) => setFormData({ ...formData, fromEmail: e.target.value })}
+              onChange={(e) => handleEmailChange(e.target.value)}
               error={Boolean(formErrors.fromEmail)}
-              helperText={formErrors.fromEmail || 'Displayed in the From: header of customer emails'}
-              placeholder="billing@company.com"
+              helperText={
+                formErrors.fromEmail ||
+                (isDefaultCredentialsEmail
+                  ? 'Uses system default credentials — no password required.'
+                  : 'Emails sent while the toggle is enabled will show From: this address.')
+              }
+              placeholder="billing@company.com or you@gmail.com"
               size="small"
               required
               fullWidth
               disabled={saving}
             />
 
-            <FormControl fullWidth size="small">
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4 }}>
-                Transport Security Mode
-              </label>
-              <Select
-                value={formData.encryptionMode}
-                onChange={(e) => setFormData({ ...formData, encryptionMode: e.target.value })}
+            {!isDefaultCredentialsEmail && (
+              <TextField
+                label="App Password"
+                type={showPassword ? 'text' : 'password'}
+                value={formData.password}
+                onChange={(e) => {
+                  setFormData({ ...formData, password: e.target.value });
+                  setFormErrors((prev) => ({ ...prev, password: undefined, submit: undefined }));
+                }}
+                error={Boolean(formErrors.password)}
+                helperText={
+                  formErrors.password ||
+                  (isKeepingExistingPassword
+                    ? 'Leave blank to keep your currently saved App Password, or enter a new one to replace it.'
+                    : 'Required so customer emails literally show From: this email. For Gmail: Google Account -> Security -> 2-Step Verification -> App passwords.')
+                }
+                placeholder={isKeepingExistingPassword ? 'Leave blank to keep saved password' : '16-character App Password'}
+                size="small"
+                required={appPasswordRequired}
+                fullWidth
                 disabled={saving}
-              >
-                <MenuItem value="StartTls">STARTTLS (Port 587 recommended)</MenuItem>
-                <MenuItem value="SslTls">SSL / TLS (Port 465 recommended)</MenuItem>
-                <MenuItem value="None">None (Unencrypted)</MenuItem>
-              </Select>
-            </FormControl>
-
-            <div style={{ display: 'flex', alignItems: 'center', paddingTop: '18px' }}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={formData.isEnabled}
-                    onChange={(e) => setFormData({ ...formData, isEnabled: e.target.checked })}
-                    color="primary"
-                    disabled={saving}
-                  />
-                }
-                label={
-                  <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-                    Enable Outgoing Email Sending
-                  </span>
-                }
+                inputProps={{ 'aria-label': 'App Password' }}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <Tooltip title="For Gmail or Outlook with 2-Step Verification, generate a dedicated App Password instead of your personal login password.">
+                        <IconButton size="small" edge="end" aria-label="App Password Info">
+                          <InfoOutlined fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <IconButton
+                        size="small"
+                        edge="end"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                      </IconButton>
+                    </InputAdornment>
+                  )
+                }}
               />
-            </div>
+            )}
           </form>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
@@ -740,7 +723,7 @@ export function EmailConfiguration() {
         </DialogTitle>
         <DialogContent dividers>
           <p style={{ fontSize: '0.875rem', color: '#64748b', marginTop: 0, marginBottom: 16 }}>
-            Verify that your mail server accepts connections and credentials by dispatching a test email.
+            Send a diagnostic test email using your active sender (<strong>{activeSenderName}</strong> — {activeSenderEmail || 'unconfigured'}).
           </p>
 
           {testResult && (
@@ -776,7 +759,7 @@ export function EmailConfiguration() {
             disabled={testing || !testRecipient.trim()}
             startIcon={testing ? <CircularProgress size={16} color="inherit" /> : <SendOutlined />}
           >
-            {testing ? 'Verifying & Sending...' : 'Send Test Mail'}
+            {testing ? 'Sending...' : 'Send Test Mail'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -3007,6 +3007,11 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
+                    b.Property<bool>("UseRegisteredEmail")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(255)

@@ -250,19 +250,6 @@ export function ReminderSettings() {
             <div className="settings-switch-list">
               <div className="settings-switch-row">
                 <div>
-                  <strong>Remind every N days after due date (Overdue)</strong>
-                  <small>Set interval to 1 day to send an overdue reminder every day after the due date.</small>
-                </div>
-                <Switch
-                  checked={Boolean(form.overdueReminderEnabled)}
-                  onChange={(e) => updateField('overdueReminderEnabled', e.target.checked)}
-                  disabled={saving}
-                  inputProps={{ 'aria-label': 'Remind after due date' }}
-                />
-              </div>
-
-              <div className="settings-switch-row">
-                <div>
                   <strong>Upcoming &amp; due-date reminders</strong>
                   <small>Send automated reminders 3 days before, 1 day before, and on the invoice due date.</small>
                 </div>
@@ -271,6 +258,19 @@ export function ReminderSettings() {
                   onChange={(e) => updateField('upcomingDueReminderEnabled', e.target.checked)}
                   disabled={saving}
                   inputProps={{ 'aria-label': 'Upcoming due-date reminders' }}
+                />
+              </div>
+
+              <div className="settings-switch-row">
+                <div>
+                  <strong>Remind every N days after due date (Overdue)</strong>
+                  <small>Set interval to 1 day to send an overdue reminder every day after the due date.</small>
+                </div>
+                <Switch
+                  checked={Boolean(form.overdueReminderEnabled)}
+                  onChange={(e) => updateField('overdueReminderEnabled', e.target.checked)}
+                  disabled={saving}
+                  inputProps={{ 'aria-label': 'Remind after due date' }}
                 />
               </div>
             </div>

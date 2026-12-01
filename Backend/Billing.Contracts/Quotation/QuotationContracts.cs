@@ -110,7 +110,6 @@ public class UpdateQuotationRequest : IValidatableObject
         }
     }
 }
-}
 
 public class QuotationItemDto
 {

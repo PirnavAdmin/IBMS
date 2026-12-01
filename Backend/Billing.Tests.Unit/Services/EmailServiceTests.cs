@@ -223,4 +223,92 @@ public class EmailServiceTests
         _settingRepoMock.Verify(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()), Times.Once);
         _settingRepoMock.Verify(r => r.GetByTenantIdAsync(1, It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    private sealed class CapturingEmailService : EmailService
+    {
+        public TenantEmailSetting? CapturedSetting { get; private set; }
+
+        public CapturingEmailService(
+            ITenantEmailSettingRepository settingRepository,
+            ISecretEncryptionService encryptionService,
+            ISmtpSecurityValidator securityValidator,
+            Microsoft.Extensions.Logging.ILogger<EmailService> logger,
+            IConfiguration configuration,
+            ICurrentUserService currentUserService,
+            ITenantRepository tenantRepository)
+            : base(settingRepository, encryptionService, securityValidator, logger, configuration, currentUserService, tenantRepository)
+        {
+        }
+
+        public override Task SendEmailWithConfigAsync(
+            TenantEmailSetting setting,
+            string toEmail,
+            string subject,
+            string body,
+            byte[]? attachmentBytes = null,
+            string? attachmentName = null,
+            CancellationToken cancellationToken = default)
+        {
+            CapturedSetting = setting;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task SendEmailForTenantAsync_SwitchesSenderBetweenRegisteredAndVerifiedCustomEmail()
+    {
+        _configMock.Setup(c => c["EmailSettings:Email"]).Returns("relay@ibms.test");
+        _configMock.Setup(c => c["EmailSettings:AppPassword"]).Returns("relay-secret");
+        _configMock.Setup(c => c["EmailSettings:Host"]).Returns("smtp.gmail.com");
+        _configMock.Setup(c => c["EmailSettings:Port"]).Returns("587");
+
+        _tenantRepoMock.Setup(t => t.GetByIdAsync(2))
+            .ReturnsAsync(new Tenant { Id = 2, Name = "ACME Tech", CompanyEmail = "registered@acmetech.com" });
+
+        var setting = new TenantEmailSetting
+        {
+            TenantId = 2,
+            Provider = "Office365",
+            SmtpHost = "smtp-mail.outlook.com",
+            SmtpPort = 587,
+            Username = "custom@outlook.com",
+            FromEmail = "custom@outlook.com",
+            FromName = "ACME Tech Corp",
+            EncryptionMode = "StartTls",
+            IsEnabled = true,
+            UseRegisteredEmail = true,
+            IsVerified = true
+        };
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(setting);
+
+        var service = new CapturingEmailService(
+            _settingRepoMock.Object,
+            _encryptionServiceMock.Object,
+            _securityValidator,
+            NullLogger<EmailService>.Instance,
+            _configMock.Object,
+            _currentUserServiceMock.Object,
+            _tenantRepoMock.Object);
+
+        // Toggle ON -> sends from configured/verified email (custom@outlook.com)
+        await service.SendEmailForTenantAsync(2, "client@example.com", "Invoice", "Body");
+        Assert.NotNull(service.CapturedSetting);
+        Assert.Equal("custom@outlook.com", service.CapturedSetting!.FromEmail);
+        Assert.Equal("ACME Tech Corp", service.CapturedSetting.FromName);
+
+        // Toggle OFF -> falls back to default credentials email (relay@ibms.test)
+        setting.UseRegisteredEmail = false;
+        await service.SendEmailForTenantAsync(2, "client@example.com", "Invoice", "Body");
+        Assert.Equal("relay@ibms.test", service.CapturedSetting!.FromEmail);
+        Assert.Equal("relay@ibms.test", service.CapturedSetting.Username);
+
+        // Toggle ON with saved App Password -> authenticates directly as configured sender (From: custom@outlook.com)
+        setting.UseRegisteredEmail = true;
+        setting.PasswordProtected = "enc:v2:k1:app_password_secret";
+        await service.SendEmailForTenantAsync(2, "client@example.com", "Invoice", "Body");
+        Assert.Equal("custom@outlook.com", service.CapturedSetting!.FromEmail);
+        Assert.Equal("custom@outlook.com", service.CapturedSetting.Username);
+        Assert.Equal("enc:v2:k1:app_password_secret", service.CapturedSetting.PasswordProtected);
+    }
 }

@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Billing.Application.Interfaces;
+using Billing.Application.Services;
 using Billing.Contracts.Administration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -342,33 +344,6 @@ public class UsersController : ControllerBase
         }
 
         if (hasSpecialChars || !startsWithLetter)
-        {
-            return (false, "Full Name should not contain special characters.");
-        }
-
-        return (true, string.Empty);
-    }
-
-        var trimmed = name.Trim();
-        if (trimmed.Length > 100)
-        {
-            return (false, "Full Name cannot exceed 100 characters.");
-        }
-
-        var hasDigits = trimmed.Any(char.IsDigit);
-        var hasSpecialChars = Regex.IsMatch(trimmed, @"[^\p{L}\p{M}\d\s.'\u2019\u02bc\p{Pd}-]") || !Regex.IsMatch(trimmed, @"^[\p{L}\p{M}]");
-
-        if (hasDigits && hasSpecialChars)
-        {
-            return (false, "Full Name should not contain numbers or special characters.");
-        }
-
-        if (hasDigits)
-        {
-            return (false, "Full Name must not contain numbers.");
-        }
-
-        if (hasSpecialChars)
         {
             return (false, "Full Name should not contain special characters.");
         }

@@ -537,6 +537,27 @@ public class CustomersController : ControllerBase
         return string.Equals(customerEmail.Trim(), userEmail?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
+    private static (bool IsValid, string ErrorMessage) ValidateDeactivationReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return (true, string.Empty);
+        }
+
+        var trimmed = reason.Trim();
+        if (trimmed.Length < 3)
+        {
+            return (false, "Deactivation reason must be at least 3 characters.");
+        }
+
+        if (trimmed.Length > 500)
+        {
+            return (false, "Deactivation reason cannot exceed 500 characters.");
+        }
+
+        return (true, string.Empty);
+    }
+
     private string GetUserName() => User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value ?? "Authorized User";
 }
 

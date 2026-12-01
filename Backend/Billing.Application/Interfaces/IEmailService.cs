@@ -27,4 +27,14 @@ public interface IEmailService
     /// Never uses simulated fallback so real SMTP connectivity and authentication failures are always reported.
     /// </summary>
     Task SendTestEmailWithConfigAsync(TenantEmailSetting setting, string toEmail, string subject, string body, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends a system verification email (such as sender OTP verification) using IBMS platform mail relay settings.
+    /// </summary>
+    Task SendPlatformEmailAsync(string toEmail, string subject, string body, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns the configured platform fallback credentials email address, if any.
+    /// </summary>
+    string? GetPlatformRelayEmail() => null;
 }
