@@ -21,17 +21,20 @@ public class DiscountService : IDiscountService
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ILogger<DiscountService> _logger;
     private readonly IDiscountSettingRepository? _discountSettingRepository;
+    private readonly IRoleRepository? _roleRepository;
 
     public DiscountService(
         IDiscountRuleRepository discountRuleRepository,
         IAuditLogRepository auditLogRepository,
         ILogger<DiscountService> logger,
-        IDiscountSettingRepository? discountSettingRepository = null)
+        IDiscountSettingRepository? discountSettingRepository = null,
+        IRoleRepository? roleRepository = null)
     {
         _discountRuleRepository = discountRuleRepository;
         _auditLogRepository = auditLogRepository;
         _logger = logger;
         _discountSettingRepository = discountSettingRepository;
+        _roleRepository = roleRepository;
     }
 
     /// <summary>
@@ -205,8 +208,14 @@ public class DiscountService : IDiscountService
                     validationErrors.Add("Invoice-level discounts are disabled in organization settings.");
                 }
 
-                var roles = DiscountSettingService.DeserializeRoles(tenantSetting.RolesJson);
-                var matchedRole = DiscountSettingService.ResolveRolePermission(roles, effectiveRole);
+                var roles = _roleRepository != null
+                    ? DiscountSettingService.SynchronizeCreatedRoles(
+                        await _roleRepository.GetAllAsync(tenantId),
+                        tenantId,
+                        tenantSetting.RolesJson,
+                        tenantSetting.MaximumValue)
+                    : DiscountSettingService.DeserializeRoles(tenantSetting.RolesJson);
+                var matchedRole = DiscountSettingService.ResolveRolePermission(roles, effectiveRole, tenantSetting.MaximumValue);
                 bool settingIsPercentage = !(string.Equals(tenantSetting.MaximumType, "Fixed", StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(tenantSetting.MaximumType, "Fixed Amount", StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(tenantSetting.MaximumType, "FixedAmount", StringComparison.OrdinalIgnoreCase));

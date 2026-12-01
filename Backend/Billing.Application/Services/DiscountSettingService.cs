@@ -11,16 +11,19 @@ public class DiscountSettingService : IDiscountSettingService
 {
     private readonly IDiscountSettingRepository _repository;
     private readonly IAuditLogRepository? _auditLogRepository;
+    private readonly IRoleRepository? _roleRepository;
     private readonly ILogger<DiscountSettingService> _logger;
 
     public DiscountSettingService(
         IDiscountSettingRepository repository,
         ILogger<DiscountSettingService> logger,
-        IAuditLogRepository? auditLogRepository = null)
+        IAuditLogRepository? auditLogRepository = null,
+        IRoleRepository? roleRepository = null)
     {
         _repository = repository;
         _logger = logger;
         _auditLogRepository = auditLogRepository;
+        _roleRepository = roleRepository;
     }
 
     public async Task<ApiResponse<DiscountConfigurationDto>> GetDiscountConfigurationAsync(int tenantId)
@@ -33,11 +36,13 @@ public class DiscountSettingService : IDiscountSettingService
         var setting = await _repository.GetByTenantIdAsync(tenantId);
         if (setting == null)
         {
-            setting = CreateDefaultSetting(tenantId);
+            setting = CreateDefaultSetting(tenantId, useEmptyRoles: _roleRepository != null);
             await _repository.AddAsync(setting);
         }
 
-        return ApiResponse<DiscountConfigurationDto>.Ok(MapToDto(setting), "Discount configuration retrieved successfully.");
+        var dto = MapToDto(setting);
+        dto.Roles = await BuildSynchronizedRolesAsync(tenantId, setting.RolesJson, setting.MaximumValue);
+        return ApiResponse<DiscountConfigurationDto>.Ok(dto, "Discount configuration retrieved successfully.");
     }
 
     public async Task<ApiResponse<DiscountConfigurationDto>> UpdateDiscountConfigurationAsync(
@@ -150,7 +155,9 @@ public class DiscountSettingService : IDiscountSettingService
             });
         }
 
-        return ApiResponse<DiscountConfigurationDto>.Ok(MapToDto(updated), "Discount configuration updated successfully.");
+        var dto = MapToDto(updated);
+        dto.Roles = await BuildSynchronizedRolesAsync(tenantId, updated.RolesJson, updated.MaximumValue);
+        return ApiResponse<DiscountConfigurationDto>.Ok(dto, "Discount configuration updated successfully.");
     }
 
     public async Task<ApiResponse<List<DiscountRolePermissionDto>>> GetRolePermissionsAsync(int tenantId)
@@ -223,7 +230,7 @@ public class DiscountSettingService : IDiscountSettingService
         }
 
         var roleName = !string.IsNullOrWhiteSpace(request.Role) ? request.Role.Trim() : (userRole ?? "Billing User");
-        var matchedRole = ResolveRolePermission(config.Roles, roleName);
+        var matchedRole = ResolveRolePermission(config.Roles, roleName, config.MaximumValue);
 
         var result = new ValidateDiscountResultDto
         {
@@ -320,17 +327,77 @@ public class DiscountSettingService : IDiscountSettingService
         return ApiResponse<ValidateDiscountResultDto>.Ok(result);
     }
 
-    internal static DiscountRolePermissionDto ResolveRolePermission(
-        IEnumerable<DiscountRolePermissionDto>? roles,
-        string? roleName)
+    private async Task<List<DiscountRolePermissionDto>> BuildSynchronizedRolesAsync(
+        int tenantId,
+        string? rolesJson,
+        decimal orgMaximum)
     {
-        var roleList = roles?.ToList();
-        if (roleList == null || roleList.Count == 0)
+        if (_roleRepository == null)
         {
-            roleList = GetDefaultRoles();
+            var raw = DeserializeRolesRaw(rolesJson);
+            return raw.Count > 0 ? raw : GetDefaultRoles();
         }
 
+        var dbRoles = await _roleRepository.GetAllAsync(tenantId);
+        return SynchronizeCreatedRoles(dbRoles, tenantId, rolesJson, orgMaximum);
+    }
+
+    internal static List<DiscountRolePermissionDto> SynchronizeCreatedRoles(
+        IEnumerable<Role> dbRoles,
+        int tenantId,
+        string? savedRolesJson,
+        decimal orgMaximum)
+    {
+        var savedRoles = DeserializeRolesRaw(savedRolesJson);
+        var defaultCap = orgMaximum > 0 ? Math.Min(orgMaximum, 10.0m) : 10.0m;
+
+        var createdRoles = dbRoles
+            .Where(r => !r.IsSystemRole && (r.TenantId == null || r.TenantId == tenantId))
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return createdRoles.Select(role =>
+        {
+            var roleIdStr = role.Id.ToString();
+            var existing = savedRoles.FirstOrDefault(s =>
+                string.Equals(s.Id, roleIdStr, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s.Role, role.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                return new DiscountRolePermissionDto
+                {
+                    Id = roleIdStr,
+                    Role = role.Name,
+                    CanApply = existing.CanApply,
+                    Maximum = existing.Maximum,
+                    CanOverride = existing.CanOverride,
+                    RequiresReason = existing.RequiresReason,
+                    Status = string.Equals(existing.Status, "Inactive", StringComparison.OrdinalIgnoreCase) ? "Inactive" : "Active"
+                };
+            }
+
+            return new DiscountRolePermissionDto
+            {
+                Id = roleIdStr,
+                Role = role.Name,
+                CanApply = true,
+                Maximum = defaultCap,
+                CanOverride = false,
+                RequiresReason = false,
+                Status = "Active"
+            };
+        }).ToList();
+    }
+
+    internal static DiscountRolePermissionDto ResolveRolePermission(
+        IEnumerable<DiscountRolePermissionDto>? roles,
+        string? roleName,
+        decimal fallbackOrgMaximum = 10.0m)
+    {
+        var roleList = roles?.ToList() ?? new List<DiscountRolePermissionDto>();
         var candidate = !string.IsNullOrWhiteSpace(roleName) ? roleName.Trim() : "Billing User";
+
         var direct = roleList.FirstOrDefault(r =>
             string.Equals(r.Role, candidate, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(r.Id, candidate, StringComparison.OrdinalIgnoreCase));
@@ -339,32 +406,79 @@ public class DiscountSettingService : IDiscountSettingService
             return direct;
         }
 
-        var mappedId = candidate.ToLowerInvariant() switch
-        {
-            "tenantadmin" or "superadmin" or "systemadmin" or "owner" or "admin" => "admin",
-            "billingmanager" or "storemanager" or "manager" => "manager",
-            "sales" or "salesuser" or "sales user" or "salesrep" => "sales",
-            "user" or "accountant" or "cashier" or "billinguser" or "billing user" or "customer" => "billing",
-            _ => "billing"
-        };
+        bool isSystemAdmin = candidate.ToLowerInvariant() is "tenantadmin" or "superadmin" or "systemadmin" or "owner" or "admin";
+        bool hasLegacyDefaults = roleList.Any(r =>
+            string.Equals(r.Id, "admin", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(r.Id, "manager", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(r.Id, "billing", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(r.Id, "sales", StringComparison.OrdinalIgnoreCase));
 
-        return roleList.FirstOrDefault(r => string.Equals(r.Id, mappedId, StringComparison.OrdinalIgnoreCase))
-               ?? roleList.FirstOrDefault(r => string.Equals(r.Id, "billing", StringComparison.OrdinalIgnoreCase))
-               ?? new DiscountRolePermissionDto { Id = "billing", Role = candidate, Maximum = 10.0m, CanApply = true, Status = "Active" };
+        if (isSystemAdmin)
+        {
+            var legacyAdmin = roleList.FirstOrDefault(r => string.Equals(r.Id, "admin", StringComparison.OrdinalIgnoreCase));
+            if (legacyAdmin != null)
+            {
+                return legacyAdmin;
+            }
+
+            return new DiscountRolePermissionDto
+            {
+                Id = "system-admin",
+                Role = candidate,
+                CanApply = true,
+                Maximum = fallbackOrgMaximum,
+                CanOverride = true,
+                RequiresReason = false,
+                Status = "Active"
+            };
+        }
+
+        if (hasLegacyDefaults)
+        {
+            var mappedId = candidate.ToLowerInvariant() switch
+            {
+                "billingmanager" or "storemanager" or "manager" => "manager",
+                "sales" or "salesuser" or "sales user" or "salesrep" => "sales",
+                "user" or "accountant" or "cashier" or "billinguser" or "billing user" or "customer" => "billing",
+                _ => "billing"
+            };
+
+            return roleList.FirstOrDefault(r => string.Equals(r.Id, mappedId, StringComparison.OrdinalIgnoreCase))
+                   ?? roleList.FirstOrDefault(r => string.Equals(r.Id, "billing", StringComparison.OrdinalIgnoreCase))
+                   ?? new DiscountRolePermissionDto { Id = "billing", Role = candidate, Maximum = 10.0m, CanApply = true, Status = "Active" };
+        }
+
+        bool isReadOnlyRole = candidate.ToLowerInvariant() is "viewer" or "customer";
+        return new DiscountRolePermissionDto
+        {
+            Id = candidate.ToLowerInvariant(),
+            Role = candidate,
+            CanApply = !isReadOnlyRole,
+            Maximum = isReadOnlyRole ? 0.0m : fallbackOrgMaximum,
+            CanOverride = false,
+            RequiresReason = false,
+            Status = "Active"
+        };
     }
 
-    internal static List<DiscountRolePermissionDto> DeserializeRoles(string? rolesJson)
+    private static List<DiscountRolePermissionDto> DeserializeRolesRaw(string? rolesJson)
     {
         try
         {
             return !string.IsNullOrWhiteSpace(rolesJson)
-                ? JsonSerializer.Deserialize<List<DiscountRolePermissionDto>>(rolesJson) ?? GetDefaultRoles()
-                : GetDefaultRoles();
+                ? JsonSerializer.Deserialize<List<DiscountRolePermissionDto>>(rolesJson) ?? new List<DiscountRolePermissionDto>()
+                : new List<DiscountRolePermissionDto>();
         }
         catch
         {
-            return GetDefaultRoles();
+            return new List<DiscountRolePermissionDto>();
         }
+    }
+
+    internal static List<DiscountRolePermissionDto> DeserializeRoles(string? rolesJson)
+    {
+        var raw = DeserializeRolesRaw(rolesJson);
+        return raw.Count > 0 ? raw : GetDefaultRoles();
     }
 
     private static bool IsFixedType(string? discountType) =>
@@ -391,7 +505,7 @@ public class DiscountSettingService : IDiscountSettingService
             : $"{value}%";
     }
 
-    private static DiscountSetting CreateDefaultSetting(int tenantId)
+    private static DiscountSetting CreateDefaultSetting(int tenantId, bool useEmptyRoles = false)
     {
         return new DiscountSetting
         {
@@ -407,7 +521,7 @@ public class DiscountSettingService : IDiscountSettingService
             AllowManualOverride = true,
             RequireOverrideReason = true,
             MinimumReasonLength = 10,
-            RolesJson = JsonSerializer.Serialize(GetDefaultRoles()),
+            RolesJson = useEmptyRoles ? "[]" : JsonSerializer.Serialize(GetDefaultRoles()),
             CreatedAtUtc = DateTime.UtcNow,
             RowVersion = DateTime.UtcNow
         };

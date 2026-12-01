@@ -11,6 +11,8 @@ import { ProfileSettings } from '../src/pages/Settings/ProfileSettings';
 import { EmailConfiguration } from '../src/pages/Settings/EmailConfiguration';
 import { apiClient } from 'billing-api-client';
 import { Taxes } from '../src/pages/Taxes/Taxes';
+import { DiscountConfiguration } from '../src/pages/Settings/DiscountConfiguration';
+import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
 
 function setInputValue(el, value) {
   const proto = el.ownerDocument?.defaultView?.HTMLInputElement?.prototype || globalThis.HTMLInputElement?.prototype;
@@ -350,6 +352,171 @@ test('Add Tax date inputs enforce 1900-9999 bounds and display validation errors
     });
     assert.match(host.querySelector('#tax-effectiveTo-error')?.textContent || '', /valid date with a 4-digit year/);
   } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('DiscountConfiguration and DiscountRules show % for percentage limits and ₹ for rupee values', async () => {
+  const origGet = apiClient.get;
+  const origPost = apiClient.post;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/discounts') {
+      return {
+        success: true,
+        data: {
+          id: 1,
+          status: 'Active',
+          maximumType: 'Percentage',
+          maximumValue: 50,
+          discountType: 'Percentage',
+          applicationLevel: 'Invoice Level',
+          allowLineLevel: true,
+          allowInvoiceLevel: true,
+          enforceMaximum: true,
+          allowManualOverride: true,
+          requireOverrideReason: true,
+          minimumReasonLength: 10,
+          rowVersion: 'v1',
+        },
+      };
+    }
+    if (url === '/api/v1/settings/discounts/roles') {
+      return {
+        success: true,
+        data: [
+          { id: '12', role: 'Store Cashier', canApply: true, maximum: 15, canOverride: false, requiresReason: false, status: 'Active' },
+        ],
+      };
+    }
+    if (url === '/api/v1/discounts/rules') {
+      return {
+        success: true,
+        data: {
+          totalPages: 1,
+          items: [
+            { id: 1, name: 'Percent Promo', code: 'PCT10', type: 'Percentage', scope: 'Invoice', value: 10, maxDiscountAmount: 500, status: 'Active' },
+            { id: 2, name: 'Flat Promo', code: 'FLAT250', type: 'FixedAmount', scope: 'Invoice', value: 250, maxDiscountAmount: null, status: 'Active' },
+          ],
+        },
+      };
+    }
+    return { success: true, data: {} };
+  };
+  apiClient.post = async () => ({ success: true, data: { isValid: true, message: 'Within limit.' } });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/discounts']}>
+            <DiscountConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+
+    assert.match(host.textContent, /Store Cashier/);
+    assert.match(host.textContent, /Maximum Allowed \(%\)/);
+    assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '%'));
+    assert.match(host.textContent, /10%/);
+    assert.match(host.textContent, /₹500/);
+    assert.match(host.textContent, /₹250/);
+
+    const typeCombo = host.querySelector('[role="combobox"]');
+    await act(async () => {
+      typeCombo.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    const fixedOption = [...document.querySelectorAll('[role="option"]')].find((opt) => opt.textContent.trim() === 'Fixed Amount');
+    assert.ok(fixedOption);
+    await act(async () => {
+      fixedOption.click();
+    });
+
+    assert.match(host.textContent, /Maximum Allowed \(₹\)/);
+    assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '₹'));
+  } finally {
+    apiClient.get = origGet;
+    apiClient.post = origPost;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('DiscountConfiguration shows guidance when no custom roles have been created yet', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/discounts') {
+      return { success: true, data: { id: 1, status: 'Active', maximumType: 'Percentage', maximumValue: 50, discountType: 'Percentage', applicationLevel: 'Invoice Level', allowLineLevel: true, allowInvoiceLevel: true, enforceMaximum: true, allowManualOverride: true, requireOverrideReason: true, minimumReasonLength: 10, rowVersion: 'v1' } };
+    }
+    if (url === '/api/v1/settings/discounts/roles') return { success: true, data: [] };
+    if (url === '/api/v1/discounts/rules') return { success: true, data: { totalPages: 0, items: [] } };
+    return { success: true, data: {} };
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/discounts']}>
+            <DiscountConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    assert.match(host.textContent, /No custom roles created yet/);
+    assert.ok(host.querySelector('a[href="/user-role-administration?tab=roles"]'));
+  } finally {
+    apiClient.get = origGet;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maximum Charge Amount and Tax Category', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async () => ({ success: true, data: [] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/charges']}>
+            <ChargesConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    const addBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Add Charge'));
+    assert.ok(addBtn);
+    await act(async () => { addBtn.click(); });
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.match(dialog.textContent, /Charge Name/);
+    assert.doesNotMatch(dialog.textContent, /Minimum Invoice Amount|Maximum Charge Amount|Tax Category/);
+  } finally {
+    apiClient.get = origGet;
     await act(async () => root.unmount());
     host.remove();
     localStorage.clear();

@@ -645,19 +645,21 @@ public class CustomerBackendTests
     {
         _customerRepo.Customers.Clear();
 
-        _customerRepo.Customers.Add(new Customer { Id = 111, TenantId = 1, Status = "Active", Name = "Reg", Email = "r@test.com", CustomerCode = "CR1", TaxId = "GST123" });
+        _customerRepo.Customers.Add(new Customer { Id = 111, TenantId = 1, Status = "Active", Name = "Reg", Email = "r@test.com", CustomerCode = "CR1", TaxId = "22AAAAA0000A1Z5" });
         _customerRepo.Customers.Add(new Customer { Id = 112, TenantId = 1, Status = "Active", Name = "Unreg", Email = "u@test.com", CustomerCode = "CU1", TaxId = null });
+        _customerRepo.Customers.Add(new Customer { Id = 113, TenantId = 1, Status = "Active", Name = "PAN only", Email = "p@test.com", CustomerCode = "CU2", TaxId = "QUSWY6265D" });
 
         var regRes = await _customerService.GetCustomersAsync(new CustomerQueryParameters { TaxRegistration = "Registered" }, 1);
         Assert.Single(regRes.Data!.Items);
         Assert.Equal("CR1", regRes.Data.Items[0].CustomerCode);
 
         var unregRes = await _customerService.GetCustomersAsync(new CustomerQueryParameters { TaxRegistration = "Unregistered" }, 1);
-        Assert.Single(unregRes.Data!.Items);
-        Assert.Equal("CU1", unregRes.Data.Items[0].CustomerCode);
+        Assert.Equal(2, unregRes.Data!.Items.Count);
+        Assert.Contains(unregRes.Data.Items, customer => customer.CustomerCode == "CU1");
+        Assert.Contains(unregRes.Data.Items, customer => customer.CustomerCode == "CU2");
 
         var allRes = await _customerService.GetCustomersAsync(new CustomerQueryParameters { TaxRegistration = "All" }, 1);
-        Assert.Equal(2, allRes.Data!.Items.Count);
+        Assert.Equal(3, allRes.Data!.Items.Count);
     }
 
     [Fact]

@@ -19,9 +19,8 @@ export const DashboardSkeleton = () => <div className="bd-dashboard-skeleton" ro
 
 export const DashboardErrorState = ({ onRetry, title = "Unable to load data", message, description, retryLabel = "Retry", retryDisabled = false }) => {
   const isTransportFailure = Boolean(transportErrorMessage(message));
-  const moduleName = title.replace(/^Unable to (?:load|check)\s+/i, '').trim();
   const displayMessage = isTransportFailure
-    ? `${moduleName || 'This information'} is temporarily unavailable. Please try again.`
+    ? transportErrorMessage(message)
     : errorPresentation(message);
 
   return <section className="bd-dashboard-error" role="alert">
