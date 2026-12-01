@@ -160,11 +160,13 @@ public class CustomerRepository : ICustomerRepository
             var taxLower = effectiveTaxFilter.ToLower();
             if (taxLower is "registered" or "yes" or "true")
             {
-                queryable = queryable.Where(c => c.TaxId != null && c.TaxId != "");
+                // Non-GST customers may still have a PAN stored in TaxId. A GSTIN
+                // is 15 characters, while PAN-only identifiers are not registered.
+                queryable = queryable.Where(c => c.TaxId != null && c.TaxId.Length == 15);
             }
             else if (taxLower is "unregistered" or "no" or "false")
             {
-                queryable = queryable.Where(c => c.TaxId == null || c.TaxId == "");
+                queryable = queryable.Where(c => c.TaxId == null || c.TaxId.Length != 15);
             }
             else
             {

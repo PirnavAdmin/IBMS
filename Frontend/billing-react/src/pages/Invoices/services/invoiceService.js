@@ -10,6 +10,7 @@ import {
 import { mapPayment, unwrapPayment } from "../../Payments/paymentService";
 import { phase5Api } from "../../Settings/services/phase5Api";
 import { hasPermission } from "../../../utils/permissionUtils";
+import { transportErrorMessage } from "../../../../billing-api-client/transportError.js";
 export const INVOICE_STATUSES = [
   "Draft",
   "Issued",
@@ -68,6 +69,8 @@ export function requireInvoice(data) {
   return data;
 }
 export function invoiceError(error) {
+  const transportMessage = transportErrorMessage(error);
+  if (transportMessage) return transportMessage;
   if ((error?.response?.status ?? error?.status) === 409)
     return "This invoice was changed by another user. Reload the latest version before saving.";
   const data = error?.response?.data;

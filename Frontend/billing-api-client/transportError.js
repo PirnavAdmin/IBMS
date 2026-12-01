@@ -1,7 +1,7 @@
-export const OFFLINE_MESSAGE = 'No internet connection. Please check your network and try again.';
-export const SERVER_UNREACHABLE_MESSAGE = 'Unable to reach the server. Please try again later.';
-export const SERVER_UNAVAILABLE_MESSAGE = 'Server is currently unavailable. Please try again later.';
-export const TIMEOUT_MESSAGE = 'The server is taking too long to respond. Please try again.';
+export const OFFLINE_MESSAGE = 'No internet connection. Check your connection and try again.';
+export const SERVER_UNREACHABLE_MESSAGE = 'Unable to connect to the server. Check your connection and try again.';
+export const SERVER_UNAVAILABLE_MESSAGE = 'The server is temporarily unavailable. Please try again shortly.';
+export const TIMEOUT_MESSAGE = 'The server is taking too long to respond. Check your connection and try again.';
 
 export const connectionFailureMessage = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false ? OFFLINE_MESSAGE : SERVER_UNREACHABLE_MESSAGE;
