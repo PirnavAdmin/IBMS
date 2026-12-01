@@ -31,8 +31,12 @@
 .quote-audit-dropdown small { color: var(--text-secondary); font-size: .72rem; }
 .quote-filter-dropdown { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; width: min(680px, calc(100vw - 56px)); padding: 16px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 28px rgba(60, 37, 24, .16); }
 .quote-filter-dropdown .quote-filter-grid { grid-template-columns: repeat(3, minmax(145px, 1fr)); margin-bottom: 0; }
-.quote-filter-dropdown .quote-filter-buttons { justify-content: flex-end; margin-top: 14px; }
-.quote-filter-dropdown .quote-filter-back-button { margin-right: auto; }
+.quote-filter-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.quote-filter-title { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
+.quote-filter-close { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.quote-filter-close:hover { background: #fbf3ed; color: var(--primary); }
+.quote-filter-dropdown .quote-filter-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.quote-filter-dropdown .quote-filter-cancel, .quote-filter-dropdown .quote-filter-back-button { margin-right: auto; }
 @media (max-width: 700px) { .quote-list-toolbar { grid-template-columns: 1fr; align-items: stretch; } .quote-list-toolbar .quote-search { max-width: none; } .quote-running-button, .quote-audit-menu > .quote-btn, .quote-filter-menu > .quote-btn { width: 100%; } .quote-audit-dropdown { left: auto; right: 0; width: min(300px, 100%); } .quote-filter-dropdown { left: 0; right: auto; width: 100%; } .quote-filter-dropdown .quote-filter-grid { grid-template-columns: 1fr; } }
 
 /* Quotation list search and compact action controls. */
@@ -677,14 +681,18 @@
   color: #143b6d;
   font-family: Arial, sans-serif;
 }
+.invoice-design-sheet,
+.invoice-design-sheet * {
+  box-sizing: border-box;
+}
 .invoice-brand-header {
   min-height: 150px;
   padding: 18px 24px;
-  background: linear-gradient(112deg, #fff 0 49%, #37a5f4 49% 53%, #1c4c83 53% 100%);
+  background: linear-gradient(108deg, #fff 0 44.5%, #37a5f4 44.5% 48%, #1c4c83 48% 100%);
   border-bottom: 2px solid #38a3ee;
   color: #143b6d;
 }
-.invoice-brand-block { width: 49%; gap: 12px; }
+.invoice-brand-block { width: 41%; flex: 0 0 41%; gap: 12px; }
 .invoice-brand-mark {
   width: 78px;
   height: 78px;
@@ -702,31 +710,36 @@
 .invoice-brand-tagline { margin-top: 10px; color: #143b6d; font-size: 11px; white-space: nowrap; }
 .invoice-brand-contact {
   width: 47%;
+  flex: 0 0 47%;
+  min-width: 0;
+  margin-left: auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding-left: 20px;
+  gap: 6px;
+  padding: 2px 0 2px 32px;
+  box-sizing: border-box;
   color: #fff;
   font-size: 11.5px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 .invoice-brand-contact > strong {
   font-size: 13.5px;
   font-weight: 800;
-  margin-bottom: 2px;
+  line-height: 1.3;
+  margin: 0 0 2px;
   display: block;
 }
 .invoice-contact-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 18px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  min-height: 17px;
 }
 .invoice-contact-symbol {
   width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  display: inline-flex;
+  height: 17px;
+  display: flex;
   align-items: center;
   justify-content: center;
   color: inherit;
@@ -739,9 +752,10 @@
   flex-shrink: 0;
 }
 .invoice-contact-text {
-  flex: 1;
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.45;
 }
 .invoice-title-row { grid-template-columns: 1.1fr .9fr 1fr; gap: 8px; padding: 14px 8px 8px; background: #fff; border-bottom: 1px solid #3599e8; }
 .invoice-title-row h1 { color: #17477d; font-size: clamp(26px, 3vw, 38px); letter-spacing: 0; }
@@ -894,8 +908,9 @@
 
 @media (max-width: 760px) {
   .quotation-details-page.is-preview .quotation-print-sheet { padding: 14px; }
-  .invoice-brand-header { align-items: flex-start; flex-direction: column; padding: 16px; }
-  .invoice-brand-contact { grid-template-columns: 1fr; width: 100%; }
+  .invoice-brand-header { align-items: flex-start; flex-direction: column; gap: 14px; padding: 16px; background: linear-gradient(180deg, #fff 0 46%, #37a5f4 46% 48%, #1c4c83 48% 100%); }
+  .invoice-brand-block { width: 100%; flex: none; }
+  .invoice-brand-contact { width: 100%; flex: none; margin-left: 0; padding: 4px 0 0; }
   .invoice-title-row { grid-template-columns: 1fr; padding: 16px; }
   .invoice-title-row h1 { font-size: 28px; }
   .invoice-two-col { grid-template-columns: 1fr; padding: 14px 16px 0; }
@@ -1020,13 +1035,13 @@
 
 @media print {
   .invoice-design-sheet { padding: 0 !important; border: 0; border-radius: 0; box-shadow: none; color: #102d51; font: 8pt/1.3 Arial, sans-serif; }
-  .invoice-brand-header { display: flex; min-height: 34mm; padding: 5mm; background: linear-gradient(112deg, #fff 0 49%, #37a5f4 49% 53%, #1c4c83 53% 100%) !important; color: #fff !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .invoice-brand-block { width: 49%; }
+  .invoice-brand-header { display: flex; min-height: 34mm; padding: 5mm; background: linear-gradient(108deg, #fff 0 44.5%, #37a5f4 44.5% 48%, #1c4c83 48% 100%) !important; color: #fff !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .invoice-brand-block { width: 41%; flex: 0 0 41%; }
   .invoice-brand-mark { width: 18mm; height: 18mm; flex: 0 0 18mm; background: rgba(90, 37, 8, .08) !important; color: var(--quotation-orange) !important; }
   .invoice-brand-title { color: #143b6d; font-size: 16pt; }
   .invoice-brand-subtitle { color: #143b6d; font-size: 10pt; }
   .invoice-brand-tagline { font-size: 6pt; }
-  .invoice-brand-contact { width: 47%; grid-template-columns: 1fr; gap: 1mm; padding-left: 5mm; color: #fff; font-size: 7pt; }
+  .invoice-brand-contact { width: 47%; flex: 0 0 47%; margin-left: auto; gap: 1mm; padding: 0 0 0 8mm; box-sizing: border-box; color: #fff; font-size: 7pt; line-height: 1.4; }
   .invoice-title-row { grid-template-columns: 1fr 1fr 1.2fr; gap: 3mm; padding: 4mm 0; background: #eef5fb !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .invoice-title-row h1 { font-size: 19pt; color: #174b83; }
   .invoice-title-copy p { font-size: 6pt; }
@@ -1119,7 +1134,8 @@
     flex-direction: row !important;
     padding: 5mm;
   }
-  .invoice-brand-contact { width: 47%; }
+  .invoice-brand-block { width: 41%; flex: 0 0 41%; }
+  .invoice-brand-contact { width: 47%; flex: 0 0 47%; margin-left: auto; padding: 0 0 0 8mm; box-sizing: border-box; }
   .invoice-title-row {
     grid-template-columns: 1fr 1fr 1.2fr;
     padding: 4mm;
@@ -1175,10 +1191,10 @@
   .quotation-print-sheet .invoice-brand-title { font-size: 11pt; }
   .quotation-print-sheet .invoice-brand-subtitle { margin-top: 1mm; font-size: 7pt; }
   .quotation-print-sheet .invoice-brand-tagline { margin-top: 1mm; font-size: 5pt; }
-  .quotation-print-sheet .invoice-brand-contact { gap: .5mm; font-size: 5.5pt; }
-  .quotation-print-sheet .invoice-brand-contact > strong { font-size: 7pt; }
-  .quotation-print-sheet .invoice-contact-row { gap: 1.5mm !important; align-items: center !important; }
-  .quotation-print-sheet .invoice-contact-symbol { width: 3mm !important; height: 3mm !important; flex: 0 0 3mm !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+  .quotation-print-sheet .invoice-brand-contact { gap: .5mm; font-size: 5.5pt; line-height: 1.4; }
+  .quotation-print-sheet .invoice-brand-contact > strong { font-size: 7pt; line-height: 1.3; margin: 0 0 .5mm; }
+  .quotation-print-sheet .invoice-contact-row { display: grid !important; grid-template-columns: 3mm minmax(0, 1fr) !important; column-gap: 1.5mm !important; align-items: start !important; }
+  .quotation-print-sheet .invoice-contact-symbol { width: 3mm !important; height: 3mm !important; display: flex !important; align-items: center !important; justify-content: center !important; }
   .quotation-print-sheet .invoice-contact-symbol svg { width: 2.5mm !important; height: 2.5mm !important; font-size: 2.5mm !important; }
   .quotation-print-sheet .invoice-title-row { gap: 1.5mm; padding: 2mm; }
   .quotation-print-sheet .invoice-title-row h1 { font-size: 14pt; }
@@ -1262,9 +1278,14 @@
   border-color: var(--quotation-line);
 }
 .invoice-design-sheet .invoice-brand-header {
-  background: linear-gradient(112deg, #fff 0 49%, var(--quotation-orange) 49% 53%, var(--quotation-sample) 53% 100%);
+  background: linear-gradient(108deg, #fff 0 44.5%, var(--quotation-orange) 44.5% 48%, var(--quotation-sample) 48% 100%);
   border-color: var(--quotation-orange);
   color: #000;
+}
+@media (max-width: 760px) {
+  .invoice-design-sheet .invoice-brand-header {
+    background: linear-gradient(180deg, #fff 0 46%, var(--quotation-orange) 46% 48%, var(--quotation-sample) 48% 100%);
+  }
 }
 .invoice-design-sheet .invoice-brand-header .invoice-brand-title,
 .invoice-design-sheet .invoice-brand-header .invoice-brand-subtitle,
@@ -1365,7 +1386,7 @@
     color: var(--primary) !important;
   }
   .invoice-design-sheet .invoice-brand-header {
-    background: linear-gradient(112deg, #fff 0 49%, var(--orange) 49% 53%, #f3e7d7 53% 100%) !important;
+    background: linear-gradient(108deg, #fff 0 44.5%, var(--orange) 44.5% 48%, #f3e7d7 48% 100%) !important;
     border-color: var(--orange) !important;
     color: #000 !important;
     print-color-adjust: exact;
@@ -1497,7 +1518,8 @@
 .quote-items-table{table-layout:fixed}
 .quote-items-table td:first-child,.quote-item-select{min-width:0}
 .quotation-form-page .quote-items-table td:first-child{min-width:230px}
-.quotation-form-page .quote-product-picker .quote-picker-chevron{width:34px}
+.quotation-form-page .quote-product-picker .quote-picker-chevron{width:28px}
+.quotation-form-page .quote-product-picker .quote-picker-input input{font-size:.9rem;padding-right:0!important}
 .quote-item-select .quote-themed-select-trigger{box-sizing:border-box;width:100%;height:38px;min-height:38px;overflow:hidden}
 .quote-items-table tbody td{vertical-align:middle}
 .quotation-form-page .quote-items-table td:has(>.quote-item-quantity),
@@ -1716,6 +1738,31 @@
 .quote-search-group small { display: block; margin-top: 6px; font-size: 12px; line-height: 1.45; }
 .quote-search-guidance { color: var(--text-secondary); }
 
+/* 9-column quotation item layout including auto-filled HSN/SAC code. */
+.quotation-form-page .quote-items-table { min-width: 1240px; }
+.quotation-form-page .quote-items-table th:nth-child(1),
+.quotation-form-page .quote-items-table td:nth-child(1) { width: 18%; }
+.quotation-form-page .quote-items-table th:nth-child(2),
+.quotation-form-page .quote-items-table td:nth-child(2) { width: 19%; }
+.quotation-form-page .quote-items-table th:nth-child(3),
+.quotation-form-page .quote-items-table td:nth-child(3) { width: 10%; min-width: 96px; }
+.quotation-form-page .quote-items-table th:nth-child(4),
+.quotation-form-page .quote-items-table td:nth-child(4) { width: 7%; min-width: 65px; }
+.quotation-form-page .quote-items-table th:nth-child(5),
+.quotation-form-page .quote-items-table td:nth-child(5) { width: 10%; }
+.quotation-form-page .quote-items-table th:nth-child(6),
+.quotation-form-page .quote-items-table td:nth-child(6) { width: 10%; min-width: 100px; }
+.quotation-form-page .quote-items-table th:nth-child(7),
+.quotation-form-page .quote-items-table td:nth-child(7) { width: 10%; min-width: 100px; }
+.quotation-form-page .quote-items-table th:nth-child(8),
+.quotation-form-page .quote-items-table td:nth-child(8) { width: 10%; text-align: center; vertical-align: middle; }
+.quotation-form-page .quote-items-table th:nth-child(9),
+.quotation-form-page .quote-items-table td:nth-child(9) { width: 6%; text-align: center; vertical-align: middle; }
+.quotation-form-page .quote-items-table td.quote-item-description { min-width: 200px; }
+.quotation-form-page .quote-items-table td.quote-item-description input { width: 100%; min-width: 0; box-sizing: border-box; }
+.quotation-form-page .quote-items-table td.quote-item-hsn { min-width: 96px; }
+.quotation-form-page .quote-items-table td.quote-item-hsn input { width: 100%; min-width: 0; box-sizing: border-box; }
+
 /* Keep quotation item fields on screen at desktop widths; retain scroll on compact layouts. */
 @media (min-width: 1101px) {
   .quotation-form-page .quote-items-table {
@@ -1725,27 +1772,34 @@
   .quotation-form-page .quote-items-table th,
   .quotation-form-page .quote-items-table td {
     min-width: 0;
-    padding-inline: 7px;
+    padding-inline: 6px;
+  }
+  .quotation-form-page .quote-items-table td:first-child,
+  .quotation-form-page .quote-items-table td.quote-item-description,
+  .quotation-form-page .quote-items-table td.quote-item-hsn,
+  .quotation-form-page .quote-items-table td.quote-item-discount {
+    min-width: 0;
   }
   .quotation-form-page .quote-items-table th:nth-child(1),
-  .quotation-form-page .quote-items-table td:nth-child(1) { width: 18%; }
+  .quotation-form-page .quote-items-table td:nth-child(1) { width: 18%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(2),
-  .quotation-form-page .quote-items-table td:nth-child(2) { width: 25%; }
+  .quotation-form-page .quote-items-table td:nth-child(2) { width: 19%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(3),
-  .quotation-form-page .quote-items-table td:nth-child(3) { width: 7%; }
+  .quotation-form-page .quote-items-table td:nth-child(3) { width: 10%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(4),
-  .quotation-form-page .quote-items-table td:nth-child(4) { width: 11%; }
+  .quotation-form-page .quote-items-table td:nth-child(4) { width: 7%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(5),
-  .quotation-form-page .quote-items-table td:nth-child(5) { width: 11%; }
+  .quotation-form-page .quote-items-table td:nth-child(5) { width: 10%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(6),
-  .quotation-form-page .quote-items-table td:nth-child(6) { width: 11%; }
+  .quotation-form-page .quote-items-table td:nth-child(6) { width: 10%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(7),
-  .quotation-form-page .quote-items-table td:nth-child(7) { width: 11%; }
+  .quotation-form-page .quote-items-table td:nth-child(7) { width: 10%; min-width: 0; }
   .quotation-form-page .quote-items-table th:nth-child(8),
-  .quotation-form-page .quote-items-table td:nth-child(8) { width: 6%; }
-  .quotation-form-page .quote-items-table td.quote-item-description { min-width: 0; }
+  .quotation-form-page .quote-items-table td:nth-child(8) { width: 10%; min-width: 0; }
+  .quotation-form-page .quote-items-table th:nth-child(9),
+  .quotation-form-page .quote-items-table td:nth-child(9) { width: 6%; min-width: 0; }
   .quotation-form-page .quote-items-table td.quote-item-description input { min-width: 0; box-sizing: border-box; }
-  .quotation-form-page .quote-items-table td.quote-item-discount { min-width: 0; }
+  .quotation-form-page .quote-items-table td.quote-item-hsn input { min-width: 0; box-sizing: border-box; }
   .quotation-form-page .quote-items-table td.quote-item-discount > input,
   .quotation-form-page .quote-items-table td > .quote-item-tax,
   .quotation-form-page .quote-items-table td > input { box-sizing: border-box; }

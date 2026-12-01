@@ -22,6 +22,7 @@ function text(node){if(node==null||typeof node==='boolean')return '';if(typeof n
 test('date range, product, quantity and non-negative amounts are validated',()=>{
  assert.deepEqual(validateQuotation(form()),{});
  assert.deepEqual(validateQuotation({...form(),items:[{...form().items[0],description:''}]}),{});
+ assert.equal(validateQuotation({...form(),validUntil:'2026-09-27'}).validUntil, 'Valid Until date must be greater than or equal to the Quotation Date.');
  for(const change of [{customerId:''},{quotationDate:''},{validUntil:'2026-09-27'},{items:[]}])assert.ok(Object.keys(validateQuotation({...form(),...change})).length);
  for(const change of [{productId:''},{quantity:-1},{quantity:1.01},{unitPrice:-1},{discountRate:-1},{taxRate:-1},{taxRate:101}])assert.ok(Object.keys(validateQuotation({...form(),items:[{...form().items[0],...change}]})).length);
  for(const quantity of [0,1,2,1000000])assert.deepEqual(validateQuotation({...form(),items:[{...form().items[0],quantity}]}),{});
@@ -404,4 +405,78 @@ test('Item actions require a selected product, while Add item stays available',a
  assert.equal(tree.find(n=>n.props?.['aria-label']==='Items actions').props.disabled,false);
  const readonly=nodes(QuotationForm({initial:seeded,readOnly:true}));
  assert.equal(readonly.some(n=>n.props?.['aria-label']==='Items actions'),false);
+});
+
+test('QuotationForm displays auto-filled read-only HSN/SAC column from selected product',async()=>{
+ const imports={
+  '../utils/quotationCalculations':{applyAdditionalDiscounts,applyAdditionalTaxes,currency,lineTotals,quotationTotals},
+  '../utils/quotationValidation':{validateQuotation},
+  './SearchablePicker':{SearchablePicker:()=>null},
+  './ThemedSelect':{ThemedSelect:props=>({type:'ThemedSelect',props})},
+  './ThemedDatePicker':{ThemedDatePicker:()=>null},
+  '../../../context/FormDraftContext':{useFormDraft:()=>({clear:()=>{}}),useDraftState:(_key,_slot,initial)=>[typeof initial==='function'?initial():initial,()=>{}]},
+ };
+ const {QuotationForm}=await load('../src/pages/Quotations/components/QuotationForm.jsx',imports);
+ const collect=(node,pred,acc=[])=>{if(!node||typeof node!=='object')return acc;if(pred(node))acc.push(node);[node.props?.children].flat(Infinity).forEach(c=>collect(c,pred,acc));return acc;};
+ const products=[
+  {id:'2',name:'Laptop',hsnSac:'84713010',price:50000,taxCategory:'GST',taxRate:18},
+  {id:'3',name:'Support',hsnSac:'',price:1000,taxCategory:'GST',taxRate:18},
+ ];
+
+ const emptyTree=QuotationForm({products});
+ assert.match(text(emptyTree),/HSN\/SAC/);
+ const emptyHsnInput=collect(emptyTree,n=>n.type==='input'&&n.props?.['aria-label']==='HSN/SAC')[0];
+ assert.ok(emptyHsnInput);
+ assert.equal(emptyHsnInput.props.readOnly,true);
+ assert.equal(emptyHsnInput.props.value,'');
+ assert.equal(emptyHsnInput.props.placeholder,'Auto-filled');
+
+ const populatedTree=QuotationForm({
+  products,
+  initial:{
+   ...form(),
+   items:[
+    {id:'1',productId:'2',description:'Laptop',quantity:1,unitPrice:50000,discountType:'percentage',discountRate:0,taxRate:18,hsnSac:'84713010'},
+    {id:'2',productId:'3',description:'Support',quantity:1,unitPrice:1000,discountType:'percentage',discountRate:0,taxRate:18,hsnSac:''},
+   ],
+  },
+ });
+ const hsnInputs=collect(populatedTree,n=>n.type==='input'&&n.props?.['aria-label']==='HSN/SAC');
+ assert.equal(hsnInputs[0].props.value,'84713010');
+ assert.equal(hsnInputs[1].props.value,'');
+ assert.equal(hsnInputs[1].props.placeholder,'N/A');
+});
+test('quotation preview company info header aligns contact rows cleanly without overlapping diagonal stripe',async()=>{
+ const source=await readFile(new URL('../src/pages/Quotations/styles/quotations.css',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/112deg/);
+ assert.match(source,/\.invoice-design-sheet,\s*\.invoice-design-sheet \* \{\s*box-sizing: border-box;\s*\}/);
+ assert.match(source,/\.invoice-brand-block \{ width: 41%; flex: 0 0 41%; gap: 12px; \}/);
+ assert.match(source,/\.invoice-brand-contact \{\s*width: 47%;\s*flex: 0 0 47%;\s*min-width: 0;\s*margin-left: auto;[\s\S]*?padding: 2px 0 2px 32px;\s*box-sizing: border-box;/);
+ assert.match(source,/\.invoice-contact-row \{\s*display: grid;\s*grid-template-columns: 16px minmax\(0, 1fr\);\s*align-items: start;\s*column-gap: 8px;/);
+ assert.match(source,/\.invoice-contact-symbol \{\s*width: 16px;\s*height: 17px;/);
+ assert.match(source,/\.invoice-contact-text \{\s*min-width: 0;\s*overflow-wrap: anywhere;\s*word-break: normal;/);
+ assert.match(source,/\.invoice-design-sheet \.invoice-brand-header \{\s*background: linear-gradient\(108deg, #fff 0 44\.5%, var\(--quotation-orange\) 44\.5% 48%, var\(--quotation-sample\) 48% 100%\);/);
+ assert.match(source,/@media \(max-width: 760px\) \{[\s\S]*?\.invoice-brand-block \{ width: 100%; flex: none; \}[\s\S]*?\.invoice-brand-contact \{ width: 100%; flex: none; margin-left: 0; padding: 4px 0 0; \}/);
+ assert.match(source,/\.quotation-print-sheet \.invoice-contact-row \{ display: grid !important; grid-template-columns: 3mm minmax\(0, 1fr\) !important; column-gap: 1\.5mm !important; align-items: start !important; \}/);
+});
+
+test('quotation discount validation enforces invoice-level setting and charge bounds apply min and max limits',async()=>{
+ const {validateQuotationDiscounts}=await load('../src/pages/Quotations/utils/quotationDiscount.js',{'../../Settings/services/phase5Api':{phase5Api:{getDiscountConfiguration:async()=>({status:'Active',allowLineLevel:true,allowInvoiceLevel:false}),validateMaximumDiscount:async()=>({isValid:true})}}});
+ await assert.rejects(validateQuotationDiscounts(form().items,{type:'fixed',value:15}),/Invoice-level discounts are not enabled/);
+
+ const {quotationChargeSelection}=await load('../src/pages/Quotations/components/QuotationForm.jsx');
+ const configs=[
+  {id:21,name:'Handling',code:'HANDLING',value:10,calculationType:'Percentage',minInvoiceAmount:500,maxChargeAmount:40},
+ ];
+ const selected=quotationChargeSelection(configs,'21');
+ assert.equal(selected.minInvoiceAmount,500);
+ assert.equal(selected.maxChargeAmount,40);
+
+ const smallTotals=quotationTotals([{id:'i1',quantity:1,unitPrice:200}],undefined,[selected]);
+ assert.equal(smallTotals.chargesAmount,0);
+ const cappedTotals=quotationTotals([{id:'i1',quantity:1,unitPrice:1000}],undefined,[selected]);
+ assert.equal(cappedTotals.chargesAmount,40);
+
+ const mgmtSource=await readFile(new URL('../src/pages/Quotations/QuotationManagement.jsx',import.meta.url),'utf8');
+ assert.match(mgmtSource,/await validateQuotationDiscounts\(q\.items,\s*q\.invoiceDiscount\)/);
 });

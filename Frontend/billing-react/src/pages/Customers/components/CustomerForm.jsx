@@ -14,6 +14,7 @@ import {
   STEP_FIELDS,
   getNextCustomerCode,
   COUNTRY_PHONE_CONFIG,
+  isDuplicatePhoneNumber,
 } from '../validation/customerValidation';
 import { useRegionalSettings } from '../../../services/regionalSettingsService';
 import { isCurrencyEnabled } from '../../../utils/currencies';
@@ -243,6 +244,7 @@ export const CustomerForm = ({
     reset,
     trigger,
     clearErrors,
+    setError,
     formState: { errors },
   } = useForm({
     resolver: yupResolver(customerValidationSchema),
@@ -711,7 +713,7 @@ export const CustomerForm = ({
                   <p className="cust-step-subtitle">{currentStepData.subtitle}</p>
                 </div>
               </div>
-              {currentStep < STEPS.length - 1 && (
+              {currentStep < STEPS.length - 1 && currentStepData.label !== 'Review & Confirm' && (
                 <div className="cust-required-pill">
                   <InfoOutlined fontSize="small" />
                   <span>

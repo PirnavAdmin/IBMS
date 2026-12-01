@@ -27,7 +27,7 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
 import { DashboardHeader } from "../../components/dashboard/DashboardHeader";
 import { taxService, taxError } from "../../services/taxService";
-import { TAX_TYPES, emptyTax, validateTax, calculatePreview } from "./taxModel";
+import { TAX_TYPES, TAX_DATE_MIN, TAX_DATE_MAX, emptyTax, validateTax, validateTaxName, validateTaxCode, validateTaxRate, getLiveTaxRateError, validateTaxDateFields, calculatePreview } from "./taxModel";
 import "./TaxSettings.css";
 import { SettingsPageHeader } from "../Settings/SettingsPageHeader";
 import { useSearchDebounce } from "../../hooks/useSearchDebounce";
@@ -117,8 +117,14 @@ function Preview() {
     calculation: "Exclusive",
     transaction: "Intra-State",
   });
-  const change = (key) => (event) =>
+  const [rateBlurred, setRateBlurred] = useState(false);
+  const change = (key) => (event) => {
+    if (key === "rate") setRateBlurred(false);
     setValues((previous) => ({ ...previous, [key]: event.target.value }));
+  };
+  const previewRateError = String(values.rate ?? '').trim() === ''
+    ? ''
+    : (rateBlurred ? validateTaxRate(values.rate) : getLiveTaxRateError(values.rate));
   const result = calculatePreview(
     values.amount,
     values.rate,
@@ -141,7 +147,7 @@ function Preview() {
             type="number"
             min="0"
             max="1000000000000"
-            step="0.01"
+            step="1"
             value={values.amount}
             onChange={change("amount")}
           />
@@ -155,11 +161,12 @@ function Preview() {
           <Field
             name="preview-rate"
             label="Tax Rate (%)"
-            type="number"
-            min="0"
-            max="100"
-            step="any"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             value={values.rate}
+            error={previewRateError}
+            onBlur={() => setRateBlurred(true)}
             onChange={change("rate")}
           />
           <Field
@@ -472,6 +479,7 @@ function TaxForm({ initial, editing = false }) {
   const draft = useFormDraft(draftKey);
   const [values, setValues] = useDraftState(draftKey, 'values', () => initial || emptyTax());
   const [errors, setErrors] = useState({});
+  const [badDateInputs, setBadDateInputs] = useState({ effectiveFrom: false, effectiveTo: false });
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -480,7 +488,13 @@ function TaxForm({ initial, editing = false }) {
   const submit = async (event) => {
     event.preventDefault();
     if (pending.current) return;
-    const validation = validateTax(values);
+    const fromEl = typeof document !== "undefined" ? document.getElementById("tax-effectiveFrom") : null;
+    const toEl = typeof document !== "undefined" ? document.getElementById("tax-effectiveTo") : null;
+    const currentBadDates = {
+      effectiveFrom: badDateInputs.effectiveFrom || Boolean(fromEl?.validity?.badInput),
+      effectiveTo: badDateInputs.effectiveTo || Boolean(toEl?.validity?.badInput),
+    };
+    const validation = validateTax(values, currentBadDates);
     setErrors(validation);
     if (Object.keys(validation).length) {
       document.getElementById(`tax-${Object.keys(validation)[0]}`)?.focus();
@@ -511,7 +525,7 @@ function TaxForm({ initial, editing = false }) {
     ["name", "Tax Name"],
     ["code", "Tax Code"],
     ["type", "Tax Type", TAX_TYPES],
-    ["rate", "Rate (%)", null, "number"],
+    ["rate", "Rate (%)", null, "text"],
     ["calculation", "Calculation Method", ["Inclusive", "Exclusive"]],
     ["priority", "Priority", null, "number"],
     ["effectiveFrom", "Effective From", null, "date"],
@@ -543,19 +557,99 @@ function TaxForm({ initial, editing = false }) {
                 value={values[name]}
                 required={name !== "effectiveTo"}
                 error={errors[name]}
+                onBlur={(event) => {
+                  if (name === "name" && values.name) {
+                    const err = validateTaxName(values.name);
+                    if (err) setErrors((previous) => ({ ...previous, name: err }));
+                  } else if (name === "code" && values.code) {
+                    const err = validateTaxCode(values.code);
+                    if (err) setErrors((previous) => ({ ...previous, code: err }));
+                  } else if (name === "rate" && String(values.rate ?? '').trim() !== '') {
+                    const err = validateTaxRate(values.rate);
+                    if (err) setErrors((previous) => ({ ...previous, rate: err }));
+                  } else if (type === "date") {
+                    const badInput = Boolean(event?.target?.validity?.badInput);
+                    const nextBad = { ...badDateInputs, [name]: badInput };
+                    setBadDateInputs(nextBad);
+                    const hasValue = String(values[name] ?? "").trim() !== "";
+                    if (badInput || hasValue || errors.effectiveFrom || errors.effectiveTo) {
+                      const dateErrors = validateTaxDateFields(values, {
+                        requireFrom: Boolean(errors.effectiveFrom) && !String(values.effectiveFrom ?? "").trim() && !badInput,
+                        badInputs: nextBad,
+                        live: false,
+                      });
+                      setErrors((previous) => ({
+                        ...previous,
+                        effectiveFrom: dateErrors.effectiveFrom,
+                        effectiveTo: dateErrors.effectiveTo,
+                      }));
+                    }
+                  }
+                }}
                 onChange={(event) => {
+                  const val = event.target.value;
                   setValues((previous) => ({
                     ...previous,
-                    [name]: event.target.value,
+                    [name]: val,
                   }));
-                  setErrors((previous) => ({ ...previous, [name]: undefined }));
+                  if (name === "name" && errors.name) {
+                    const err = validateTaxName(val);
+                    setErrors((previous) => ({ ...previous, name: err || undefined }));
+                  } else if (name === "code" && errors.code) {
+                    const err = validateTaxCode(val);
+                    setErrors((previous) => ({ ...previous, code: err || undefined }));
+                  } else if (name === "rate") {
+                    const err = getLiveTaxRateError(val);
+                    setErrors((previous) => ({ ...previous, rate: err || undefined }));
+                  } else if (type === "date") {
+                    const badInput = Boolean(event.target.validity?.badInput);
+                    const nextValues = { ...values, [name]: val };
+                    const nextBad = { ...badDateInputs, [name]: badInput };
+                    setBadDateInputs(nextBad);
+                    const dateErrors = validateTaxDateFields(nextValues, {
+                      requireFrom: false,
+                      badInputs: errors[name] ? nextBad : { ...nextBad, [name]: false },
+                      live: !errors[name],
+                    });
+                    setErrors((previous) => ({
+                      ...previous,
+                      effectiveFrom: dateErrors.effectiveFrom,
+                      effectiveTo: dateErrors.effectiveTo,
+                    }));
+                  } else {
+                    setErrors((previous) => ({ ...previous, [name]: undefined }));
+                  }
                 }}
-                {...(type === "number"
+                {...(name === "rate"
+                  ? { inputMode: "decimal", autoComplete: "off" }
+                  : type === "date"
                   ? {
-                      min: 0,
-                      step: name === "rate" ? "any" : 1,
-                      ...(name === "rate" ? { max: 100 } : {}),
+                      min: TAX_DATE_MIN,
+                      max: TAX_DATE_MAX,
+                      onInput: (event) => {
+                        const rawVal = event.target.value;
+                        const badInput = Boolean(event.target.validity?.badInput);
+                        if (badDateInputs[name] !== badInput) {
+                          const nextBad = { ...badDateInputs, [name]: badInput };
+                          setBadDateInputs(nextBad);
+                          if (!badInput) {
+                            const nextValues = { ...values, [name]: rawVal };
+                            const dateErrors = validateTaxDateFields(nextValues, {
+                              requireFrom: false,
+                              badInputs: nextBad,
+                              live: true,
+                            });
+                            setErrors((previous) => ({
+                              ...previous,
+                              effectiveFrom: dateErrors.effectiveFrom,
+                              effectiveTo: dateErrors.effectiveTo,
+                            }));
+                          }
+                        }
+                      },
                     }
+                  : type === "number"
+                  ? { min: 0, step: 1 }
                   : {})}
               />
             ))}

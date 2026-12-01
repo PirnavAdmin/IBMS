@@ -9,6 +9,7 @@ import { templateApi } from 'billing-api-client/templateApi.js';
 import { quotationApi, normalizeQuotation, normalizeQuotationProduct, normalizeCommunication, unwrap, fetchAllPages } from 'billing-api-client/quotationApi.js';
 import { parseCustomerResponse } from 'billing-contracts/customer.contracts.js';
 import { phase5Api } from '../Settings/services/phase5Api';
+import { validateQuotationDiscounts } from './utils/quotationDiscount';
 import { QuotationList } from './pages/QuotationList';
 import { QuotationForm, newQuotation } from './components/QuotationForm';
 import { QuotationDetails } from './pages/QuotationDetails';
@@ -185,6 +186,7 @@ export function QuotationManagement() {
   };
   const quotationDraft = useFormDraft(`quotation:${current?.id || 'new'}`);
   const save=q=>run(async()=>{
+    await validateQuotationDiscounts(q.items, q.invoiceDiscount);
     const saved=await quotationApi.save(q);quotationDraft.clear();replace(saved);setScreen('details');
     try{await refreshDetails(saved.id);setNotice('Quotation draft saved.');}
     catch(e){setError(`Quotation saved, but details could not be refreshed. ${message(e)}`);}

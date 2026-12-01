@@ -201,11 +201,29 @@ public class DiscountSettingService : IDiscountSettingService
         var configRes = await GetDiscountConfigurationAsync(tenantId);
         var config = configRes.Data ?? MapToDto(CreateDefaultSetting(tenantId));
 
-        var roleName = !string.IsNullOrWhiteSpace(request.Role) ? request.Role : (userRole ?? "Billing User");
-        var matchedRole = config.Roles.FirstOrDefault(r => string.Equals(r.Role, roleName, StringComparison.OrdinalIgnoreCase) ||
-                                                           string.Equals(r.Id, roleName, StringComparison.OrdinalIgnoreCase))
-                          ?? config.Roles.FirstOrDefault(r => string.Equals(r.Id, "billing", StringComparison.OrdinalIgnoreCase))
-                          ?? new DiscountRolePermissionDto { Role = roleName, Maximum = 10.0m, CanApply = true };
+        if (request.Value < 0)
+        {
+            return ApiResponse<ValidateDiscountResultDto>.Ok(new ValidateDiscountResultDto
+            {
+                IsValid = false,
+                ConfiguredMaximum = config.MaximumValue,
+                Message = "Discount value cannot be negative."
+            });
+        }
+
+        if (!string.Equals(config.Status, "Active", StringComparison.OrdinalIgnoreCase) && request.Value > 0)
+        {
+            return ApiResponse<ValidateDiscountResultDto>.Ok(new ValidateDiscountResultDto
+            {
+                IsValid = false,
+                ExceedsMaximum = true,
+                ConfiguredMaximum = config.MaximumValue,
+                Message = "Discounts are currently disabled in organization settings."
+            });
+        }
+
+        var roleName = !string.IsNullOrWhiteSpace(request.Role) ? request.Role.Trim() : (userRole ?? "Billing User");
+        var matchedRole = ResolveRolePermission(config.Roles, roleName);
 
         var result = new ValidateDiscountResultDto
         {
@@ -213,7 +231,7 @@ public class DiscountSettingService : IDiscountSettingService
             RoleMaximum = matchedRole.Maximum
         };
 
-        if (!matchedRole.CanApply && request.Value > 0)
+        if ((!matchedRole.CanApply || !string.Equals(matchedRole.Status ?? "Active", "Active", StringComparison.OrdinalIgnoreCase)) && request.Value > 0)
         {
             result.IsValid = false;
             result.ExceedsMaximum = true;
@@ -221,9 +239,35 @@ public class DiscountSettingService : IDiscountSettingService
             return ApiResponse<ValidateDiscountResultDto>.Ok(result);
         }
 
+        bool configIsPercentage = !IsFixedType(config.MaximumType);
+        bool requestIsFixed = IsFixedType(request.DiscountType);
+
+        if (request.InvoiceAmount.HasValue && request.InvoiceAmount.Value <= 0 && request.Value > 0)
+        {
+            result.IsValid = false;
+            result.ExceedsMaximum = true;
+            result.Message = "Cannot apply a discount when the invoice subtotal is zero.";
+            return ApiResponse<ValidateDiscountResultDto>.Ok(result);
+        }
+
+        decimal comparableValue = request.Value;
+        decimal? computedFixedAmount = null;
+        decimal? computedPercentage = null;
+
+        if (configIsPercentage && requestIsFixed && request.InvoiceAmount.HasValue && request.InvoiceAmount.Value > 0)
+        {
+            computedPercentage = Math.Round((request.Value / request.InvoiceAmount.Value) * 100m, 4);
+            comparableValue = computedPercentage.Value;
+        }
+        else if (!configIsPercentage && !requestIsFixed && request.InvoiceAmount.HasValue && request.InvoiceAmount.Value > 0)
+        {
+            computedFixedAmount = Math.Round((request.Value / 100m) * request.InvoiceAmount.Value, 2);
+            comparableValue = computedFixedAmount.Value;
+        }
+
         // Compare against role maximum and configured org maximum
-        bool exceedsRole = request.Value > matchedRole.Maximum;
-        bool exceedsOrg = config.EnforceMaximum && request.Value > config.MaximumValue;
+        bool exceedsRole = comparableValue > matchedRole.Maximum;
+        bool exceedsOrg = config.EnforceMaximum && comparableValue > config.MaximumValue;
 
         if (exceedsRole || exceedsOrg)
         {
@@ -256,9 +300,13 @@ public class DiscountSettingService : IDiscountSettingService
             }
 
             result.IsValid = false;
+            string requestedDisplay = FormatDiscountDisplay(request.Value, requestIsFixed, computedPercentage, computedFixedAmount);
+            string roleLimitDisplay = configIsPercentage ? $"{matchedRole.Maximum}%" : $"₹{matchedRole.Maximum}";
+            string orgLimitDisplay = configIsPercentage ? $"{config.MaximumValue}%" : $"₹{config.MaximumValue}";
+
             result.Message = exceedsRole
-                ? $"Requested discount of {request.Value}% exceeds the maximum of {matchedRole.Maximum}% allowed for role '{matchedRole.Role}'."
-                : $"Requested discount of {request.Value}% exceeds the organization maximum limit of {config.MaximumValue}%.";
+                ? $"Requested discount of {requestedDisplay} exceeds the maximum of {roleLimitDisplay} allowed for role '{matchedRole.Role}'."
+                : $"Requested discount of {requestedDisplay} exceeds the organization maximum limit of {orgLimitDisplay}.";
 
             return ApiResponse<ValidateDiscountResultDto>.Ok(result);
         }
@@ -270,6 +318,77 @@ public class DiscountSettingService : IDiscountSettingService
         result.Message = "Discount is within allowed limits.";
 
         return ApiResponse<ValidateDiscountResultDto>.Ok(result);
+    }
+
+    internal static DiscountRolePermissionDto ResolveRolePermission(
+        IEnumerable<DiscountRolePermissionDto>? roles,
+        string? roleName)
+    {
+        var roleList = roles?.ToList();
+        if (roleList == null || roleList.Count == 0)
+        {
+            roleList = GetDefaultRoles();
+        }
+
+        var candidate = !string.IsNullOrWhiteSpace(roleName) ? roleName.Trim() : "Billing User";
+        var direct = roleList.FirstOrDefault(r =>
+            string.Equals(r.Role, candidate, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(r.Id, candidate, StringComparison.OrdinalIgnoreCase));
+        if (direct != null)
+        {
+            return direct;
+        }
+
+        var mappedId = candidate.ToLowerInvariant() switch
+        {
+            "tenantadmin" or "superadmin" or "systemadmin" or "owner" or "admin" => "admin",
+            "billingmanager" or "storemanager" or "manager" => "manager",
+            "sales" or "salesuser" or "sales user" or "salesrep" => "sales",
+            "user" or "accountant" or "cashier" or "billinguser" or "billing user" or "customer" => "billing",
+            _ => "billing"
+        };
+
+        return roleList.FirstOrDefault(r => string.Equals(r.Id, mappedId, StringComparison.OrdinalIgnoreCase))
+               ?? roleList.FirstOrDefault(r => string.Equals(r.Id, "billing", StringComparison.OrdinalIgnoreCase))
+               ?? new DiscountRolePermissionDto { Id = "billing", Role = candidate, Maximum = 10.0m, CanApply = true, Status = "Active" };
+    }
+
+    internal static List<DiscountRolePermissionDto> DeserializeRoles(string? rolesJson)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(rolesJson)
+                ? JsonSerializer.Deserialize<List<DiscountRolePermissionDto>>(rolesJson) ?? GetDefaultRoles()
+                : GetDefaultRoles();
+        }
+        catch
+        {
+            return GetDefaultRoles();
+        }
+    }
+
+    private static bool IsFixedType(string? discountType) =>
+        !string.IsNullOrWhiteSpace(discountType) &&
+        (string.Equals(discountType, "Fixed", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(discountType, "Fixed Amount", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(discountType, "FixedAmount", StringComparison.OrdinalIgnoreCase));
+
+    private static string FormatDiscountDisplay(
+        decimal value,
+        bool isFixedRequest,
+        decimal? computedPercentage,
+        decimal? computedFixedAmount)
+    {
+        if (isFixedRequest)
+        {
+            return computedPercentage.HasValue
+                ? $"₹{value:0.##} ({computedPercentage.Value:0.##}%)"
+                : $"₹{value:0.##}";
+        }
+
+        return computedFixedAmount.HasValue
+            ? $"{value}% (₹{computedFixedAmount.Value:0.##})"
+            : $"{value}%";
     }
 
     private static DiscountSetting CreateDefaultSetting(int tenantId)

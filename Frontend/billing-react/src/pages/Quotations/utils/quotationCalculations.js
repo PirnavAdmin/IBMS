@@ -94,6 +94,13 @@ export function quotationTotals(items = [], invoiceDiscount = { type: 'percentag
   const taxReduction = baseTaxableAmount ? taxableAmount / baseTaxableAmount : 1;
   const additionalTaxAmount = additionalTaxes.reduce((sum, tax) => sum + (tax.itemId ? Math.max(0, Number(tax.taxAmount) || 0) : 0), 0);
   const taxAmount = baseTaxAmount * taxReduction + additionalTaxAmount;
-  const chargesAmount = charges.reduce((sum, charge) => sum + (charge.type === 'percentage' ? taxableAmount * Number(charge.amount || 0) / 100 : Number(charge.amount || 0)), 0);
+  const chargesAmount = charges.reduce((sum, charge) => {
+    const minAmount = charge.minInvoiceAmount != null && charge.minInvoiceAmount !== '' ? Number(charge.minInvoiceAmount) : null;
+    if (minAmount != null && Number.isFinite(minAmount) && taxableAmount < minAmount) return sum;
+    const raw = charge.type === 'percentage' ? taxableAmount * Number(charge.amount || 0) / 100 : Number(charge.amount || 0);
+    const maxAmount = charge.maxChargeAmount != null && charge.maxChargeAmount !== '' ? Number(charge.maxChargeAmount) : null;
+    const applied = maxAmount != null && Number.isFinite(maxAmount) && maxAmount >= 0 ? Math.min(raw, maxAmount) : raw;
+    return sum + applied;
+  }, 0);
   return { subtotal, discountAmount: lineDiscount + invoiceDiscountAmount + additionalDiscountAmount, taxableAmount, taxAmount, chargesAmount, totalAmount: taxableAmount + taxAmount + chargesAmount, lines };
 }

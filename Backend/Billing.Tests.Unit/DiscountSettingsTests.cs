@@ -232,4 +232,82 @@ public class DiscountSettingsTests
         Assert.False(result.Data.IsValid);
         Assert.Contains("does not have permission to apply discounts", result.Data.Message);
     }
+
+    [Fact]
+    public async Task ValidateMaxDiscount_FixedDiscountWithInvoiceAmount_ConvertsAndValidatesAgainstPercentLimit()
+    {
+        var exceedsRequest = new ValidateDiscountRequest
+        {
+            Role = "Manager",
+            Value = 400.0m,
+            DiscountType = "Fixed",
+            InvoiceAmount = 1000.0m,
+            IsManualOverride = false
+        };
+
+        var exceedsResult = await _service.ValidateMaxDiscountAsync(exceedsRequest, tenantId: 1);
+        Assert.True(exceedsResult.Success);
+        Assert.False(exceedsResult.Data!.IsValid);
+        Assert.Contains("exceeds the maximum of 30%", exceedsResult.Data.Message);
+
+        var allowedRequest = new ValidateDiscountRequest
+        {
+            Role = "Manager",
+            Value = 250.0m,
+            DiscountType = "Fixed",
+            InvoiceAmount = 1000.0m,
+            IsManualOverride = false
+        };
+
+        var allowedResult = await _service.ValidateMaxDiscountAsync(allowedRequest, tenantId: 1);
+        Assert.True(allowedResult.Success);
+        Assert.True(allowedResult.Data!.IsValid);
+    }
+
+    [Fact]
+    public async Task ValidateMaxDiscount_JwtRoleAliasTenantAdmin_MapsToAdminPermission()
+    {
+        var request = new ValidateDiscountRequest
+        {
+            Role = "TenantAdmin",
+            Value = 45.0m,
+            IsManualOverride = false
+        };
+
+        var result = await _service.ValidateMaxDiscountAsync(request, tenantId: 1);
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Data);
+        Assert.True(result.Data.IsValid);
+        Assert.Equal(50.0m, result.Data.RoleMaximum);
+    }
+
+    [Fact]
+    public async Task ValidateMaxDiscount_InactiveConfiguration_RejectsDiscount()
+    {
+        await _service.UpdateDiscountConfigurationAsync(new UpdateDiscountConfigurationRequest
+        {
+            Status = "Inactive",
+            MaximumType = "Percentage",
+            MaximumValue = 50.0m,
+            DiscountType = "Percentage",
+            ApplicationLevel = "Invoice Level",
+            AllowLineLevel = true,
+            AllowInvoiceLevel = true,
+            EnforceMaximum = true,
+            AllowManualOverride = true,
+            RequireOverrideReason = true,
+            MinimumReasonLength = 10,
+            RowVersion = _currentRowVersion
+        }, tenantId: 1);
+
+        var result = await _service.ValidateMaxDiscountAsync(new ValidateDiscountRequest
+        {
+            Role = "Admin",
+            Value = 5.0m
+        }, tenantId: 1);
+
+        Assert.True(result.Success);
+        Assert.False(result.Data!.IsValid);
+    }
 }

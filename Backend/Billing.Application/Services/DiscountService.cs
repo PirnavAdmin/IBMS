@@ -20,15 +20,18 @@ public class DiscountService : IDiscountService
     private readonly IDiscountRuleRepository _discountRuleRepository;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ILogger<DiscountService> _logger;
+    private readonly IDiscountSettingRepository? _discountSettingRepository;
 
     public DiscountService(
         IDiscountRuleRepository discountRuleRepository,
         IAuditLogRepository auditLogRepository,
-        ILogger<DiscountService> logger)
+        ILogger<DiscountService> logger,
+        IDiscountSettingRepository? discountSettingRepository = null)
     {
         _discountRuleRepository = discountRuleRepository;
         _auditLogRepository = auditLogRepository;
         _logger = logger;
+        _discountSettingRepository = discountSettingRepository;
     }
 
     /// <summary>
@@ -156,77 +159,167 @@ public class DiscountService : IDiscountService
                                    || string.Equals(invoiceDiscountType, "Percent", StringComparison.OrdinalIgnoreCase)
                                    || string.Equals(invoiceDiscountType, "1", StringComparison.OrdinalIgnoreCase);
 
-        // 3. IBMSBE-008: Maximum Discount Validation
-        decimal effectiveDiscountPercentage = 0m;
-        if (isInvoicePercentage)
-        {
-            effectiveDiscountPercentage = invoiceDiscountValue;
-        }
-        else if (result.NetSubtotal > 0m)
-        {
-            effectiveDiscountPercentage = Math.Round((invoiceDiscountValue / result.NetSubtotal) * 100m, 2);
-        }
-
-        if (!request.IsManualOverride)
-        {
-            if (effectiveDiscountPercentage > DefaultMaxDiscountPercentage)
-            {
-                validationErrors.Add($"Discount of {effectiveDiscountPercentage:F2}% exceeds the tenant maximum allowed limit of {DefaultMaxDiscountPercentage:F2}%. Manual manager override required.");
-            }
-            if (!isInvoicePercentage && invoiceDiscountValue > DefaultMaxFixedDiscountAmount)
-            {
-                validationErrors.Add($"Fixed discount of INR {invoiceDiscountValue:F2} exceeds tenant maximum limit of INR {DefaultMaxFixedDiscountAmount:F2}. Manual manager override required.");
-            }
-        }
-
-        // 4. IBMSBE-009: Role-Based Discount Permissions
+        // 3. IBMSBE-008 & IBMSBE-009 & IBMSBE-010: Tenant Discount Settings, Role Permissions & Override Validation
         string effectiveRole = string.IsNullOrWhiteSpace(request.UserRole)
             ? (string.IsNullOrWhiteSpace(userRole) ? "Cashier" : userRole.Trim())
             : request.UserRole.Trim();
 
-        bool isCashier = string.Equals(effectiveRole, "Cashier", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(effectiveRole, "Customer", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(effectiveRole, "User", StringComparison.OrdinalIgnoreCase);
-
-        bool isManager = string.Equals(effectiveRole, "Manager", StringComparison.OrdinalIgnoreCase);
-
-        bool isAdmin = string.Equals(effectiveRole, "Admin", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(effectiveRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
-                       || string.Equals(effectiveRole, "TenantAdmin", StringComparison.OrdinalIgnoreCase);
-
-        if (isCashier && !request.IsManualOverride)
+        decimal effectiveDiscountPercentage = 0m;
+        decimal requestedFixedAmount = 0m;
+        if (isInvoicePercentage)
         {
-            if (effectiveDiscountPercentage > CashierMaxDiscountPercentage)
-            {
-                validationErrors.Add($"User role '{effectiveRole}' is not authorized to apply discounts exceeding {CashierMaxDiscountPercentage:F2}%. Current requested: {effectiveDiscountPercentage:F2}%. Requires Manager or Admin authorization.");
-            }
+            effectiveDiscountPercentage = invoiceDiscountValue;
+            requestedFixedAmount = result.NetSubtotal > 0m
+                ? Math.Round((invoiceDiscountValue / 100m) * result.NetSubtotal, 2)
+                : 0m;
         }
-        else if (isManager && !request.IsManualOverride)
+        else
         {
-            if (effectiveDiscountPercentage > ManagerMaxDiscountPercentage)
+            requestedFixedAmount = invoiceDiscountValue;
+            if (result.NetSubtotal > 0m)
             {
-                validationErrors.Add($"User role '{effectiveRole}' is not authorized to apply discounts exceeding {ManagerMaxDiscountPercentage:F2}%. Current requested: {effectiveDiscountPercentage:F2}%. Requires Admin authorization.");
+                effectiveDiscountPercentage = Math.Round((invoiceDiscountValue / result.NetSubtotal) * 100m, 2);
             }
         }
 
-        // 5. IBMSBE-010: Manual Override Reason & Audit
-        if (request.IsManualOverride)
-        {
-            // Cashier cannot perform manual override
-            if (isCashier && !isAdmin && !isManager)
-            {
-                validationErrors.Add($"User role '{effectiveRole}' is not authorized to perform manual discount overrides. Requires Manager or Admin.");
-            }
+        var tenantSetting = _discountSettingRepository != null
+            ? await _discountSettingRepository.GetByTenantIdAsync(tenantId, cancellationToken)
+            : null;
 
-            // Reason is strictly mandatory (minimum 5 chars)
-            if (string.IsNullOrWhiteSpace(request.OverrideReason) || request.OverrideReason.Trim().Length < 5)
+        if (tenantSetting != null)
+        {
+            if (!string.Equals(tenantSetting.Status, "Active", StringComparison.OrdinalIgnoreCase) &&
+                (result.TotalLineDiscounts > 0m || invoiceDiscountValue > 0m || !string.IsNullOrWhiteSpace(request.DiscountCode)))
             {
-                validationErrors.Add("Manual discount override requires a mandatory 'OverrideReason' (minimum 5 characters).");
+                validationErrors.Add("Discounts are currently disabled in organization settings.");
             }
             else
             {
-                result.IsOverrideApplied = true;
-                result.OverrideReason = request.OverrideReason.Trim();
+                if (!tenantSetting.AllowLineLevel && result.TotalLineDiscounts > 0m)
+                {
+                    validationErrors.Add("Line-level discounts are disabled in organization settings.");
+                }
+
+                if (!tenantSetting.AllowInvoiceLevel && (invoiceDiscountValue > 0m || !string.IsNullOrWhiteSpace(request.DiscountCode)))
+                {
+                    validationErrors.Add("Invoice-level discounts are disabled in organization settings.");
+                }
+
+                var roles = DiscountSettingService.DeserializeRoles(tenantSetting.RolesJson);
+                var matchedRole = DiscountSettingService.ResolveRolePermission(roles, effectiveRole);
+                bool settingIsPercentage = !(string.Equals(tenantSetting.MaximumType, "Fixed", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(tenantSetting.MaximumType, "Fixed Amount", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(tenantSetting.MaximumType, "FixedAmount", StringComparison.OrdinalIgnoreCase));
+                decimal comparableValue = settingIsPercentage ? effectiveDiscountPercentage : requestedFixedAmount;
+
+                if (invoiceDiscountValue > 0m &&
+                    (!matchedRole.CanApply || !string.Equals(matchedRole.Status ?? "Active", "Active", StringComparison.OrdinalIgnoreCase)))
+                {
+                    validationErrors.Add($"User role '{matchedRole.Role}' does not have permission to apply discounts.");
+                }
+                else if (invoiceDiscountValue > 0m)
+                {
+                    bool exceedsRole = comparableValue > matchedRole.Maximum;
+                    bool exceedsOrg = tenantSetting.EnforceMaximum && comparableValue > tenantSetting.MaximumValue;
+
+                    if (exceedsRole || exceedsOrg)
+                    {
+                        if (!request.IsManualOverride)
+                        {
+                            if (exceedsOrg)
+                            {
+                                validationErrors.Add(settingIsPercentage
+                                    ? $"Discount of {effectiveDiscountPercentage:F2}% exceeds the tenant maximum allowed limit of {tenantSetting.MaximumValue:F2}%. Manual manager override required."
+                                    : $"Fixed discount of INR {requestedFixedAmount:F2} exceeds tenant maximum limit of INR {tenantSetting.MaximumValue:F2}. Manual manager override required.");
+                            }
+                            else
+                            {
+                                validationErrors.Add(settingIsPercentage
+                                    ? $"User role '{matchedRole.Role}' is not authorized to apply discounts exceeding {matchedRole.Maximum:F2}%. Current requested: {effectiveDiscountPercentage:F2}%. Requires override authorization."
+                                    : $"User role '{matchedRole.Role}' is not authorized to apply discounts exceeding INR {matchedRole.Maximum:F2}. Current requested: INR {requestedFixedAmount:F2}.");
+                            }
+                        }
+                        else if (!tenantSetting.AllowManualOverride || !matchedRole.CanOverride)
+                        {
+                            validationErrors.Add($"User role '{matchedRole.Role}' is not authorized to perform manual discount overrides.");
+                        }
+                    }
+                }
+
+                if (request.IsManualOverride && !validationErrors.Any())
+                {
+                    bool requiresReason = tenantSetting.RequireOverrideReason || matchedRole.RequiresReason;
+                    int minReasonLength = Math.Max(1, tenantSetting.MinimumReasonLength);
+                    if (requiresReason &&
+                        (string.IsNullOrWhiteSpace(request.OverrideReason) || request.OverrideReason.Trim().Length < minReasonLength))
+                    {
+                        validationErrors.Add($"Manual discount override requires a mandatory 'OverrideReason' (minimum {minReasonLength} characters).");
+                    }
+                    else
+                    {
+                        result.IsOverrideApplied = true;
+                        result.OverrideReason = request.OverrideReason?.Trim();
+                    }
+                }
+            }
+        }
+        else
+        {
+            if (!request.IsManualOverride)
+            {
+                if (effectiveDiscountPercentage > DefaultMaxDiscountPercentage)
+                {
+                    validationErrors.Add($"Discount of {effectiveDiscountPercentage:F2}% exceeds the tenant maximum allowed limit of {DefaultMaxDiscountPercentage:F2}%. Manual manager override required.");
+                }
+                if (!isInvoicePercentage && invoiceDiscountValue > DefaultMaxFixedDiscountAmount)
+                {
+                    validationErrors.Add($"Fixed discount of INR {invoiceDiscountValue:F2} exceeds tenant maximum limit of INR {DefaultMaxFixedDiscountAmount:F2}. Manual manager override required.");
+                }
+            }
+
+            bool isCashier = string.Equals(effectiveRole, "Cashier", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(effectiveRole, "Customer", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(effectiveRole, "User", StringComparison.OrdinalIgnoreCase);
+
+            bool isManager = string.Equals(effectiveRole, "Manager", StringComparison.OrdinalIgnoreCase);
+
+            bool isAdmin = string.Equals(effectiveRole, "Admin", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(effectiveRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(effectiveRole, "TenantAdmin", StringComparison.OrdinalIgnoreCase);
+
+            if (isCashier && !request.IsManualOverride)
+            {
+                if (effectiveDiscountPercentage > CashierMaxDiscountPercentage)
+                {
+                    validationErrors.Add($"User role '{effectiveRole}' is not authorized to apply discounts exceeding {CashierMaxDiscountPercentage:F2}%. Current requested: {effectiveDiscountPercentage:F2}%. Requires Manager or Admin authorization.");
+                }
+            }
+            else if (isManager && !request.IsManualOverride)
+            {
+                if (effectiveDiscountPercentage > ManagerMaxDiscountPercentage)
+                {
+                    validationErrors.Add($"User role '{effectiveRole}' is not authorized to apply discounts exceeding {ManagerMaxDiscountPercentage:F2}%. Current requested: {effectiveDiscountPercentage:F2}%. Requires Admin authorization.");
+                }
+            }
+
+            if (request.IsManualOverride)
+            {
+                // Cashier cannot perform manual override
+                if (isCashier && !isAdmin && !isManager)
+                {
+                    validationErrors.Add($"User role '{effectiveRole}' is not authorized to perform manual discount overrides. Requires Manager or Admin.");
+                }
+
+                // Reason is strictly mandatory (minimum 5 chars)
+                if (string.IsNullOrWhiteSpace(request.OverrideReason) || request.OverrideReason.Trim().Length < 5)
+                {
+                    validationErrors.Add("Manual discount override requires a mandatory 'OverrideReason' (minimum 5 characters).");
+                }
+                else
+                {
+                    result.IsOverrideApplied = true;
+                    result.OverrideReason = request.OverrideReason.Trim();
+                }
             }
         }
 

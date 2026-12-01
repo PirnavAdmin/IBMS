@@ -166,3 +166,21 @@ test('Charge optional settings validate backend ranges and category length', asy
   assert.ok(validateCharge({ ...charge, taxCategory: 'x'.repeat(65) }).taxCategory);
   assert.deepEqual(validateCharge({ ...charge, minInvoiceAmount: 0, maxChargeAmount: '99999999.99', taxCategory: 'GST' }), {});
 });
+
+test('Role permission validation enforces percentage bounds and validateMaximumDiscount sends invoiceAmount', async () => {
+  const { validateRolePermissions } = await import('../src/pages/Settings/services/phase5Api.js');
+  const sampleRoles = [
+    { id: 'admin', role: 'Admin', canApply: true, maximum: 150, status: 'Active' },
+    { id: 'sales', role: 'Sales User', canApply: false, maximum: 0, status: 'Active' },
+  ];
+  assert.ok(validateRolePermissions(sampleRoles, 'Percentage').admin);
+  assert.deepEqual(validateRolePermissions(sampleRoles, 'Fixed Amount'), {});
+  let postedPayload;
+  await mock('post', async (_url, payload) => { postedPayload = payload; return { success: true, data: { isValid: true } }; }, async () => {
+    const result = await phase5Api.validateMaximumDiscount({ role: 'Manager', value: 250, discountType: 'Fixed', invoiceAmount: 1000, isManualOverride: true, overrideReason: 'VIP promo approval' });
+    assert.equal(result.isValid, true);
+    assert.equal(postedPayload.invoiceAmount, 1000);
+    assert.equal(postedPayload.isManualOverride, true);
+    assert.equal(postedPayload.overrideReason, 'VIP promo approval');
+  });
+});

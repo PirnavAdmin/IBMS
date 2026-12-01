@@ -44,7 +44,15 @@ export function ChargesConfiguration() {
   const rememberCharge = (result) => setCharges(current => current.some(item => item.id === result.id) ? current.map(item => item.id === result.id ? result : item) : [...current, result]);
   const openNew = () => { setForm(blankCharge); setErrors({}); setApiError(''); setDialog('new'); };
   const openEdit = (charge) => { setForm({ ...charge, minInvoiceAmount: charge.minInvoiceAmount ?? '', maxChargeAmount: charge.maxChargeAmount ?? '', taxCategory: charge.taxCategory ?? '' }); setErrors({}); setApiError(''); setDialog('edit'); };
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const update = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
   const submit = async () => {
     const nextErrors = validateCharge(form); setErrors(nextErrors); if (Object.keys(nextErrors).length || requestLock.current) return;
     requestLock.current = true; setBusy(true); setApiError('');

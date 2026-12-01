@@ -302,6 +302,7 @@ async function defaults(changes, run) {
         status: "Active",
         allowInvoiceLevel: true,
       }),
+      discountRules: async () => [],
       charges: async () => [],
       calculate: async () => calculation,
       ...changes,
@@ -1369,34 +1370,14 @@ test("Invoice customer lookup adapts the shared API array to dropdown items", as
 });
 
 
-test('Invoice CSV export keeps current filters, guards duplicate clicks and discloses the 10,000-row cap', async () => {
-  const original = { get: apiClient.get, create: URL.createObjectURL, revoke: URL.revokeObjectURL, click: HTMLAnchorElement.prototype.click };
-  const calls = []; const downloads = []; let finish;
-  apiClient.get = (url, options) => { calls.push({url, options}); return new Promise(resolve => {finish = resolve;}); };
-  URL.createObjectURL = () => 'blob:test-export'; URL.revokeObjectURL = () => {};
-  HTMLAnchorElement.prototype.click = function () { downloads.push(this.download); };
-  try {
-    await mock(invoiceService, {list: async () => page([]), customers: async () => ({items: []}), summary: async () => []}, async () => {
-      const mounted = await mount(<InvoiceList />, '/invoices?currency=INR&paymentState=Overdue&startDate=2026-10-01&endDate=2026-10-24');
-      try {
-        const exportButton = button('Export CSV');
-        await act(async () => { exportButton.click(); exportButton.click(); });
-        assert.equal(calls.length, 1); assert.equal(calls[0].url, '/api/v1/invoices/export');
-        assert.equal(calls[0].options.params.currency, 'INR'); assert.equal(calls[0].options.params.paymentState, 'Overdue');
-        assert.equal(calls[0].options.params.startDate, '2026-10-01T00:00:00Z');
-        assert.equal(calls[0].options.params.endDate, '2026-10-24T23:59:59.999Z');
-        assert.equal(calls[0].options.params.page, undefined);
-        assert.equal(downloads.length, 0); assert.equal(button('Exporting CSV...').disabled, true);
-        await act(async () => finish(new Blob(['InvoiceNumber,Date\n'], {type:'text/csv'}))); await flush();
-        assert.equal(downloads.length, 1); assert.match(mounted.host.textContent, /at most the first 10,000/);
-        assert.match(mounted.host.textContent, /completeness is not verified/);
-        apiClient.get = async () => { throw new Error('CSV unavailable'); };
-        await click(button('Export CSV')); await flush();
-        assert.match(mounted.host.textContent, /CSV unavailable/); assert.equal(downloads.length, 1);
-        assert.equal(button('Export CSV').disabled, false);
-      } finally { await mounted.close(); }
-    });
-  } finally { apiClient.get = original.get; URL.createObjectURL = original.create; URL.revokeObjectURL = original.revoke; HTMLAnchorElement.prototype.click = original.click; }
+test('Invoice list header does not render Export CSV button (delegated to Export Jobs)', async () => {
+  await mock(invoiceService, {list: async () => page([]), customers: async () => ({items: []}), summary: async () => []}, async () => {
+    const mounted = await mount(<InvoiceList />, '/invoices?currency=INR&paymentState=Overdue&startDate=2026-10-01&endDate=2026-10-24');
+    try {
+      assert.equal(button('Export CSV'), undefined);
+      assert.equal(Boolean(button('Refresh')), true);
+    } finally { await mounted.close(); }
+  });
 });
 
 // Exercise the real shared customer parser: editor data is nested, unlike the
@@ -1592,6 +1573,133 @@ test('Send Invoice dialog toggle disables payment policy selection when OFF whil
         assert.deepEqual(sentPayloads.at(-1), { id: 7, payload: { includePayOnlineButton: true, allowPartialPayments: true } });
       } finally {
         await mountedSecond.close();
+      }
+    },
+  );
+});
+
+test("Invoice form honors disabled line discounts, applies discount rule, sends manual override, and warns on charge min subtotal", async () => {
+  const validateCalls = [];
+  const savedPayloads = [];
+  const discountedInvoice = {
+    ...invoice,
+    items: [{ ...item, hsnsac: "8471", discountRate: 12 }],
+  };
+  await defaults(
+    {
+      get: async () => discountedInvoice,
+      discountSettings: async () => ({
+        status: "Active",
+        allowLineLevel: false,
+        allowInvoiceLevel: true,
+        allowManualOverride: true,
+        requireOverrideReason: true,
+        minimumReasonLength: 10,
+      }),
+      discountRules: async () => [
+        {
+          id: 5,
+          name: "Festive 15",
+          code: "FEST15",
+          type: "Percentage",
+          scope: "Invoice",
+          value: 15,
+          minInvoiceAmount: 50,
+          maxDiscountAmount: 10,
+          isActive: true,
+        },
+      ],
+      charges: async () => [
+        {
+          id: 9,
+          name: "Small Order Fee",
+          code: "MINFEE",
+          calculationType: "Fixed",
+          value: 50,
+          minInvoiceAmount: 500,
+          status: "Active",
+        },
+      ],
+      calculateCharges: async () => ({ totalCharges: 0 }),
+      validateDiscount: async (value, invoiceAmount, options) => {
+        validateCalls.push({ value, invoiceAmount, options });
+        return { isValid: true, message: "Accepted" };
+      },
+      save: async (_id, payload) => {
+        savedPayloads.push(payload);
+        return { ...discountedInvoice, ...payload, rowVersion: "v2" };
+      },
+    },
+    async () => {
+      const mounted = await mount(
+        <InvoiceForm />,
+        "/invoices/7/edit",
+        "/invoices/:id/edit",
+      );
+      try {
+        await flush(420);
+        const selectMuiOption = async (labelMatch, optionValue) => {
+          const control = [...document.querySelectorAll(".MuiFormControl-root")].find((el) =>
+            el.querySelector("label")?.textContent?.includes(labelMatch),
+          );
+          const combobox = control?.querySelector('[role="combobox"]');
+          assert.ok(combobox, `Expected combobox for ${labelMatch}`);
+          await act(async () =>
+            combobox.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 })),
+          );
+          await flush();
+          const opt = [...document.querySelectorAll('[role="option"]')].find(
+            (el) => el.getAttribute("data-value") === String(optionValue),
+          );
+          assert.ok(opt, `Expected option ${optionValue} for ${labelMatch}`);
+          await click(opt);
+          await flush();
+        };
+
+        // Line-level discount setting disabled -> line input displays 0 & helper text
+        const lineDiscInput = document.querySelector("#invoice-line-discount-1");
+        assert.equal(lineDiscInput.value, "0");
+        assert.match(mounted.host.textContent, /Line-level product discounts are currently disabled/);
+
+        // Apply active discount rule -> 15% of 100 = 15, capped by maxDiscountAmount 10
+        await selectMuiOption("Discount rule", "5");
+        assert.match(mounted.host.textContent, /capped at/i);
+        const discountInput = document.querySelector('input[aria-label^="Invoice discount (fixed"]');
+        assert.ok(discountInput);
+        assert.equal(discountInput.value, "10");
+
+        // Apply charge below minInvoiceAmount -> notice surfaced
+        await selectMuiOption("Configured charge", "9");
+        await click(button("Apply charge"));
+        await flush();
+        assert.match(mounted.host.textContent, /applies only for subtotals of/i);
+
+        // Enable manual override + short reason -> blocks save, valid reason -> passes override to validateDiscount
+        const overrideCheckbox = [...document.querySelectorAll('input[type="checkbox"]')].find((el) =>
+          el.closest("label")?.textContent?.includes("Manual discount override"),
+        );
+        assert.ok(overrideCheckbox);
+        await click(overrideCheckbox);
+        const reasonInput = [...document.querySelectorAll("input")].find(
+          (el) => el.closest(".MuiFormControl-root")?.textContent?.includes("Override reason"),
+        );
+        assert.ok(reasonInput);
+        await input(reasonInput, "short");
+        await flush(420);
+        await click(button("Save Draft"));
+        await flush();
+        assert.equal(validateCalls.length, 0);
+        assert.match(mounted.host.textContent, /at least 10 characters/);
+
+        await input(reasonInput, "Approved VIP loyalty override");
+        await click(button("Save Draft"));
+        await flush();
+        assert.equal(validateCalls.length, 1);
+        assert.equal(validateCalls[0].options?.isManualOverride, true);
+        assert.equal(validateCalls[0].options?.overrideReason, "Approved VIP loyalty override");
+        assert.equal(savedPayloads.at(-1).items[0].discountRate, 0);
+      } finally {
+        await mounted.close();
       }
     },
   );

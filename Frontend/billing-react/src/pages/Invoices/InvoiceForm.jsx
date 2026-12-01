@@ -3,6 +3,8 @@ import { useDraftState, useFormDraft } from '../../context/FormDraftContext';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
@@ -119,6 +121,11 @@ export function InvoiceForm() {
   const [feedback, setFeedback] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [chargeId, setChargeId] = useState("");
+  const [chargeNotice, setChargeNotice] = useState("");
+  const [discountRuleId, setDiscountRuleId] = useState("");
+  const [discountRuleNotice, setDiscountRuleNotice] = useState("");
+  const [manualOverride, setManualOverride] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
   const guard = useRef(createSubmissionGuard());
   const term = useDebounced(customerSearch);
   const persisted = useQuery({
@@ -170,6 +177,15 @@ export function InvoiceForm() {
     enabled: user.permissions.view,
     retry: false,
   });
+  const discountRulesQuery = useQuery({
+    queryKey: ["invoices", "discount-rules"],
+    queryFn: () =>
+      typeof invoiceService.discountRules === "function"
+        ? invoiceService.discountRules()
+        : [],
+    enabled: user.permissions.view,
+    retry: false,
+  });
   const charges = useQuery({
     queryKey: ["invoices", "charges"],
     queryFn: () => invoiceService.charges(),
@@ -206,8 +222,31 @@ export function InvoiceForm() {
     !blockers.length &&
     (id ? (user.permissions.edit || user.permissions.canEdit || user.permissions.manage) : (user.permissions.create || user.permissions.canCreate || user.permissions.manage));
   const hasSelectedProducts = form.items.some(item => Boolean(String(item.productId ?? '').trim()));
-  const valid = Object.keys(validateInvoice(form)).length === 0;
-  const debounceForm = useDebounced(form, 350);
+  const discountsActive = !discounts.data || discounts.data.status === "Active";
+  const allowLineLevelDiscounts =
+    discountsActive && discounts.data?.allowLineLevel !== false;
+  const allowInvoiceLevelDiscounts =
+    discountsActive && discounts.data?.allowInvoiceLevel !== false;
+  const effectiveForm = useMemo(
+    () =>
+      allowInvoiceLevelDiscounts && allowLineLevelDiscounts
+        ? form
+        : {
+            ...form,
+            ...(allowInvoiceLevelDiscounts ? {} : { discountAmount: "0" }),
+            ...(allowLineLevelDiscounts
+              ? {}
+              : {
+                  items: (form.items || []).map((item) => ({
+                    ...item,
+                    discountRate: "0",
+                  })),
+                }),
+          },
+    [form, allowInvoiceLevelDiscounts, allowLineLevelDiscounts],
+  );
+  const valid = Object.keys(validateInvoice(effectiveForm)).length === 0;
+  const debounceForm = useDebounced(effectiveForm, 350);
   const calculation = useQuery({
     queryKey: ["invoices", "calculation", debounceForm],
     queryFn: () => invoiceService.calculate(calculationDto(debounceForm)),
@@ -216,7 +255,7 @@ export function InvoiceForm() {
     retry: false,
     staleTime: 0,
   });
-  const freshCalculation = debounceForm === form ? calculation.data : null;
+  const freshCalculation = debounceForm === effectiveForm ? calculation.data : null;
   const rawRates = Array.isArray(taxes.data)
     ? taxes.data
     : taxes.data?.taxRates || taxes.data?.TaxRates || [];
@@ -231,6 +270,13 @@ export function InvoiceForm() {
   const configuredCharges = (charges.data || []).filter(
     (charge) => charge.status === "Active",
   );
+  const activeInvoiceRules = (discountRulesQuery.data || []).filter((rule) => {
+    const isActive =
+      rule.isActive !== false &&
+      String(rule.status || "Active").toLowerCase() === "active";
+    const scope = String(rule.scope ?? rule.applicationLevel ?? "Invoice");
+    return isActive && scope !== "LineItem" && scope !== "Line Level" && rule.scope !== 1;
+  });
   const currentSubtotal = useMemo(() => {
     if (calculation.data?.grossSubtotal != null) {
       return calculation.data.grossSubtotal;
@@ -394,6 +440,9 @@ export function InvoiceForm() {
       }
       const fullProduct = { ...(option || {}), ...(product || {}) };
       const item = productToItem(fullProduct, rates, targetCurrency);
+      if (!allowLineLevelDiscounts) {
+        item.discountRate = "0";
+      }
       item.currency = targetCurrency;
       setForm((previous) => ({
         ...previous,
@@ -416,11 +465,59 @@ export function InvoiceForm() {
       setBusy(false);
     }
   }
+  function applyDiscountRule(selectedRuleId) {
+    setDiscountRuleId(selectedRuleId);
+    setDiscountRuleNotice("");
+    if (!selectedRuleId) return;
+    const rule = activeInvoiceRules.find(
+      (item) => String(item.id) === String(selectedRuleId),
+    );
+    if (!rule) return;
+    const now = Date.now();
+    if (rule.startDateUtc && Date.parse(rule.startDateUtc) > now) {
+      setDiscountRuleNotice(`"${rule.name}" is not active yet.`);
+      return;
+    }
+    if (rule.endDateUtc && Date.parse(rule.endDateUtc) < now) {
+      setDiscountRuleNotice(`"${rule.name}" has expired.`);
+      return;
+    }
+    if (
+      rule.minInvoiceAmount != null &&
+      currentSubtotal < Number(rule.minInvoiceAmount)
+    ) {
+      change("discountAmount", "0");
+      setDiscountRuleNotice(
+        `"${rule.name}" requires a minimum subtotal of ${money(rule.minInvoiceAmount, form.currency)} (applied ${money(0, form.currency)}).`,
+      );
+      return;
+    }
+    const isPct =
+      String(rule.type || "").toLowerCase() === "percentage" || rule.type === 1;
+    const rawDiscount = isPct
+      ? (currentSubtotal * Number(rule.value || 0)) / 100
+      : Number(rule.value || 0);
+    const maxCap =
+      rule.maxDiscountAmount != null ? Number(rule.maxDiscountAmount) : null;
+    const finalDiscount =
+      maxCap != null ? Math.min(rawDiscount, maxCap) : rawDiscount;
+    const rounded = Math.round(Math.max(0, finalDiscount) * 100) / 100;
+    change("discountAmount", String(rounded));
+    if (maxCap != null && rawDiscount > maxCap) {
+      setDiscountRuleNotice(
+        `"${rule.name}" was capped at ${money(maxCap, form.currency)}.`,
+      );
+    }
+  }
   async function applyCharge() {
     if (!editable || !hasSelectedProducts || !chargeId || !guard.current.acquire()) return;
     setBusy(true);
     setError("");
+    setChargeNotice("");
     try {
+      const selectedCharge = configuredCharges.find(
+        (c) => String(c.id) === String(chargeId),
+      );
       const result = await invoiceService.calculateCharges(
         currentSubtotal,
         [Number(chargeId)],
@@ -428,6 +525,22 @@ export function InvoiceForm() {
       if (!Number.isFinite(result.totalCharges))
         throw new Error("Invalid charges calculation response.");
       change("chargesAmount", String(result.totalCharges));
+      if (
+        selectedCharge?.minInvoiceAmount != null &&
+        currentSubtotal < Number(selectedCharge.minInvoiceAmount) &&
+        Number(result.totalCharges) === 0
+      ) {
+        setChargeNotice(
+          `"${selectedCharge.name}" applies only for subtotals of ${money(selectedCharge.minInvoiceAmount, form.currency)} or above (applied ${money(0, form.currency)}).`,
+        );
+      } else if (
+        selectedCharge?.maxChargeAmount != null &&
+        Number(result.totalCharges) >= Number(selectedCharge.maxChargeAmount)
+      ) {
+        setChargeNotice(
+          `"${selectedCharge.name}" capped at configured maximum of ${money(selectedCharge.maxChargeAmount, form.currency)}.`,
+        );
+      }
     } catch (e) {
       setError(invoiceError(e));
     } finally {
@@ -437,7 +550,7 @@ export function InvoiceForm() {
   }
   async function submitForm(event, shouldIssue = false) {
     if (event?.preventDefault) event.preventDefault();
-    const validation = validateInvoice(form);
+    const validation = validateInvoice(effectiveForm);
     setErrors(validation);
     if (Object.keys(validation).length || !editable || !guard.current.acquire())
       return;
@@ -448,29 +561,42 @@ export function InvoiceForm() {
         throw new Error("Load the tax settings before saving the invoice.");
       if (
         taxes.data?.pricesIncludeTax &&
-        form.items.some((item) => Number(item.taxRate) > 0)
+        effectiveForm.items.some((item) => Number(item.taxRate) > 0)
       )
         throw new Error(
           "Inclusive tax pricing cannot be persisted by the current invoice backend.",
         );
-      const currentCustomer = await invoiceService.customer(form.customerId);
+      const currentCustomer = await invoiceService.customer(effectiveForm.customerId);
       if (
         currentCustomer.isActive === false ||
         String(currentCustomer.status).toLowerCase() === "inactive"
       )
         throw new Error("Select an active customer.");
-      if (!form.currency)
+      if (!effectiveForm.currency)
         throw new Error("Currency is required.");
       await Promise.all(
-        form.items.map((item) =>
+        effectiveForm.items.map((item) =>
           invoiceService.validateProduct(item.productId),
         ),
       );
-      const computed = await invoiceService.calculate(calculationDto(form));
-      if (Number(form.discountAmount) > 0) {
+      const computed = await invoiceService.calculate(calculationDto(effectiveForm));
+      if (Number(effectiveForm.discountAmount) > 0) {
+        const allowOverride =
+          manualOverride && discounts.data?.allowManualOverride === true;
+        if (allowOverride && discounts.data?.requireOverrideReason) {
+          const minLen = Math.max(1, Number(discounts.data?.minimumReasonLength || 1));
+          if (overrideReason.trim().length < minLen) {
+            const reasonMsg = `Manual override requires an override reason of at least ${minLen} characters.`;
+            setErrors((previous) => ({ ...previous, overrideReason: reasonMsg }));
+            throw new Error(reasonMsg);
+          }
+        }
         const validation = await invoiceService.validateDiscount(
-          form.discountAmount,
+          effectiveForm.discountAmount,
           computed.grossSubtotal,
+          ...(allowOverride
+            ? [{ isManualOverride: true, overrideReason: overrideReason.trim() }]
+            : []),
         );
         if (!validation.isValid) {
           const msg = validation.message || "Discount validation failed.";
@@ -480,7 +606,7 @@ export function InvoiceForm() {
       }
       const saved = await invoiceService.save(
         id,
-        invoiceDto(form, Boolean(id), user.data?.tenantId),
+        invoiceDto(effectiveForm, Boolean(id), user.data?.tenantId),
       );
 
       if (shouldIssue) {
@@ -912,8 +1038,9 @@ export function InvoiceForm() {
                           size="small"
                           type="number"
                           placeholder="0"
+                          disabled={!allowLineLevelDiscounts}
                           InputProps={{ readOnly: true, endAdornment: <InputAdornment position="end">{item.discountType === "Percentage" || !item.discountType ? "%" : form.currency || "Currency"}</InputAdornment> }}
-                          value={item.discountRate ?? ""}
+                          value={allowLineLevelDiscounts ? (item.discountRate ?? "") : "0"}
                           inputProps={{
                             min: 0,
                             max: item.discountType === "Percentage" ? 100 : 999999999,
@@ -922,10 +1049,12 @@ export function InvoiceForm() {
                           }}
                           error={Boolean(errors[`items.${index}.discountRate`])}
                           helperText={
-                            errors[`items.${index}.discountRate`] ||
-                            (freshCalculation?.items?.[index]?.discountAmount > 0
-                              ? `-${money(freshCalculation.items[index].discountAmount, form.currency)}`
-                              : "")
+                            !allowLineLevelDiscounts
+                              ? "Disabled in Discount Configuration"
+                              : errors[`items.${index}.discountRate`] ||
+                                (freshCalculation?.items?.[index]?.discountAmount > 0
+                                  ? `-${money(freshCalculation.items[index].discountAmount, form.currency)}`
+                                  : "")
                           }
                         />
                       </td>
@@ -1135,7 +1264,6 @@ export function InvoiceForm() {
                 <div className="invoice-section-heading">
                   <div>
                     <h2>Discounts &amp; additional charges</h2>
-                    <p>Configure invoice-level discounts and applicable charges.</p>
                   </div>
                   <Button
                     size="small"
@@ -1154,6 +1282,7 @@ export function InvoiceForm() {
                   error={discounts.error || charges.error}
                   retry={() => {
                     discounts.refetch();
+                    discountRulesQuery.refetch();
                     charges.refetch();
                   }}
                 />
@@ -1169,6 +1298,21 @@ export function InvoiceForm() {
                         rel="noopener noreferrer"
                       >
                         Enable in Discount Configuration
+                      </Link>
+                    </Alert>
+                  )}
+                {discounts.data &&
+                  discounts.data.status === "Active" &&
+                  discounts.data.allowLineLevel === false && (
+                    <Alert severity="info" sx={{ mb: 2 }}>
+                      Line-level product discounts are currently disabled in
+                      tenant settings.{" "}
+                      <Link
+                        to="/settings/discounts"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Manage in Discount Configuration
                       </Link>
                     </Alert>
                   )}
@@ -1188,6 +1332,43 @@ export function InvoiceForm() {
                         discounts.data?.allowInvoiceLevel === false,
                     },
                   )}
+                  {activeInvoiceRules.length > 0 && allowInvoiceLevelDiscounts && (
+                    <div>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Discount rule (optional)"
+                        inputProps={{ "aria-label": "Discount rule" }}
+                        value={discountRuleId}
+                        onChange={(event) => applyDiscountRule(event.target.value)}
+                        disabled={!editable || busy}
+                        helperText={discountRuleNotice || "Select a configured promotion rule to calculate and apply the discount."}
+                      >
+                        <MenuItem value="">
+                          <em>None (enter manually)</em>
+                        </MenuItem>
+                        {activeInvoiceRules.map((rule) => {
+                          const isPct =
+                            String(rule.type || "").toLowerCase() === "percentage" ||
+                            rule.type === 1;
+                          return (
+                            <MenuItem key={rule.id} value={String(rule.id)}>
+                              <div style={{ display: "flex", flexDirection: "column" }}>
+                                <span style={{ fontWeight: 600 }}>
+                                  {rule.name} ({isPct ? `${rule.value}%` : money(rule.value, form.currency)})
+                                </span>
+                                <span style={{ fontSize: "11.5px", color: "var(--secondary)", opacity: 0.85 }}>
+                                  {rule.code}
+                                  {rule.minInvoiceAmount != null ? ` • Min ${money(rule.minInvoiceAmount, form.currency)}` : ""}
+                                  {rule.maxDiscountAmount != null ? ` • Cap ${money(rule.maxDiscountAmount, form.currency)}` : ""}
+                                </span>
+                              </div>
+                            </MenuItem>
+                          );
+                        })}
+                      </TextField>
+                    </div>
+                  )}
                   <div className="invoice-charge-apply-group">
                     <TextField
                       select
@@ -1195,7 +1376,10 @@ export function InvoiceForm() {
                       label="Configured charge"
                       inputProps={{ "aria-label": "Configured charge" }}
                       value={chargeId}
-                      onChange={(event) => setChargeId(event.target.value)}
+                      onChange={(event) => {
+                        setChargeId(event.target.value);
+                        setChargeNotice("");
+                      }}
                       disabled={charges.isPending || Boolean(charges.error) || !editable}
                       SelectProps={{
                         renderValue: (selectedId) => {
@@ -1230,6 +1414,8 @@ export function InvoiceForm() {
                                 ? `Percentage • ${charge.value}%`
                                 : `Fixed • ${money(charge.value, form.currency)}`}
                               {charge.taxable ? " • Taxable" : ""}
+                              {charge.minInvoiceAmount != null ? ` • Min ${money(charge.minInvoiceAmount, form.currency)}` : ""}
+                              {charge.maxChargeAmount != null ? ` • Max ${money(charge.maxChargeAmount, form.currency)}` : ""}
                             </span>
                           </div>
                         </MenuItem>
@@ -1250,14 +1436,62 @@ export function InvoiceForm() {
                       Apply charge
                     </Button>
                   </div>
-                  <TextField
-                    placeholder="Additional Charges Total"
-                    value={form.chargesAmount}
-                    InputProps={{ readOnly: true }}
-                    inputProps={{ "aria-label": "Additional Charges Total" }}
-                    helperText={`Total additional charges applied in ${form.currency}.`}
-                  />
                 </div>
+                {chargeNotice && (
+                  <Alert severity="info" sx={{ mt: 1.5 }}>
+                    {chargeNotice}
+                  </Alert>
+                )}
+                {discountsActive &&
+                  allowInvoiceLevelDiscounts &&
+                  discounts.data?.allowManualOverride === true && (
+                    <div className="invoice-override-controls" style={{ marginTop: 12 }}>
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={manualOverride}
+                            disabled={!editable || busy}
+                            onChange={(event) => {
+                              setManualOverride(event.target.checked);
+                              if (!event.target.checked) {
+                                setOverrideReason("");
+                                setErrors((previous) => ({
+                                  ...previous,
+                                  overrideReason: "",
+                                }));
+                              }
+                            }}
+                          />
+                        }
+                        label="Manual discount override"
+                      />
+                      {manualOverride && (
+                        <TextField
+                          fullWidth
+                          size="small"
+                          label="Override reason"
+                          value={overrideReason}
+                          disabled={!editable || busy}
+                          required={Boolean(discounts.data?.requireOverrideReason)}
+                          error={Boolean(errors.overrideReason)}
+                          helperText={
+                            errors.overrideReason ||
+                            (discounts.data?.requireOverrideReason
+                              ? `At least ${discounts.data?.minimumReasonLength || 1} characters required to exceed configured discount limits.`
+                              : "Optional note explaining the manual discount override.")
+                          }
+                          onChange={(event) => {
+                            setOverrideReason(event.target.value);
+                            setErrors((previous) => ({
+                              ...previous,
+                              overrideReason: "",
+                            }));
+                          }}
+                          sx={{ mt: 1 }}
+                        />
+                      )}
+                    </div>
+                  )}
               </section>
               <section className="invoice-panel invoice-notes-panel">
                 <div className="invoice-section-heading">
