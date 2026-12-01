@@ -302,6 +302,7 @@ async function defaults(changes, run) {
         status: "Active",
         allowInvoiceLevel: true,
       }),
+      discountRules: async () => [],
       charges: async () => [],
       calculate: async () => calculation,
       ...changes,
@@ -1582,7 +1583,7 @@ test("Invoice form honors disabled line discounts, applies discount rule, sends 
   const savedPayloads = [];
   const discountedInvoice = {
     ...invoice,
-    items: [{ ...item, discountRate: 12 }],
+    items: [{ ...item, hsnsac: "8471", discountRate: 12 }],
   };
   await defaults(
     {
@@ -1637,21 +1638,38 @@ test("Invoice form honors disabled line discounts, applies discount rule, sends 
       );
       try {
         await flush(420);
+        const selectMuiOption = async (labelMatch, optionValue) => {
+          const control = [...document.querySelectorAll(".MuiFormControl-root")].find((el) =>
+            el.querySelector("label")?.textContent?.includes(labelMatch),
+          );
+          const combobox = control?.querySelector('[role="combobox"]');
+          assert.ok(combobox, `Expected combobox for ${labelMatch}`);
+          await act(async () =>
+            combobox.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 })),
+          );
+          await flush();
+          const opt = [...document.querySelectorAll('[role="option"]')].find(
+            (el) => el.getAttribute("data-value") === String(optionValue),
+          );
+          assert.ok(opt, `Expected option ${optionValue} for ${labelMatch}`);
+          await click(opt);
+          await flush();
+        };
+
         // Line-level discount setting disabled -> line input displays 0 & helper text
         const lineDiscInput = document.querySelector("#invoice-line-discount-1");
         assert.equal(lineDiscInput.value, "0");
         assert.match(mounted.host.textContent, /Line-level product discounts are currently disabled/);
 
         // Apply active discount rule -> 15% of 100 = 15, capped by maxDiscountAmount 10
-        await input(document.querySelector('input[aria-label="Discount rule"]'), "5");
+        await selectMuiOption("Discount rule", "5");
         assert.match(mounted.host.textContent, /capped at/i);
-        const discountInput = [...document.querySelectorAll("input")].find(
-          (el) => el.closest("div")?.parentElement?.textContent?.includes("Invoice discount (fixed"),
-        );
+        const discountInput = document.querySelector('input[aria-label^="Invoice discount (fixed"]');
+        assert.ok(discountInput);
         assert.equal(discountInput.value, "10");
 
         // Apply charge below minInvoiceAmount -> notice surfaced
-        await input(document.querySelector('input[aria-label="Configured charge"]'), "9");
+        await selectMuiOption("Configured charge", "9");
         await click(button("Apply charge"));
         await flush();
         assert.match(mounted.host.textContent, /applies only for subtotals of/i);
