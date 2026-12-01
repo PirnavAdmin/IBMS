@@ -21,4 +21,10 @@ public interface IEmailService
     /// Sends an email using a directly provided tenant email configuration.
     /// </summary>
     Task SendEmailWithConfigAsync(TenantEmailSetting setting, string toEmail, string subject, string body, byte[]? attachmentBytes = null, string? attachmentName = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends a diagnostic test email using a directly provided tenant email configuration.
+    /// Never uses simulated fallback so real SMTP connectivity and authentication failures are always reported.
+    /// </summary>
+    Task SendTestEmailWithConfigAsync(TenantEmailSetting setting, string toEmail, string subject, string body, CancellationToken cancellationToken = default);
 }

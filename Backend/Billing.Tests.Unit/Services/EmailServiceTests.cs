@@ -146,4 +146,81 @@ public class EmailServiceTests
             s.IsVerified
         ), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task SendTestEmailWithConfigAsync_ThrowsEvenWhenDevSimulatedFallbackEnabled()
+    {
+        var service = CreateEmailService();
+        _configMock.Setup(c => c["EmailSettings:EnableDevSimulatedFallback"]).Returns("true");
+
+        var setting = new TenantEmailSetting
+        {
+            TenantId = 2,
+            Provider = "Custom",
+            SmtpHost = "nonexistent-smtp.invalid",
+            SmtpPort = 587,
+            Username = "acmetech@gmail.com",
+            PasswordProtected = "plain_test_pass",
+            FromEmail = "acmetech@gmail.com",
+            FromName = "ACME Tech",
+            EncryptionMode = "StartTls",
+            IsEnabled = true
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SendTestEmailWithConfigAsync(setting, "recipient@example.com", "Test", "Body"));
+    }
+
+    [Fact]
+    public async Task SendEmailWithConfigAsync_ThrowsEncryptionError_WhenEncryptedSecretCannotBeDecrypted()
+    {
+        var service = CreateEmailService();
+        _encryptionServiceMock.Setup(e => e.IsEncrypted("enc:v2:k9:unreadable")).Returns(true);
+        _encryptionServiceMock.Setup(e => e.Unprotect("enc:v2:k9:unreadable")).Returns((string?)null);
+
+        var setting = new TenantEmailSetting
+        {
+            TenantId = 2,
+            Provider = "Gmail",
+            SmtpHost = "smtp.gmail.com",
+            SmtpPort = 587,
+            Username = "acmetech@gmail.com",
+            PasswordProtected = "enc:v2:k9:unreadable",
+            FromEmail = "acmetech@gmail.com",
+            FromName = "ACME Tech",
+            EncryptionMode = "StartTls",
+            IsEnabled = true
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SendEmailWithConfigAsync(setting, "recipient@example.com", "Test", "Body"));
+
+        Assert.Contains("encryption configuration error", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SendEmailAsync_PrioritizesAmbientTenantContextOverCurrentUserTenant()
+    {
+        var service = CreateEmailService();
+        _currentUserServiceMock.Setup(c => c.TenantId).Returns(1);
+
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TenantEmailSetting
+            {
+                Id = 2,
+                TenantId = 2,
+                IsEnabled = false
+            });
+
+        using (Billing.Application.Common.AmbientTenantContext.SetTenantId(2))
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                service.SendEmailAsync("customer@example.com", "Subject", "Body"));
+
+            Assert.Contains("workspace #2", ex.Message);
+        }
+
+        _settingRepoMock.Verify(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()), Times.Once);
+        _settingRepoMock.Verify(r => r.GetByTenantIdAsync(1, It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

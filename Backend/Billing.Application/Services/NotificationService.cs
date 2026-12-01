@@ -301,12 +301,15 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _emailService.SendEmailAsync(
-                invoice.Customer.Email,
-                subject,
-                body,
-                pdfBytes,
-                pdfFileName ?? $"{invoice.InvoiceNumber}.pdf");
+            using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+            {
+                await _emailService.SendEmailAsync(
+                    invoice.Customer.Email,
+                    subject,
+                    body,
+                    pdfBytes,
+                    pdfFileName ?? $"{invoice.InvoiceNumber}.pdf");
+            }
 
             log.Status = "Sent";
             log.SentAtUtc = DateTime.UtcNow;
@@ -507,7 +510,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _emailService.SendEmailAsync(customerEmail, subject, body, pdfAttachment, pdfFileName);
+            using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+            {
+                await _emailService.SendEmailAsync(customerEmail, subject, body, pdfAttachment, pdfFileName);
+            }
 
             log.Status = "Sent";
             log.SentAtUtc = DateTime.UtcNow;
@@ -662,12 +668,15 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _emailService.SendEmailAsync(
-                quotation.Customer.Email,
-                subject,
-                body,
-                pdfBytes,
-                pdfFileName ?? $"{quotation.QuoteNumber}.pdf");
+            using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+            {
+                await _emailService.SendEmailAsync(
+                    quotation.Customer.Email,
+                    subject,
+                    body,
+                    pdfBytes,
+                    pdfFileName ?? $"{quotation.QuoteNumber}.pdf");
+            }
 
             log.Status = "Sent";
             log.SentAtUtc = DateTime.UtcNow;
@@ -786,12 +795,15 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _emailService.SendEmailAsync(
-                creditNote.Customer.Email,
-                subject,
-                body,
-                pdfBytes,
-                pdfFileName ?? $"{creditNote.CreditNoteNumber}.pdf");
+            using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+            {
+                await _emailService.SendEmailAsync(
+                    creditNote.Customer.Email,
+                    subject,
+                    body,
+                    pdfBytes,
+                    pdfFileName ?? $"{creditNote.CreditNoteNumber}.pdf");
+            }
 
             log.Status = "Sent";
             log.SentAtUtc = DateTime.UtcNow;
@@ -924,7 +936,10 @@ public class NotificationService : INotificationService
 
             try
             {
-                await _emailService.SendEmailAsync(invoice.Customer.Email, subject, body);
+                using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+                {
+                    await _emailService.SendEmailAsync(invoice.Customer.Email, subject, body);
+                }
                 log.Status = "Sent";
                 await _logRepository.AddAsync(log);
                 sentCount++;
@@ -952,7 +967,10 @@ public class NotificationService : INotificationService
 
         try
         {
-            await _emailService.SendEmailAsync(log.Recipient, log.Subject, log.Message);
+            using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+            {
+                await _emailService.SendEmailAsync(log.Recipient, log.Subject, log.Message);
+            }
 
             log.Status = "Sent";
             log.SentAtUtc = DateTime.UtcNow;

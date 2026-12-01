@@ -745,7 +745,7 @@ public static class DbInitializer
                         await context.SaveChangesAsync();
                         logger?.LogInformation("Seeded default TenantEmailSetting for tenant {TenantId} ({Name}) with sender {FromEmail}", t.Id, fromName, senderEmail);
                     }
-                    else
+                    else if (string.Equals(existingEmailSetting.UpdatedBy, "System", StringComparison.OrdinalIgnoreCase))
                     {
                         bool updated = false;
                         if (string.IsNullOrWhiteSpace(existingEmailSetting.FromName))

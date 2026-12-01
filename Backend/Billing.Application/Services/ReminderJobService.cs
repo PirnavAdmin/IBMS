@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.BackgroundJobs;
@@ -91,6 +92,8 @@ public class ReminderJobService : IReminderJobService
             foreach (var tId in tenantIds)
             {
                 if (cancellationToken.IsCancellationRequested) break;
+                using (AmbientTenantContext.SetTenantId(tId))
+                {
 
                 ReminderSetting? tenantSettings = null;
                 if (_settingRepository != null)
@@ -187,6 +190,7 @@ public class ReminderJobService : IReminderJobService
                 }
 
                 remindersSent += await ProcessPartialPaymentRemindersAsync(tId, invoices, DateTime.UtcNow, tenantSettings, cancellationToken);
+                }
             }
 
             sw.Stop();

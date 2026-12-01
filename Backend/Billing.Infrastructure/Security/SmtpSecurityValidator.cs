@@ -146,9 +146,29 @@ public class SmtpSecurityValidator : ISmtpSecurityValidator
         }
 
         // Common user-friendly simplifications
-        if (cleaned.Contains("5.7.8", StringComparison.Ordinal) || cleaned.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase) || cleaned.Contains("BadCredentials", StringComparison.OrdinalIgnoreCase) || cleaned.Contains("Invalid credentials", StringComparison.OrdinalIgnoreCase))
+        if (cleaned.Contains("5.7.8", StringComparison.Ordinal)
+            || cleaned.Contains("5.7.14", StringComparison.Ordinal)
+            || cleaned.Contains("535", StringComparison.Ordinal)
+            || cleaned.Contains("Username and Password not accepted", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("BadCredentials", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("Invalid credentials", StringComparison.OrdinalIgnoreCase))
         {
             return "SMTP authentication failed: Invalid username or password. For Gmail or Microsoft 365, ensure an App Password or SMTP AUTH is enabled.";
+        }
+
+        if (cleaned.Contains("No such host", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("nodename nor servname", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Invalid SMTP host: Unable to resolve the SMTP server hostname.";
+        }
+
+        if (cleaned.Contains("handshake", StringComparison.OrdinalIgnoreCase)
+            || cleaned.Contains("certificate", StringComparison.OrdinalIgnoreCase)
+            || (cleaned.Contains("ssl", StringComparison.OrdinalIgnoreCase) && cleaned.Contains("error", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "SMTP SSL/TLS negotiation failed. Verify the port and transport security mode (STARTTLS on 587 or SSL/TLS on 465).";
         }
 
         if (cleaned.Contains("timed out", StringComparison.OrdinalIgnoreCase) || cleaned.Contains("Timeout", StringComparison.OrdinalIgnoreCase))

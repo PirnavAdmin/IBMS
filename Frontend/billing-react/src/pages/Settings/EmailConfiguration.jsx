@@ -21,6 +21,7 @@ import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EmailOutlined from '@mui/icons-material/EmailOutlined';
 import ErrorOutline from '@mui/icons-material/ErrorOutline';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
@@ -57,6 +58,60 @@ const PROVIDER_PRESETS = {
     encryption: 'StartTls',
     note: 'Configure custom business mail server or third-party SMTP relay credentials.'
   }
+};
+
+const unwrapApiResponse = (res) => (res && typeof res.success === 'boolean' ? res : res?.data);
+
+const extractErrorMessage = (errOrRes, fallback) => {
+  if (!errOrRes) return fallback;
+  if (Array.isArray(errOrRes.errors) && errOrRes.errors.length > 0) {
+    return errOrRes.errors.filter(Boolean).join(' ');
+  }
+  if (typeof errOrRes.message === 'string' && errOrRes.message.trim()) {
+    return errOrRes.message;
+  }
+  if (typeof errOrRes.userMessage === 'string' && errOrRes.userMessage.trim()) {
+    return errOrRes.userMessage;
+  }
+  return getUserFriendlyError(errOrRes) || fallback;
+};
+
+const APP_PASSWORD_GUIDES = {
+  Gmail: (
+    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>How to get a Gmail App Password:</div>
+      <ol style={{ margin: 0, paddingLeft: 16 }}>
+        <li>Go to your Google Account → <strong>Security</strong>.</li>
+        <li>Turn on <strong>2-Step Verification</strong> (required).</li>
+        <li>Search for <strong>App passwords</strong> in Google Account settings.</li>
+        <li>Enter a name (e.g. <em>IBMS Billing</em>) and click <strong>Create</strong>.</li>
+        <li>Copy the 16-character password and paste it here.</li>
+      </ol>
+    </div>
+  ),
+  Office365: (
+    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Microsoft 365 SMTP Password:</div>
+      <ol style={{ margin: 0, paddingLeft: 16 }}>
+        <li>Enable <strong>Authenticated SMTP</strong> for the mailbox in Microsoft 365 Admin Center.</li>
+        <li>If MFA is enabled, generate an <strong>App password</strong> in Account Security Info → App passwords.</li>
+      </ol>
+    </div>
+  ),
+  Hostinger: (
+    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>Hostinger Email Password:</div>
+      <div>Use the mailbox password created in Hostinger hPanel → Emails → Email Accounts.</div>
+    </div>
+  ),
+  Custom: (
+    <div style={{ fontSize: '0.78rem', lineHeight: 1.5, padding: '4px 2px' }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>How to get an App Password:</div>
+      <div>
+        For Gmail/Google Workspace, enable <strong>2-Step Verification</strong> in Google Account → Security, open <strong>App passwords</strong>, create a 16-character password, and paste it here. For other providers, use your SMTP relay password or API key.
+      </div>
+    </div>
+  )
 };
 
 export function EmailConfiguration() {
@@ -100,13 +155,16 @@ export function EmailConfiguration() {
       setLoading(true);
       setPageError('');
 
-      const [configRes, statusRes] = await Promise.all([
+      const [rawConfigRes, rawStatusRes] = await Promise.all([
         apiClient.get('/api/v1/settings/email'),
         apiClient.get('/api/v1/settings/email/status')
       ]);
 
-      if (configRes?.data?.success && configRes.data.data) {
-        const data = configRes.data.data;
+      const configRes = unwrapApiResponse(rawConfigRes);
+      const statusRes = unwrapApiResponse(rawStatusRes);
+
+      if (configRes?.success && configRes.data) {
+        const data = configRes.data;
         setConfig(data);
         setFormData({
           provider: data.provider || 'Custom',
@@ -121,11 +179,11 @@ export function EmailConfiguration() {
         });
       }
 
-      if (statusRes?.data?.success && statusRes.data.data) {
-        setStatusInfo(statusRes.data.data);
+      if (statusRes?.success && statusRes.data) {
+        setStatusInfo(statusRes.data);
       }
     } catch (err) {
-      setPageError(getUserFriendlyError(err, 'Failed to retrieve SMTP configuration.'));
+      setPageError(extractErrorMessage(err, 'Failed to retrieve SMTP configuration.'));
     } finally {
       setLoading(false);
     }
@@ -178,6 +236,7 @@ export function EmailConfiguration() {
 
     try {
       setSaving(true);
+      setFormErrors({});
       const payload = {
         provider: formData.provider,
         smtpHost: formData.smtpHost.trim(),
@@ -190,16 +249,17 @@ export function EmailConfiguration() {
         isEnabled: formData.isEnabled
       };
 
-      const response = await apiClient.put('/api/v1/settings/email', payload);
-      if (response?.data?.success) {
-        setToastMessage('SMTP configuration saved successfully.');
+      const rawResponse = await apiClient.put('/api/v1/settings/email', payload);
+      const response = unwrapApiResponse(rawResponse);
+      if (response?.success) {
+        setToastMessage(response.message || 'SMTP configuration saved successfully.');
         setEditModalOpen(false);
         await fetchSettings();
       } else {
-        setFormErrors({ submit: response?.data?.message || 'Failed to save email settings.' });
+        setFormErrors({ submit: extractErrorMessage(response, 'Failed to save email settings.') });
       }
     } catch (err) {
-      setFormErrors({ submit: getUserFriendlyError(err, 'Failed to save email configuration.') });
+      setFormErrors({ submit: extractErrorMessage(err, 'Failed to save email configuration.') });
     } finally {
       setSaving(false);
     }
@@ -219,32 +279,53 @@ export function EmailConfiguration() {
       setTesting(true);
       setTestResult(null);
 
-      const response = await apiClient.post('/api/v1/settings/email/test', {
+      const rawResponse = await apiClient.post('/api/v1/settings/email/test', {
         recipientEmail: testRecipient.trim()
       });
+      const response = unwrapApiResponse(rawResponse);
 
-      if (response?.data?.success) {
+      if (response?.success && response?.data?.success !== false) {
         setTestResult({
           success: true,
-          message: response.data.message || `Test message accepted by SMTP server for delivery to ${testRecipient}.`
+          message: response.data?.message || response.message || `Test message accepted by SMTP server for delivery to ${testRecipient}.`
         });
         setToastMessage('Test email sent successfully!');
         // Refresh status
-        fetchSettings();
+        await fetchSettings();
       } else {
         setTestResult({
           success: false,
-          message: response?.data?.message || 'SMTP test failed.'
+          message: extractErrorMessage(response?.data || response, 'SMTP test failed.')
         });
       }
     } catch (err) {
       setTestResult({
         success: false,
-        message: getUserFriendlyError(err, 'SMTP test connection failed.')
+        message: extractErrorMessage(err, 'SMTP test connection failed.')
       });
     } finally {
       setTesting(false);
     }
+  };
+
+  // Open Edit Modal
+  const openEditModal = () => {
+    setFormErrors({});
+    setShowPassword(false);
+    if (config) {
+      setFormData({
+        provider: config.provider || 'Custom',
+        smtpHost: config.smtpHost || '',
+        smtpPort: config.smtpPort || 587,
+        username: config.username || '',
+        password: '',
+        fromName: config.fromName || fallbackUserName,
+        fromEmail: config.fromEmail || fallbackUserEmail,
+        encryptionMode: config.encryptionMode || 'StartTls',
+        isEnabled: config.isEnabled ?? true
+      });
+    }
+    setEditModalOpen(true);
   };
 
   // Open Test Modal
@@ -306,9 +387,14 @@ export function EmailConfiguration() {
 
               <div className="active-sender-badges">
                 {isConfigured ? (
-                  <span className={`badge-pill ${isEnabled ? 'badge-configured' : 'badge-disabled'}`}>
-                    {isEnabled ? 'SMTP Configured' : 'SMTP Disabled'}
-                  </span>
+                  <>
+                    <span className={`badge-pill ${isEnabled ? 'badge-configured' : 'badge-disabled'}`}>
+                      {isEnabled ? 'SMTP Configured' : 'SMTP Disabled'}
+                    </span>
+                    <span className={`badge-pill ${isVerified ? 'badge-configured' : 'badge-not-configured'}`}>
+                      {isVerified ? 'Verified' : 'Unverified'}
+                    </span>
+                  </>
                 ) : (
                   <span className="badge-pill badge-not-configured">Not Configured</span>
                 )}
@@ -333,7 +419,7 @@ export function EmailConfiguration() {
               <Button
                 variant="outlined"
                 startIcon={<TuneOutlined />}
-                onClick={() => setEditModalOpen(true)}
+                onClick={openEditModal}
               >
                 Change Sender
               </Button>
@@ -377,7 +463,7 @@ export function EmailConfiguration() {
                   {isConfigured && isEnabled ? 'SMTP Configured' : isConfigured ? 'SMTP Disabled' : 'Not Configured'}
                 </span>
                 <Tooltip title="Edit SMTP Configuration">
-                  <IconButton onClick={() => setEditModalOpen(true)} size="small" aria-label="Edit SMTP Configuration">
+                  <IconButton onClick={openEditModal} size="small" aria-label="Edit SMTP Configuration">
                     <EditOutlined fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -530,9 +616,28 @@ export function EmailConfiguration() {
               size="small"
               fullWidth
               disabled={saving}
+              InputLabelProps={{ shrink: true }}
               InputProps={{
                 endAdornment: (
                   <InputAdornment position="end">
+                    <Tooltip
+                      title={APP_PASSWORD_GUIDES[formData.provider] || APP_PASSWORD_GUIDES.Custom}
+                      arrow
+                      placement="top"
+                      slotProps={{
+                        tooltip: {
+                          sx: { maxWidth: 340, bgcolor: '#1e293b', color: '#f8fafc', p: 1.25 }
+                        }
+                      }}
+                    >
+                      <IconButton
+                        aria-label="How to get an App Password"
+                        size="small"
+                        sx={{ mr: 0.25, color: '#64748b' }}
+                      >
+                        <InfoOutlined fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                     <IconButton
                       aria-label="toggle password visibility"
                       onClick={() => setShowPassword(!showPassword)}

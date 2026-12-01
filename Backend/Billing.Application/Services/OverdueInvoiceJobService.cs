@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts.BackgroundJobs;
 using Billing.Domain.Entities;
@@ -57,91 +58,93 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
             foreach (var tId in tenantIds)
             {
                 if (cancellationToken.IsCancellationRequested) break;
-
-                var invoices = await _invoiceRepository.GetAllAsync(tId);
-                var overdueInvoices = invoices.Where(i =>
-                    i.DueDate.HasValue &&
-                    i.DueDate.Value.Date < today &&
-                    !string.Equals(i.Status, "Draft", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Paid", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Canceled", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Void", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Voided", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(i.Status, "Overdue", StringComparison.OrdinalIgnoreCase) &&
-                    i.GetEffectiveBalance() > 0
-                ).ToList();
-
-                foreach (var invoice in overdueInvoices)
+                using (AmbientTenantContext.SetTenantId(tId))
                 {
-                    if (cancellationToken.IsCancellationRequested) break;
+                    var invoices = await _invoiceRepository.GetAllAsync(tId);
+                    var overdueInvoices = invoices.Where(i =>
+                        i.DueDate.HasValue &&
+                        i.DueDate.Value.Date < today &&
+                        !string.Equals(i.Status, "Draft", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Paid", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Canceled", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Void", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Voided", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "Overdue", StringComparison.OrdinalIgnoreCase) &&
+                        i.GetEffectiveBalance() > 0
+                    ).ToList();
 
-                    invoice.RecalculateBalanceAndStatus();
-                    if (invoice.BalanceAmount <= 0 || string.Equals(invoice.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase))
+                    foreach (var invoice in overdueInvoices)
                     {
-                        continue;
-                    }
+                        if (cancellationToken.IsCancellationRequested) break;
 
-                    invoice.Status = "Overdue";
-                    invoice.UpdatedAtUtc = DateTime.UtcNow;
-
-                    await _invoiceRepository.UpdateAsync(invoice, cancellationToken);
-
-                    await _auditLogRepository.AddAsync(new AuditLog
-                    {
-                        TenantId = tId,
-                        Action = "Invoice Overdue Transition",
-                        Changes = $"Invoice {invoice.InvoiceNumber} status automatically changed to Overdue. Due date: {invoice.DueDate:yyyy-MM-dd}.",
-                        EntityName = "Invoice",
-                        EntityId = invoice.Id.ToString(),
-                        UserName = "SystemWorker",
-                        Timestamp = DateTime.UtcNow
-                    }, cancellationToken);
-
-                    if (_outboxService != null)
-                    {
-                        try
+                        invoice.RecalculateBalanceAndStatus();
+                        if (invoice.BalanceAmount <= 0 || string.Equals(invoice.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase))
                         {
-                            await _outboxService.PublishEventAsync(tId, "invoice.overdue", new
-                            {
-                                invoiceId = invoice.Id,
-                                invoiceNumber = invoice.InvoiceNumber,
-                                customerId = invoice.CustomerId,
-                                customerName = invoice.Customer?.Name ?? invoice.Customer?.CompanyName,
-                                totalAmount = invoice.TotalAmount,
-                                balanceAmount = invoice.BalanceAmount,
-                                dueDate = invoice.DueDate,
-                                status = "Overdue",
-                                paymentStatus = "Overdue"
-                            });
+                            continue;
                         }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning(ex, "Failed to publish outbox event invoice.overdue for invoice {InvoiceId}", invoice.Id);
-                        }
-                    }
 
-                    if (_notificationService != null)
-                    {
-                        try
+                        invoice.Status = "Overdue";
+                        invoice.UpdatedAtUtc = DateTime.UtcNow;
+
+                        await _invoiceRepository.UpdateAsync(invoice, cancellationToken);
+
+                        await _auditLogRepository.AddAsync(new AuditLog
                         {
-                            if (invoice.IncludePayOnlineButton)
+                            TenantId = tId,
+                            Action = "Invoice Overdue Transition",
+                            Changes = $"Invoice {invoice.InvoiceNumber} status automatically changed to Overdue. Due date: {invoice.DueDate:yyyy-MM-dd}.",
+                            EntityName = "Invoice",
+                            EntityId = invoice.Id.ToString(),
+                            UserName = "SystemWorker",
+                            Timestamp = DateTime.UtcNow
+                        }, cancellationToken);
+
+                        if (_outboxService != null)
+                        {
+                            try
                             {
-                                await _notificationService.SendInvoiceNotificationAsync(invoice.Id, tId, "InvoiceOverdue", "SystemWorker");
+                                await _outboxService.PublishEventAsync(tId, "invoice.overdue", new
+                                {
+                                    invoiceId = invoice.Id,
+                                    invoiceNumber = invoice.InvoiceNumber,
+                                    customerId = invoice.CustomerId,
+                                    customerName = invoice.Customer?.Name ?? invoice.Customer?.CompanyName,
+                                    totalAmount = invoice.TotalAmount,
+                                    balanceAmount = invoice.BalanceAmount,
+                                    dueDate = invoice.DueDate,
+                                    status = "Overdue",
+                                    paymentStatus = "Overdue"
+                                });
                             }
-                            else
+                            catch (Exception ex)
                             {
-                                await _notificationService.SendInvoiceNotificationAsync(invoice.Id, tId, "InvoiceOverdue", "SystemWorker", null, null, false);
+                                _logger.LogWarning(ex, "Failed to publish outbox event invoice.overdue for invoice {InvoiceId}", invoice.Id);
                             }
                         }
-                        catch (Exception ex)
-                        {
-                            _logger.LogWarning(ex, "Failed to send overdue notification for invoice {InvoiceId}", invoice.Id);
-                        }
-                    }
 
-                    totalProcessed++;
+                        if (_notificationService != null)
+                        {
+                            try
+                            {
+                                if (invoice.IncludePayOnlineButton)
+                                {
+                                    await _notificationService.SendInvoiceNotificationAsync(invoice.Id, tId, "InvoiceOverdue", "SystemWorker");
+                                }
+                                else
+                                {
+                                    await _notificationService.SendInvoiceNotificationAsync(invoice.Id, tId, "InvoiceOverdue", "SystemWorker", null, null, false);
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Failed to send overdue notification for invoice {InvoiceId}", invoice.Id);
+                            }
+                        }
+
+                        totalProcessed++;
+                    }
                 }
             }
 

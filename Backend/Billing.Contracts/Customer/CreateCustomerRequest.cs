@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Billing.Contracts;
 
 public class CreateCustomerRequest

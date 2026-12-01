@@ -61,7 +61,14 @@ public class EmailSettingsController : ControllerBase
             return BadRequest(ApiResponse<TenantEmailSettingDto>.Fail("Request body cannot be null."));
 
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<TenantEmailSettingDto>.Fail("Validation failed. Please review the supplied fields."));
+        {
+            var errors = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid input value." : e.ErrorMessage)
+                .ToList();
+            var firstError = errors.FirstOrDefault() ?? "Validation failed. Please review the supplied fields.";
+            return BadRequest(ApiResponse<TenantEmailSettingDto>.Fail(firstError, errors, "VALIDATION_ERROR"));
+        }
 
         var result = await _emailSettingService.SaveSettingAsync(
             tenantId.Value,

@@ -984,7 +984,7 @@ public class CustomerServiceTests
 
         // Assert
         Assert.False(result.Success);
-        Assert.Contains(result.ValidationErrors, e => e.Contains("Please enter a valid website URL."));
+        Assert.Contains(result.Errors, e => e.Contains("Please enter a valid website URL."));
     }
 
     [Theory]

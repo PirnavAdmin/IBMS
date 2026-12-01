@@ -21,7 +21,8 @@ var serverVersion = new MySqlServerVersion(new Version(8, 0, 45));
 builder.Services.AddDbContext<BillingDbContext>(options =>
     options.UseMySql(
         connectionString,
-        serverVersion
+        serverVersion,
+        mySqlOptions => mySqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)
     )
     .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning))
 );

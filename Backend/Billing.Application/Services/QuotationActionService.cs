@@ -1,3 +1,4 @@
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Financial;
@@ -208,7 +209,10 @@ public class QuotationActionService : IQuotationActionService
             // Send Email fallback if notification service not provided
             try
             {
-                await _emailService.SendEmailAsync(recipient, subject, body, pdfBytes, pdfBytes != null ? pdfFileName : null);
+                using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+                {
+                    await _emailService.SendEmailAsync(recipient, subject, body, pdfBytes, pdfBytes != null ? pdfFileName : null);
+                }
 
                 if (_notificationLogRepository != null)
                 {

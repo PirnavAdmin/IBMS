@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Financial;
@@ -480,7 +481,10 @@ public class InvoiceService : IInvoiceService
             // Send Email fallback if notification service not provided
             try
             {
-                await _emailService.SendEmailAsync(invoice.Customer.Email, subject, body, pdfBytes, fileName);
+                using (tenantId > 0 ? AmbientTenantContext.SetTenantId(tenantId) : null)
+                {
+                    await _emailService.SendEmailAsync(invoice.Customer.Email, subject, body, pdfBytes, fileName);
+                }
 
                 if (_notificationLogRepository != null)
                 {

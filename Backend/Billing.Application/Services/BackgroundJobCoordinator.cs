@@ -123,7 +123,7 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
                 var tenantKey = $"{tenantId.Value}:{sys.JobName}";
                 if (_tenantJobStatuses.TryGetValue(tenantKey, out var tenantStatus))
                 {
-                    if (!sys.LastRunAtUtc.HasValue || (tenantStatus.LastRunAtUtc.HasValue && tenantStatus.LastRunAtUtc >= sys.LastRunAtUtc))
+                    if (IsTenantScopedJob(sys.JobName) || !sys.LastRunAtUtc.HasValue || (tenantStatus.LastRunAtUtc.HasValue && tenantStatus.LastRunAtUtc >= sys.LastRunAtUtc))
                     {
                         return CloneStatus(tenantStatus);
                     }

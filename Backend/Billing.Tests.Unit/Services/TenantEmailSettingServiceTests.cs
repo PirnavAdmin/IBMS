@@ -340,13 +340,11 @@ public class TenantEmailSettingServiceTests
         _tenantRepoMock.Setup(t => t.GetByIdAsync(5))
             .ReturnsAsync(new Tenant { Id = 5, Name = "Tenant 5 Corp" });
 
-        _emailServiceMock.Setup(e => e.SendEmailWithConfigAsync(
+        _emailServiceMock.Setup(e => e.SendTestEmailWithConfigAsync(
             It.IsAny<TenantEmailSetting>(),
             "recipient@example.com",
             It.IsAny<string>(),
             It.IsAny<string>(),
-            null,
-            null,
             It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -390,13 +388,11 @@ public class TenantEmailSettingServiceTests
         _encryptionServiceMock.Setup(e => e.Unprotect("enc:v2:k1:pass"))
             .Returns("decrypted_pass");
 
-        _emailServiceMock.Setup(e => e.SendEmailWithConfigAsync(
+        _emailServiceMock.Setup(e => e.SendTestEmailWithConfigAsync(
             It.IsAny<TenantEmailSetting>(),
             It.IsAny<string>(),
             It.IsAny<string>(),
             It.IsAny<string>(),
-            null,
-            null,
             It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("5.7.8 Authentication failed at C:\\inetpub\\IBMS\\Mail.cs"));
 
@@ -446,5 +442,111 @@ public class TenantEmailSettingServiceTests
         Assert.Equal("smtp.tenant1.com", result1.Data!.SmtpHost);
         Assert.Equal("smtp.tenant2.com", result2.Data!.SmtpHost);
         Assert.NotEqual(result1.Data.FromEmail, result2.Data.FromEmail);
+    }
+
+    [Fact]
+    public async Task SaveSettingAsync_GmailAppPassword_StripsSpacesBeforeEncryption()
+    {
+        var service = CreateService();
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TenantEmailSetting?)null);
+
+        _encryptionServiceMock.Setup(e => e.Protect("abcdefghijklmnop"))
+            .Returns("enc:v2:k1:gmail_encrypted");
+
+        var request = new SaveTenantEmailSettingRequest
+        {
+            Provider = "Gmail",
+            SmtpHost = "smtp.gmail.com",
+            SmtpPort = 587,
+            Username = "acmetech@gmail.com",
+            Password = "abcd efgh ijkl mnop",
+            FromEmail = "acmetech@gmail.com",
+            FromName = "ACME Tech",
+            EncryptionMode = "StartTls",
+            IsEnabled = true
+        };
+
+        var result = await service.SaveSettingAsync(2, request, "AcmeAdmin");
+
+        Assert.True(result.Success);
+        _encryptionServiceMock.Verify(e => e.Protect("abcdefghijklmnop"), Times.Once);
+        _settingRepoMock.Verify(r => r.AddAsync(It.Is<TenantEmailSetting>(s =>
+            s.TenantId == 2 &&
+            s.Provider == "Gmail" &&
+            s.SmtpHost == "smtp.gmail.com" &&
+            s.SmtpPort == 587 &&
+            s.EncryptionMode == "StartTls" &&
+            s.FromName == "ACME Tech" &&
+            s.PasswordProtected == "enc:v2:k1:gmail_encrypted"
+        ), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveSettingAsync_ReturnsClearError_WhenDatabaseSaveFails()
+    {
+        var service = CreateService();
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TenantEmailSetting?)null);
+        _encryptionServiceMock.Setup(e => e.Protect("abcdefghijklmnop"))
+            .Returns("enc:v2:k1:gmail_encrypted");
+        _settingRepoMock.Setup(r => r.AddAsync(It.IsAny<TenantEmailSetting>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Simulated DB write failure"));
+
+        var request = new SaveTenantEmailSettingRequest
+        {
+            Provider = "Gmail",
+            SmtpHost = "smtp.gmail.com",
+            SmtpPort = 587,
+            Username = "acmetech@gmail.com",
+            Password = "abcdefghijklmnop",
+            FromEmail = "acmetech@gmail.com",
+            FromName = "ACME Tech",
+            EncryptionMode = "StartTls",
+            IsEnabled = true
+        };
+
+        var result = await service.SaveSettingAsync(2, request, "AcmeAdmin");
+
+        Assert.False(result.Success);
+        Assert.Contains("Database save failure", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TestSmtpConnectionAsync_ReturnsEncryptionError_WhenSavedPasswordCannotBeDecrypted()
+    {
+        var service = CreateService();
+        var existing = new TenantEmailSetting
+        {
+            Id = 2,
+            TenantId = 2,
+            Provider = "Gmail",
+            SmtpHost = "smtp.gmail.com",
+            SmtpPort = 587,
+            Username = "acmetech@gmail.com",
+            PasswordProtected = "enc:v2:oldkey:corrupt_or_missing_key",
+            FromEmail = "acmetech@gmail.com",
+            FromName = "ACME Tech",
+            EncryptionMode = "StartTls"
+        };
+
+        _settingRepoMock.Setup(r => r.GetByTenantIdAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _encryptionServiceMock.Setup(e => e.Unprotect(existing.PasswordProtected))
+            .Returns((string?)null);
+
+        var result = await service.TestSmtpConnectionAsync(2, new TestEmailSettingRequest
+        {
+            RecipientEmail = "recipient@example.com"
+        }, "AcmeAdmin");
+
+        Assert.False(result.Success);
+        Assert.Contains("encryption configuration error", result.Message, StringComparison.OrdinalIgnoreCase);
+        _emailServiceMock.Verify(e => e.SendTestEmailWithConfigAsync(
+            It.IsAny<TenantEmailSetting>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
     }
 }

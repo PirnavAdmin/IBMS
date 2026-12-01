@@ -1225,7 +1225,7 @@ public class CreditNoteService : ICreditNoteService
             if (roundedRefund > authoritativeRemainingRefundable)
             {
                 await _unitOfWork.RollbackTransactionAsync();
-                return ApiResponse<CreditNoteDetailDto>.Fail($"Refund amount ({roundedRefund:F2}) exceeds the amount paid and still refundable ({authoritativeRemainingRefundable:F2}).");
+                return ApiResponse<CreditNoteDetailDto>.Fail($"Refund amount ({roundedRefund:F2}) exceeds remaining refundable amount ({authoritativeRemainingRefundable:F2}).");
             }
 
             var normalizedRef = string.IsNullOrWhiteSpace(request.ReferenceNumber) ? null : request.ReferenceNumber.Trim();
@@ -1314,7 +1314,7 @@ public class CreditNoteService : ICreditNoteService
 
             await _unitOfWork.CommitTransactionAsync();
 
-            var invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
+            invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
 
             if (_outboxService != null)
             {

@@ -49,7 +49,36 @@ public class EmailService : IEmailService
         byte[]? attachmentBytes = null,
         string? attachmentName = null)
     {
-        var tenantId = _currentUserService?.TenantId;
+        var tenantId = (AmbientTenantContext.CurrentTenantId.HasValue && AmbientTenantContext.CurrentTenantId.Value > 0
+            ? AmbientTenantContext.CurrentTenantId
+            : null) ?? _currentUserService?.TenantId;
+        if (!tenantId.HasValue || tenantId.Value <= 0)
+        {
+            if (_tenantRepository != null)
+            {
+                try
+                {
+                    var defaultTenant = await _tenantRepository.GetByIdAsync(1);
+                    if (defaultTenant != null)
+                    {
+                        tenantId = defaultTenant.Id;
+                    }
+                    else
+                    {
+                        var allTenants = await _tenantRepository.GetAllAsync();
+                        if (allTenants.Count > 0)
+                        {
+                            tenantId = allTenants[0].Id;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not resolve default tenant in SendEmailAsync: {Message}", ex.Message);
+                }
+            }
+        }
+
         if (!tenantId.HasValue || tenantId.Value <= 0)
         {
             throw new InvalidOperationException("Email dispatch failed: No tenant context could be resolved for the current operation. Please specify the target tenant ID explicitly.");
@@ -137,7 +166,7 @@ public class EmailService : IEmailService
         await SendEmailWithConfigAsync(setting, toEmail, subject, body, attachmentBytes, attachmentName, cancellationToken);
     }
 
-    public async Task SendEmailWithConfigAsync(
+    public Task SendEmailWithConfigAsync(
         TenantEmailSetting setting,
         string toEmail,
         string subject,
@@ -145,6 +174,41 @@ public class EmailService : IEmailService
         byte[]? attachmentBytes = null,
         string? attachmentName = null,
         CancellationToken cancellationToken = default)
+        => SendEmailWithConfigInternalAsync(
+            setting,
+            toEmail,
+            subject,
+            body,
+            attachmentBytes,
+            attachmentName,
+            allowDevSimulatedFallback: true,
+            cancellationToken);
+
+    public Task SendTestEmailWithConfigAsync(
+        TenantEmailSetting setting,
+        string toEmail,
+        string subject,
+        string body,
+        CancellationToken cancellationToken = default)
+        => SendEmailWithConfigInternalAsync(
+            setting,
+            toEmail,
+            subject,
+            body,
+            attachmentBytes: null,
+            attachmentName: null,
+            allowDevSimulatedFallback: false,
+            cancellationToken);
+
+    private async Task SendEmailWithConfigInternalAsync(
+        TenantEmailSetting setting,
+        string toEmail,
+        string subject,
+        string body,
+        byte[]? attachmentBytes,
+        string? attachmentName,
+        bool allowDevSimulatedFallback,
+        CancellationToken cancellationToken)
     {
         if (setting == null)
             throw new ArgumentNullException(nameof(setting));
@@ -162,9 +226,19 @@ public class EmailService : IEmailService
         string? plainPassword = null;
         if (!string.IsNullOrWhiteSpace(setting.PasswordProtected))
         {
-            plainPassword = _encryptionService.IsEncrypted(setting.PasswordProtected)
-                ? _encryptionService.Unprotect(setting.PasswordProtected)
-                : setting.PasswordProtected;
+            if (_encryptionService.IsEncrypted(setting.PasswordProtected))
+            {
+                plainPassword = _encryptionService.Unprotect(setting.PasswordProtected);
+                if (string.IsNullOrWhiteSpace(plainPassword))
+                {
+                    throw new InvalidOperationException(
+                        $"SMTP encryption configuration error: unable to decrypt stored credentials for workspace #{setting.TenantId}.");
+                }
+            }
+            else
+            {
+                plainPassword = setting.PasswordProtected;
+            }
         }
 
         var email = new MimeMessage();
@@ -266,7 +340,9 @@ public class EmailService : IEmailService
                 "SMTP dispatch failed for tenant {TenantId} to {Recipient} via {Host}:{Port}: {SanitizedError}",
                 setting.TenantId, toEmail, setting.SmtpHost, setting.SmtpPort, sanitized);
 
-            var devSimulated = bool.TryParse(_configuration["EmailSettings:EnableDevSimulatedFallback"], out var isDevSim) && isDevSim;
+            var devSimulated = allowDevSimulatedFallback &&
+                bool.TryParse(_configuration["EmailSettings:EnableDevSimulatedFallback"], out var isDevSim) &&
+                isDevSim;
             if (devSimulated)
             {
                 _logger.LogWarning("Email delivery failed to {Recipient} ({SanitizedError}). DevSimulatedFallback is enabled: treating email dispatch as simulated success.", toEmail, sanitized);

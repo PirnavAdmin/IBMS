@@ -877,6 +877,10 @@ public class CreditNoteManagementTests
         var ctx = new TestContext();
         await ctx.SeedCustomerAsync();
         var invoice = await ctx.SeedInvoiceAsync(subtotal: 1000m, tax: 180m);
+        invoice.PaidAmount = 1180m;
+        invoice.BalanceAmount = 0m;
+        invoice.Status = "Paid";
+        await ctx.InvoiceRepo.UpdateAsync(invoice);
 
         var createResult = await ctx.CreditNoteService.CreateCreditNoteAsync(
             Tenant1,
@@ -925,6 +929,10 @@ public class CreditNoteManagementTests
         var ctx = new TestContext();
         await ctx.SeedCustomerAsync();
         var invoice = await ctx.SeedInvoiceAsync(subtotal: 1000m, tax: 180m);
+        invoice.PaidAmount = 1180m;
+        invoice.BalanceAmount = 0m;
+        invoice.Status = "Paid";
+        await ctx.InvoiceRepo.UpdateAsync(invoice);
 
         var createResult = await ctx.CreditNoteService.CreateCreditNoteAsync(
             Tenant1,
@@ -955,6 +963,10 @@ public class CreditNoteManagementTests
         var ctx = new TestContext();
         await ctx.SeedCustomerAsync();
         var invoice = await ctx.SeedInvoiceAsync(subtotal: 1000m, tax: 180m);
+        invoice.PaidAmount = 1180m;
+        invoice.BalanceAmount = 0m;
+        invoice.Status = "Paid";
+        await ctx.InvoiceRepo.UpdateAsync(invoice);
 
         var createResult = await ctx.CreditNoteService.CreateCreditNoteAsync(
             Tenant1,
@@ -1160,6 +1172,10 @@ public class CreditNoteManagementTests
         var ctx = new TestContext();
         await ctx.SeedCustomerAsync();
         var invoice = await ctx.SeedInvoiceAsync(subtotal: 1000m, tax: 180m);
+        invoice.PaidAmount = 1180m;
+        invoice.BalanceAmount = 0m;
+        invoice.Status = "Paid";
+        await ctx.InvoiceRepo.UpdateAsync(invoice);
 
         var create = await ctx.CreditNoteService.CreateCreditNoteAsync(
             Tenant1,
@@ -1176,12 +1192,12 @@ public class CreditNoteManagementTests
         Assert.False(issueFail.Success);
         Assert.True(ctx.UnitOfWork.RollbackCount > 0);
 
-        // Verify credit note remained in Approved status and invoice balance was rolled back to 1180
+        // Verify credit note remained in Approved status and invoice balance was rolled back to 0
         var cnAfterRollback = await ctx.CreditNoteRepo.GetByIdAsync(cnId, Tenant1);
         var invAfterRollback = await ctx.InvoiceRepo.GetByIdAsync(invoice.Id, Tenant1);
         Assert.Equal("Approved", cnAfterRollback!.Status);
         Assert.Equal(0m, invAfterRollback!.CreditedAmount);
-        Assert.Equal(1180m, invAfterRollback.BalanceAmount);
+        Assert.Equal(0m, invAfterRollback.BalanceAmount);
 
         // Restore AuditRepo and issue successfully
         ctx.AuditRepo.ThrowOnAdd = false;

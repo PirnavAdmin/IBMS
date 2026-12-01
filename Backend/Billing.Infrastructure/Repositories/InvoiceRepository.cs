@@ -41,7 +41,6 @@ public class InvoiceRepository : IInvoiceRepository
                 .ThenInclude(item => item.Product)
             .Include(i => i.PaymentAllocations)
             .Include(i => i.CreditNotes)
-            .Include(i => i.CreditNotes)
             .FirstOrDefaultAsync(i => i.Id == id && i.TenantId == tenantId);
     }
 

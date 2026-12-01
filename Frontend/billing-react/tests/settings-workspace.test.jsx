@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsWorkspace } from '../src/pages/Settings/SettingsWorkspace';
 import { ProfileSettings } from '../src/pages/Settings/ProfileSettings';
+import { EmailConfiguration } from '../src/pages/Settings/EmailConfiguration';
+import { apiClient } from 'billing-api-client';
 
 async function mount(component) {
   const host = document.createElement('div');
@@ -74,6 +76,132 @@ test('ProfileSettings renders user profile details', async () => {
     assert.ok(v.host.textContent.includes('usr-12345'));
     assert.ok(v.host.textContent.includes('Active'));
   } finally {
+    await v.close();
+    localStorage.clear();
+  }
+});
+
+test('EmailConfiguration loads, saves, and tests unwrapped apiClient responses without false failure', async () => {
+  localStorage.setItem('billing_auth_user', JSON.stringify({
+    name: 'Acme Admin',
+    email: 'admin@acme.com',
+    role: 'TenantAdmin',
+    tenantId: 2,
+  }));
+
+  const origGet = apiClient.get;
+  const origPut = apiClient.put;
+  const origPost = apiClient.post;
+
+  let savedState = {
+    id: 2,
+    tenantId: 2,
+    provider: 'Gmail',
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: 587,
+    username: 'acmetech.test@gmail.com',
+    fromEmail: 'acmetech.test@gmail.com',
+    fromName: 'ACME Tech',
+    encryptionMode: 'StartTls',
+    isEnabled: true,
+    isVerified: false,
+    hasPasswordConfigured: true,
+  };
+
+  let putCalls = 0;
+  let postCalls = 0;
+
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/email') {
+      return { success: true, message: 'Email configuration retrieved successfully.', data: savedState };
+    }
+    if (url === '/api/v1/settings/email/status') {
+      return { success: true, message: 'Email settings status retrieved.', data: { isConfigured: true, ...savedState } };
+    }
+    throw new Error(`Unexpected GET ${url}`);
+  };
+
+  apiClient.put = async (url, payload) => {
+    assert.equal(url, '/api/v1/settings/email');
+    putCalls += 1;
+    savedState = {
+      ...savedState,
+      provider: payload.provider,
+      smtpHost: payload.smtpHost,
+      smtpPort: payload.smtpPort,
+      username: payload.username,
+      fromName: payload.fromName,
+      fromEmail: payload.fromEmail,
+      encryptionMode: payload.encryptionMode,
+      isEnabled: payload.isEnabled,
+    };
+    return { success: true, message: 'Email configuration updated successfully.', data: savedState };
+  };
+
+  apiClient.post = async (url, payload) => {
+    assert.equal(url, '/api/v1/settings/email/test');
+    postCalls += 1;
+    savedState = {
+      ...savedState,
+      isVerified: true,
+      lastTestStatus: 'Success',
+      lastTestedAtUtc: new Date().toISOString(),
+    };
+    return {
+      success: true,
+      message: 'SMTP test completed successfully.',
+      data: { success: true, message: `SMTP connection verified for ${payload.recipientEmail}.` },
+    };
+  };
+
+  const v = await mount(<EmailConfiguration />);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+
+  try {
+    assert.ok(v.host.textContent.includes('ACME Tech'), 'Should display loaded sender name');
+    assert.ok(v.host.textContent.includes('smtp.gmail.com'), 'Should display loaded SMTP host');
+    assert.ok(v.host.textContent.includes('SMTP Configured'), 'Should show SMTP Configured badge');
+
+    const changeSenderBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Change Sender'));
+    assert.ok(changeSenderBtn, 'Change Sender button must exist');
+    await act(async () => {
+      changeSenderBtn.click();
+    });
+
+    const appPasswordInfoBtn = document.body.querySelector('button[aria-label="How to get an App Password"]');
+    assert.ok(appPasswordInfoBtn, 'App Password info icon button must exist inside Password field');
+
+    const saveBtn = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Save Configuration'));
+    assert.ok(saveBtn, 'Save Configuration button must exist in dialog');
+    await act(async () => {
+      saveBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(putCalls, 1, 'Should invoke PUT /api/v1/settings/email once');
+    assert.ok(!document.body.textContent.includes('Failed to save email settings.'), 'Must not show false save failure');
+
+    const testMailBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Send Test Mail'));
+    assert.ok(testMailBtn && !testMailBtn.disabled, 'Send Test Mail button must be enabled');
+    await act(async () => {
+      testMailBtn.click();
+    });
+
+    const confirmTestBtn = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.includes('Send Test Mail'));
+    assert.ok(confirmTestBtn, 'Dialog Send Test Mail button must exist');
+    await act(async () => {
+      confirmTestBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(postCalls, 1, 'Should invoke POST /api/v1/settings/email/test once');
+    assert.ok(document.body.textContent.includes('SMTP connection verified'), 'Should display test success message');
+  } finally {
+    apiClient.get = origGet;
+    apiClient.put = origPut;
+    apiClient.post = origPost;
     await v.close();
     localStorage.clear();
   }

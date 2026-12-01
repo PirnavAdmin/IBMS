@@ -92,11 +92,20 @@ public class TenantEmailSettingService : ITenantEmailSettingService
         var existing = await _settingRepository.GetByTenantIdAsync(tenantId, cancellationToken);
         var isNew = existing == null;
 
+        var normalizedProvider = string.IsNullOrWhiteSpace(request.Provider) ? "Custom" : request.Provider.Trim();
+        var normalizedEncryptionMode = NormalizeEncryptionMode(request.EncryptionMode, request.SmtpPort);
+        var normalizedHost = request.SmtpHost.Trim();
+
         string? protectedPassword;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            var rawPassword = request.Password.Trim();
+            var rawPassword = NormalizeSmtpPassword(request.Password, normalizedProvider, normalizedHost);
             protectedPassword = _encryptionService.Protect(rawPassword);
+            if (string.IsNullOrWhiteSpace(protectedPassword))
+            {
+                _logger.LogError("SMTP password encryption returned empty ciphertext for TenantId {TenantId}.", tenantId);
+                return ApiResponse<TenantEmailSettingDto>.Fail("SMTP encryption configuration error: unable to protect SMTP password.");
+            }
         }
         else if (!isNew && !string.IsNullOrWhiteSpace(existing!.PasswordProtected))
         {
@@ -109,8 +118,6 @@ public class TenantEmailSettingService : ITenantEmailSettingService
         }
 
         var now = DateTime.UtcNow;
-        var normalizedProvider = string.IsNullOrWhiteSpace(request.Provider) ? "Custom" : request.Provider.Trim();
-        var normalizedEncryptionMode = NormalizeEncryptionMode(request.EncryptionMode, request.SmtpPort);
 
         if (isNew)
         {
@@ -118,7 +125,7 @@ public class TenantEmailSettingService : ITenantEmailSettingService
             {
                 TenantId = tenantId,
                 Provider = normalizedProvider,
-                SmtpHost = request.SmtpHost.Trim(),
+                SmtpHost = normalizedHost,
                 SmtpPort = request.SmtpPort,
                 Username = request.Username.Trim(),
                 PasswordProtected = protectedPassword,
@@ -132,7 +139,15 @@ public class TenantEmailSettingService : ITenantEmailSettingService
                 UpdatedBy = userName ?? "System"
             };
 
-            await _settingRepository.AddAsync(newSetting, cancellationToken);
+            try
+            {
+                await _settingRepository.AddAsync(newSetting, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Database save failure while creating TenantEmailSetting for TenantId {TenantId}.", tenantId);
+                return ApiResponse<TenantEmailSettingDto>.Fail("Database save failure: unable to save email configuration. Please try again.");
+            }
 
             await LogAuditAsync(tenantId, newSetting.Id, "CreateSmtpConfig",
                 $"Configured SMTP email settings with host: {newSetting.SmtpHost}:{newSetting.SmtpPort}, sender: {newSetting.FromEmail}", userName);
@@ -142,13 +157,13 @@ public class TenantEmailSettingService : ITenantEmailSettingService
         else
         {
             // If host, port, username or password changed, reset verified state
-            var hostOrAuthChanged = !string.Equals(existing!.SmtpHost, request.SmtpHost.Trim(), StringComparison.OrdinalIgnoreCase)
+            var hostOrAuthChanged = !string.Equals(existing!.SmtpHost, normalizedHost, StringComparison.OrdinalIgnoreCase)
                 || existing.SmtpPort != request.SmtpPort
                 || !string.Equals(existing.Username, request.Username.Trim(), StringComparison.Ordinal)
                 || (!string.IsNullOrWhiteSpace(request.Password) && existing.PasswordProtected != protectedPassword);
 
             existing.Provider = normalizedProvider;
-            existing.SmtpHost = request.SmtpHost.Trim();
+            existing.SmtpHost = normalizedHost;
             existing.SmtpPort = request.SmtpPort;
             existing.Username = request.Username.Trim();
             existing.PasswordProtected = protectedPassword;
@@ -163,7 +178,15 @@ public class TenantEmailSettingService : ITenantEmailSettingService
             existing.UpdatedAtUtc = now;
             existing.UpdatedBy = userName ?? "System";
 
-            await _settingRepository.UpdateAsync(existing, cancellationToken);
+            try
+            {
+                await _settingRepository.UpdateAsync(existing, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Database save failure while updating TenantEmailSetting for TenantId {TenantId}.", tenantId);
+                return ApiResponse<TenantEmailSettingDto>.Fail("Database save failure: unable to update email configuration. Please try again.");
+            }
 
             await LogAuditAsync(tenantId, existing.Id, "UpdateSmtpConfig",
                 $"Updated SMTP email settings with host: {existing.SmtpHost}:{existing.SmtpPort}, sender: {existing.FromEmail}", userName);
@@ -200,14 +223,20 @@ public class TenantEmailSettingService : ITenantEmailSettingService
         }
 
         // Determine password
+        var effectiveProvider = request.Provider ?? existing?.Provider ?? "Custom";
         string? plainPassword;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            plainPassword = request.Password.Trim();
+            plainPassword = NormalizeSmtpPassword(request.Password, effectiveProvider, host);
         }
         else if (existing != null && !string.IsNullOrWhiteSpace(existing.PasswordProtected))
         {
             plainPassword = _encryptionService.Unprotect(existing.PasswordProtected);
+            if (string.IsNullOrWhiteSpace(plainPassword))
+            {
+                return ApiResponse<TestEmailResultDto>.Fail(
+                    "SMTP encryption configuration error: stored credentials could not be decrypted. Please re-enter your Password / App Password and save again.");
+            }
         }
         else
         {
@@ -287,13 +316,11 @@ public class TenantEmailSettingService : ITenantEmailSettingService
 
         try
         {
-            await _emailService.SendEmailWithConfigAsync(
+            await _emailService.SendTestEmailWithConfigAsync(
                 testConfig,
                 request.RecipientEmail.Trim(),
                 subject,
                 htmlBody,
-                null,
-                null,
                 cancellationToken);
 
             // If saved setting exists, update verification status
@@ -431,6 +458,18 @@ public class TenantEmailSettingService : ITenantEmailSettingService
             UpdatedAtUtc = entity.UpdatedAtUtc,
             UpdatedBy = entity.UpdatedBy
         };
+    }
+
+    private static string NormalizeSmtpPassword(string password, string? provider, string? smtpHost)
+    {
+        var trimmed = password.Trim();
+        var isGmail = string.Equals(provider, "Gmail", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(smtpHost, "smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
+
+        // Google displays 16-char App Passwords with spaces (e.g. "abcd efgh ijkl mnop"); strip whitespace for Gmail AUTH.
+        return isGmail
+            ? string.Concat(trimmed.Where(c => !char.IsWhiteSpace(c)))
+            : trimmed;
     }
 
     private static string NormalizeEncryptionMode(string? mode, int port)

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Microsoft.AspNetCore.Http;
 
@@ -25,6 +26,11 @@ public class CurrentUserService : ICurrentUserService
     {
         get
         {
+            if (AmbientTenantContext.CurrentTenantId.HasValue && AmbientTenantContext.CurrentTenantId.Value > 0)
+            {
+                return AmbientTenantContext.CurrentTenantId.Value;
+            }
+
             var user = _httpContextAccessor.HttpContext?.User;
             if (user != null && user.IsInRole("SuperAdmin"))
             {

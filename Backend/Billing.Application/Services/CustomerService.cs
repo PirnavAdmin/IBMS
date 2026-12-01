@@ -40,7 +40,7 @@ public class CustomerService : ICustomerService
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex IllegalUrlCharactersRegex = new(
-        @"[<>"'\\^|{}\s]",
+        @"[<>""'\\^|{}\s]",
         RegexOptions.Compiled);
 
     private static bool IsValidWebsiteUrl(string? website)
