@@ -633,11 +633,11 @@
   gap: 8px !important;
   width: 100% !important;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .cust-phone-group .cust-phone-number {
-  flex: 1 1 180px;
+  flex: 1 1 0;
   width: auto;
   min-width: 0;
   max-width: 100%;

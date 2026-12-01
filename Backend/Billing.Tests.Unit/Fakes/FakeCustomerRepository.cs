@@ -119,11 +119,11 @@ public class FakeCustomerRepository : ICustomerRepository
             var taxLower = effectiveTaxFilter.ToLower();
             if (taxLower is "registered" or "yes" or "true")
             {
-                queryable = queryable.Where(c => !string.IsNullOrWhiteSpace(c.TaxId));
+                queryable = queryable.Where(c => c.TaxId?.Length == 15);
             }
             else if (taxLower is "unregistered" or "no" or "false")
             {
-                queryable = queryable.Where(c => string.IsNullOrWhiteSpace(c.TaxId));
+                queryable = queryable.Where(c => string.IsNullOrWhiteSpace(c.TaxId) || c.TaxId.Length != 15);
             }
             else
             {

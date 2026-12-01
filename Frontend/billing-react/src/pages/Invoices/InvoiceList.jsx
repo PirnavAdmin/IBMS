@@ -292,21 +292,6 @@ export function InvoiceList() {
           You do not have permission to view invoices.
         </Alert>
       )}
-      {user.permissions.view && summary.isError && (
-        <Alert
-          severity="error"
-          action={
-            <Button
-              disabled={summary.isFetching}
-              onClick={() => summary.refetch()}
-            >
-              Retry summary
-            </Button>
-          }
-        >
-          Invoice summary could not be loaded. {invoiceError(summary.error)}
-        </Alert>
-      )}
       {user.permissions.view && !summary.isError && (() => {
         const summaryGroups = billingCurrencyGroups(summary.data || []);
         const currentGroup = summaryGroups.find((g) => g.currency === activeCurrency) || {
