@@ -207,22 +207,25 @@ export function PublicInvoicePayment() {
   const [utrNumber, setUtrNumber] = useState('');
   const detectMobileEnv = () => {
     if (typeof window === 'undefined') {
-      return { isMobile: false, isIOS: false, isInAppBrowser: false };
+      return { isMobile: false, isIOS: false, isInAppBrowser: false, isCompactViewport: false };
     }
     const ua = navigator.userAgent || navigator.vendor || window.opera || '';
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
     const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile/i.test(ua);
     const isSmallTouch = window.innerWidth <= 768 && ('ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0));
     const isInAppBrowser = /FBAN|FBAV|Instagram|Line|WhatsApp|Gmail|Outlook|GSA|\bwv\b/i.test(ua);
+    const isCompactViewport = window.innerWidth <= 640;
     return {
       isMobile: Boolean(isMobileUA || isSmallTouch),
       isIOS,
-      isInAppBrowser
+      isInAppBrowser,
+      isCompactViewport
     };
   };
 
   const [mobileEnv, setMobileEnv] = useState(detectMobileEnv);
-  const { isMobile, isIOS, isInAppBrowser } = mobileEnv;
+  const { isMobile, isIOS, isInAppBrowser, isCompactViewport } = mobileEnv;
+  const isCompactLayout = isMobile || isCompactViewport;
   const [showQrOnMobile, setShowQrOnMobile] = useState(() => detectMobileEnv().isIOS);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
@@ -852,12 +855,15 @@ export function PublicInvoicePayment() {
   return (
     <Box sx={{
       minHeight: '100vh',
+      maxWidth: '100%',
+      overflowX: 'hidden',
+      boxSizing: 'border-box',
       bgcolor: '#F9F5EF',
       background: 'linear-gradient(180deg, #F8F1E7 0%, #F5ECE0 100%)',
-      py: { xs: 3, sm: 6 },
-      px: { xs: 2, sm: 3 }
+      py: { xs: 2.5, sm: 6 },
+      px: { xs: 1.5, sm: 3 }
     }}>
-      <Container maxWidth="sm" className="invoice-public-payment-page">
+      <Container maxWidth="sm" className="invoice-public-payment-page" sx={{ px: { xs: 0, sm: 2 } }}>
         {/* Header Branding using official IBMS logo */}
         <Box sx={{ mb: 3.5, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
           <Box sx={{ width: { xs: 150, sm: 175 }, mx: 'auto', mb: 0.75 }}>
@@ -1007,6 +1013,9 @@ export function PublicInvoicePayment() {
           <Paper
             elevation={0}
             sx={{
+              width: '100%',
+              maxWidth: '100%',
+              boxSizing: 'border-box',
               borderRadius: 4,
               border: '1px solid #E4D8C8',
               bgcolor: '#FFFDF9',
@@ -1120,7 +1129,7 @@ export function PublicInvoicePayment() {
               )}
             </Box>
 
-            <Box sx={{ p: { xs: 2.5, sm: 3 } }}>
+            <Box sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
               {/* Editable Payment Amount Section */}
               <Box sx={{ mb: 3 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 750, color: '#35271F', mb: 0.5 }}>
@@ -1191,20 +1200,26 @@ export function PublicInvoicePayment() {
               </Box>
 
               {/* Payment Methods Tabs */}
-              <Box sx={{ borderBottom: 1, borderColor: '#E8DCCE', mb: 2 }}>
+              <Box sx={{ borderBottom: 1, borderColor: '#E8DCCE', mb: 2, maxWidth: '100%' }}>
                 <Tabs
                   value={tab}
                   onChange={(_, v) => setTab(v)}
-                  variant="fullWidth"
+                  variant={isCompactLayout ? 'scrollable' : 'fullWidth'}
+                  scrollButtons={isCompactLayout ? 'auto' : false}
+                  allowScrollButtonsMobile
                   TabIndicatorProps={{
                     style: { backgroundColor: '#65442E', height: 3, borderRadius: '3px 3px 0 0' }
                   }}
                   sx={{
+                    minHeight: 44,
                     '& .MuiTab-root': {
+                      minHeight: 44,
+                      px: { xs: 1.5, sm: 2 },
                       textTransform: 'none',
                       fontWeight: 650,
-                      fontSize: '0.88rem',
+                      fontSize: { xs: '0.82rem', sm: '0.88rem' },
                       color: '#756354',
+                      whiteSpace: 'nowrap',
                       '&.Mui-selected': {
                         color: '#65442E',
                         fontWeight: 750
@@ -1447,6 +1462,10 @@ export function PublicInvoicePayment() {
                         disabled={simulatingUpi}
                         onClick={handleSimulateUpiPayment}
                         sx={{
+                          maxWidth: '100%',
+                          whiteSpace: 'normal',
+                          textAlign: 'center',
+                          lineHeight: 1.3,
                           bgcolor: '#16A34A',
                           color: '#FFFFFF',
                           fontWeight: 750,
@@ -1481,7 +1500,7 @@ export function PublicInvoicePayment() {
                       <Box
                         sx={{
                           mb: 2.5,
-                          p: 2.5,
+                          p: { xs: 2, sm: 2.5 },
                           borderRadius: 3.5,
                           background: 'linear-gradient(135deg, #382417 0%, #65442E 50%, #85593E 100%)',
                           color: '#FFFFFF',
@@ -1545,9 +1564,11 @@ export function PublicInvoicePayment() {
                         <Typography
                           sx={{
                             fontFamily: 'monospace',
-                            fontSize: { xs: '1.15rem', sm: '1.35rem' },
+                            fontSize: { xs: '0.95rem', sm: '1.35rem' },
                             fontWeight: 750,
-                            letterSpacing: '0.12em',
+                            letterSpacing: { xs: '0.06em', sm: '0.12em' },
+                            whiteSpace: 'normal',
+                            wordBreak: 'break-word',
                             mb: 2,
                             position: 'relative',
                             textShadow: '0 2px 4px rgba(0,0,0,0.3)'
@@ -1556,7 +1577,7 @@ export function PublicInvoicePayment() {
                           {maskedDisplay}
                         </Typography>
 
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', position: 'relative' }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 1, position: 'relative' }}>
                           <Box>
                             <Typography sx={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                               Cardholder Name
@@ -1597,7 +1618,7 @@ export function PublicInvoicePayment() {
                   ) : (
                     <>
                       {/* Autofill Helper Banner */}
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
                         <Typography variant="caption" sx={{ color: '#7E6B5C', fontWeight: 650 }}>
                           Enter your card details to complete payment:
                         </Typography>
@@ -1684,8 +1705,9 @@ export function PublicInvoicePayment() {
                           sx={checkoutInputSx()}
                         />
 
-                        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 1.5 }}>
                           <TextField
+                            fullWidth
                             size="small"
                             placeholder="MM/YY"
                             inputProps={{ maxLength: 5, "aria-label": "Expiry (MM/YY)" }}
@@ -1702,6 +1724,7 @@ export function PublicInvoicePayment() {
                           />
 
                           <TextField
+                            fullWidth
                             size="small"
                             type="password"
                             placeholder="CVV / CVC"
@@ -1758,6 +1781,9 @@ export function PublicInvoicePayment() {
                       fontWeight: 750,
                       fontSize: '0.98rem',
                       textTransform: 'none',
+                      whiteSpace: 'normal',
+                      textAlign: 'center',
+                      lineHeight: 1.3,
                       bgcolor: '#65442E',
                       color: '#FFF8EF',
                       boxShadow: '0 4px 16px rgba(101, 68, 46, 0.25)',
@@ -1830,7 +1856,7 @@ export function PublicInvoicePayment() {
                   </Box>
 
                   {/* Guided 3-Step Internet Banking Procedure Bar */}
-                  <Box sx={{ display: 'flex', gap: 1, mb: 2.5, p: 1.2, bgcolor: '#FAF4EC', borderRadius: 2.5, border: '1px solid #E8DCCE' }}>
+                  <Box sx={{ display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, gap: 1, mb: 2.5, p: 1.2, bgcolor: '#FAF4EC', borderRadius: 2.5, border: '1px solid #E8DCCE' }}>
                     {[
                       { id: 'select', label: showTestTools ? '1. Bank & Login' : '1. Select Bank', active: netBankingStep === 'select' },
                       { id: 'authorize', label: showTestTools ? '2. OTP Authorization' : '2. Bank Authorization', active: netBankingStep === 'authorize' },
@@ -1869,12 +1895,14 @@ export function PublicInvoicePayment() {
                         </Typography>
                         <Autocomplete
                           id="nb-bank-select"
+                          fullWidth
                           options={supportedBanks}
                           value={selectedBank || null}
                           disableClearable
                           openOnFocus
                           autoHighlight
                           filterOptions={filterBankOptions}
+                          sx={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
                           onChange={(_, newValue) => {
                             if (newValue) {
                               setSelectedBank(newValue);
@@ -1941,7 +1969,7 @@ export function PublicInvoicePayment() {
                         <Typography variant="caption" sx={{ fontWeight: 750, color: '#35271F', display: 'block', mb: 0.8 }}>
                           Account Type <Box component="span" sx={{ color: '#DC2626' }}>*</Box>
                         </Typography>
-                        <Stack direction="row" spacing={1.2}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.2 }}>
                           {['Retail Banking', 'Corporate Banking'].map((bType) => {
                             const activeType = netBankingType === bType;
                             return (
@@ -1951,11 +1979,16 @@ export function PublicInvoicePayment() {
                                 variant={activeType ? 'contained' : 'outlined'}
                                 onClick={() => setNetBankingType(bType)}
                                 sx={{
+                                  minWidth: 0,
+                                  px: { xs: 1, sm: 2 },
+                                  whiteSpace: 'normal',
+                                  textAlign: 'center',
+                                  lineHeight: 1.25,
                                   textTransform: 'none',
                                   py: 0.95,
                                   borderRadius: '10px',
                                   fontWeight: 700,
-                                  fontSize: '0.84rem',
+                                  fontSize: { xs: '0.78rem', sm: '0.84rem' },
                                   bgcolor: activeType ? '#65442E' : '#FFFFFF',
                                   color: activeType ? '#FFF8EF' : '#65442E',
                                   borderColor: activeType ? '#65442E' : '#DECFBB',
@@ -1966,7 +1999,7 @@ export function PublicInvoicePayment() {
                               </Button>
                             );
                           })}
-                        </Stack>
+                        </Box>
                       </Box>
 
                       {/* Step 1C: Live Redirect Notice vs Sandbox Login Test Box */}
@@ -2002,7 +2035,7 @@ export function PublicInvoicePayment() {
                             border: '1px solid #E5D7C6'
                           }}
                         >
-                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1.8 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1.8 }}>
                             <Typography variant="caption" sx={{ fontWeight: 750, color: '#65442E', fontSize: '0.82rem' }}>
                               {selectedBank} — Sandbox Login Test Box
                             </Typography>
@@ -2131,6 +2164,9 @@ export function PublicInvoicePayment() {
                           borderRadius: '10px',
                           fontWeight: 750,
                           textTransform: 'none',
+                          whiteSpace: 'normal',
+                          textAlign: 'center',
+                          lineHeight: 1.3,
                           bgcolor: '#65442E',
                           color: '#FFF8EF',
                           boxShadow: '0 4px 16px rgba(101, 68, 46, 0.25)',
@@ -2213,7 +2249,7 @@ export function PublicInvoicePayment() {
                           sx={{ mb: 2, ...checkoutInputSx() }}
                         />
 
-                        <Stack direction="row" spacing={1.5}>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                           <Button
                             variant="outlined"
                             disabled={processing}

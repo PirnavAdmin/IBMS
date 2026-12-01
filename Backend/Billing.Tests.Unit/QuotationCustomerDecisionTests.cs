@@ -201,10 +201,10 @@ public class QuotationCustomerDecisionTests
     }
 
     [Fact]
-    public async Task QuotationsController_TwoStepPublicDecision_GetRendersConfirmation_AndPostFormCommits()
+    public async Task QuotationsController_DirectPublicDecision_GetApprovesImmediately_AndSecondClickShowsAlreadyRecorded()
     {
         // Arrange
-        const string token = "controller-two-step-token";
+        const string token = "controller-direct-token";
         var q = new Quotation
         {
             Id = 41,
@@ -231,29 +231,17 @@ public class QuotationCustomerDecisionTests
             }
         };
 
-        // 1. GET confirmation screen does not lock quotation
-        var getAction = await controller.PublicProcessQuotationDecision(token, "approve", 2);
-        var getContent = Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(getAction);
-        Assert.Contains("Confirm Quotation Approval", getContent.Content);
-        Assert.Contains("method='post'", getContent.Content);
-        Assert.Equal(QuotationStatus.Sent, q.Status);
-        Assert.Null(q.CustomerRespondedAtUtc);
-
-        // 2. POST form submission commits approval
-        var postContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        postContext.Request.ContentType = "application/x-www-form-urlencoded";
-        postContext.Request.Form = new Microsoft.AspNetCore.Http.FormCollection(new Dictionary<string, Microsoft.Extensions.Primitives.StringValues>
-        {
-            ["token"] = token,
-            ["action"] = "approve",
-            ["tenantId"] = "2"
-        });
-        controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = postContext };
-
-        var postAction = await controller.PublicConfirmQuotationDecision(null, null, null);
-        var postContent = Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(postAction);
-        Assert.Contains("Quotation Approved!", postContent.Content);
+        // 1. First GET click approves immediately and shows Quotation Approved!
+        var firstAction = await controller.PublicProcessQuotationDecision(token, "approve", 2);
+        var firstContent = Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(firstAction);
+        Assert.Contains("Quotation Approved!", firstContent.Content);
         Assert.Equal(QuotationStatus.Approved, q.Status);
         Assert.NotNull(q.CustomerRespondedAtUtc);
+
+        // 2. Subsequent click on Decline (or Approve) shows Decision Already Recorded and does not change status
+        var secondAction = await controller.PublicProcessQuotationDecision(token, "decline", 2);
+        var secondContent = Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(secondAction);
+        Assert.Contains("Decision Already Recorded", secondContent.Content);
+        Assert.Equal(QuotationStatus.Approved, q.Status);
     }
 }

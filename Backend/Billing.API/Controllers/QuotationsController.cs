@@ -173,13 +173,8 @@ public class QuotationsController : ControllerBase
         var targetTenant = tenantId ?? GetTenantId() ?? 2;
         var safeToken = token ?? string.Empty;
         var safeAction = action ?? string.Empty;
-        var result = await _actionService.GetCustomerDecisionPreviewAsync(safeToken, safeAction, targetTenant);
-        if (!result.Success || result.Data == null || result.Data.IsAlreadyRecorded)
-        {
-            return RenderDecisionHtmlPage(result);
-        }
-
-        return RenderDecisionConfirmationHtmlPage(safeToken, safeAction, targetTenant, result.Data);
+        var result = await _actionService.ProcessCustomerDecisionAsync(safeToken, safeAction, targetTenant);
+        return RenderDecisionHtmlPage(result);
     }
 
     [HttpGet("public/{id:int}/approve")]
@@ -189,14 +184,8 @@ public class QuotationsController : ControllerBase
     {
         SetNoCacheHeaders();
         var targetTenant = tenantId ?? GetTenantId() ?? 2;
-        var safeToken = id.ToString();
-        var result = await _actionService.GetCustomerDecisionPreviewAsync(safeToken, "approve", targetTenant);
-        if (!result.Success || result.Data == null || result.Data.IsAlreadyRecorded)
-        {
-            return RenderDecisionHtmlPage(result);
-        }
-
-        return RenderDecisionConfirmationHtmlPage(safeToken, "approve", targetTenant, result.Data);
+        var result = await _actionService.ProcessCustomerDecisionAsync(id.ToString(), "approve", targetTenant);
+        return RenderDecisionHtmlPage(result);
     }
 
     [HttpPost("public/decision")]
@@ -280,7 +269,7 @@ public class QuotationsController : ControllerBase
 </head>
 <body style='margin:0;padding:40px 16px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,""Segoe UI"",Roboto,sans-serif;color:#1e293b;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;box-sizing:border-box;'>
   <div style='background:#ffffff;max-width:540px;width:100%;border-radius:16px;box-shadow:0 12px 35px rgba(0,0,0,0.06);border:1px solid #e2e8f0;overflow:hidden;'>
-    <div style='background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);padding:24px 32px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:12px;'>
+    <div style='background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);padding:22px 24px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;'>
       <div>
         <div style='font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;font-weight:600;'>" + System.Net.WebUtility.HtmlEncode(data.CompanyName) + @"</div>
         <div style='font-size:18px;font-weight:700;margin-top:2px;'>Quotation Confirmation</div>
@@ -423,7 +412,7 @@ public class QuotationsController : ControllerBase
 </head>
 <body style='margin:0;padding:40px 16px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,""Segoe UI"",Roboto,sans-serif;color:#1e293b;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;box-sizing:border-box;'>
   <div style='background:#ffffff;max-width:540px;width:100%;border-radius:16px;box-shadow:0 12px 35px rgba(0,0,0,0.06);border:1px solid #e2e8f0;overflow:hidden;'>
-    <div style='background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);padding:24px 32px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;'>
+    <div style='background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);padding:22px 24px;color:#ffffff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;'>
       <div>
         <div style='font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;font-weight:600;'>" + System.Net.WebUtility.HtmlEncode(data.CompanyName) + @"</div>
         <div style='font-size:18px;font-weight:700;margin-top:2px;'>Customer Decision Portal</div>

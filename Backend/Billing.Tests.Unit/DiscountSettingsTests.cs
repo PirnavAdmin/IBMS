@@ -285,6 +285,8 @@ public class DiscountSettingsTests
     [Fact]
     public async Task ValidateMaxDiscount_InactiveConfiguration_RejectsDiscount()
     {
+        var initial = await _service.GetDiscountConfigurationAsync(tenantId: 1);
+
         await _service.UpdateDiscountConfigurationAsync(new UpdateDiscountConfigurationRequest
         {
             Status = "Inactive",
@@ -298,7 +300,7 @@ public class DiscountSettingsTests
             AllowManualOverride = true,
             RequireOverrideReason = true,
             MinimumReasonLength = 10,
-            RowVersion = _currentRowVersion
+            RowVersion = initial.Data!.RowVersion
         }, tenantId: 1);
 
         var result = await _service.ValidateMaxDiscountAsync(new ValidateDiscountRequest

@@ -183,7 +183,7 @@ public class DiscountService : IDiscountService
         }
 
         var tenantSetting = _discountSettingRepository != null
-            ? await _discountSettingRepository.GetByTenantIdAsync(tenantId, cancellationToken)
+            ? await _discountSettingRepository.GetByTenantIdAsync(tenantId)
             : null;
 
         if (tenantSetting != null)
