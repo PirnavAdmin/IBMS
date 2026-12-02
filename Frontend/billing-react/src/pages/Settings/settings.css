@@ -1031,3 +1031,37 @@
   .settings-workspace .settings-workspace-tabs { margin-bottom: 16px; width: 100%; min-height: 44px; }
   .settings-workspace-tabs .MuiTab-root { padding-inline: 14px; min-height: 36px; }
 }
+
+/* Clear, balanced layout for the charge editor dialog. */
+.settings-charge-dialog .MuiDialog-paper { overflow: hidden; border: 1px solid #e9ded3; border-radius: 16px; box-shadow: 0 24px 72px #2b1b1238; }
+.settings-charge-dialog-title.MuiDialogTitle-root { display: flex; flex-direction: column; gap: 5px; padding: 22px 26px 18px; color: #34271e; font-size: 1.35rem; font-weight: 750; line-height: 1.25; }
+.settings-charge-dialog-title small { color: #78695d; font-size: .82rem; font-weight: 400; line-height: 1.45; }
+.settings-charge-dialog-content.MuiDialogContent-root { padding: 20px 26px 24px; background: #fffdfa; }
+.settings-charge-fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.settings-charge-form { align-items: start; gap: 16px 18px; padding: 0; }
+.settings-charge-form > .MuiFormControl-root { width: 100%; min-width: 0; }
+.settings-charge-form .MuiOutlinedInput-root { height: 48px; min-height: 48px; border-radius: 9px; background: #fff; }
+.settings-charge-form .MuiOutlinedInput-input { padding: 11px 14px; }
+.settings-charge-form .settings-charge-description .MuiOutlinedInput-root { height: auto; min-height: 96px; align-items: flex-start; }
+.settings-charge-form .settings-charge-description .MuiOutlinedInput-input { padding: 14px; }
+.settings-charge-form .MuiOutlinedInput-notchedOutline { border-color: #e5d8ca; }
+.settings-charge-form .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline { border-color: #b89779; }
+.settings-charge-form .MuiInputLabel-root { color: #75675d; }
+.settings-charge-form .MuiFormHelperText-root { margin-left: 2px; }
+.settings-charge-form .settings-select-field .MuiInputBase-root { height: 48px; min-height: 48px; border-radius: 9px; background: #fff; }
+.settings-charge-form .settings-select-field .MuiOutlinedInput-notchedOutline { border-color: #e5d8ca; }
+.settings-charge-form .settings-select-field .MuiSelect-select { padding: 12px 14px; }
+.settings-charge-taxable { grid-column: 1 / -1; display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 15px; border: 1px solid #eadfd4; border-radius: 10px; background: #fbf7f2; }
+.settings-charge-taxable > div { display: grid; gap: 3px; min-width: 0; }
+.settings-charge-taxable > div strong { color: #4e3c2e; font-size: .86rem; }
+.settings-charge-taxable > div small { color: #85766a; font-size: .75rem; line-height: 1.4; }
+.settings-charge-taxable .MuiFormControlLabel-root { flex: 0 0 auto; margin: 0; gap: 6px; color: #5b493b; font-size: .8rem; font-weight: 650; }
+.settings-charge-dialog-actions.MuiDialogActions-root { gap: 8px; padding: 13px 22px; border-top: 1px solid #eee4dc; background: #fffdfa; }
+.settings-charge-dialog-actions .MuiButton-root { min-width: 100px; min-height: 42px; border-radius: 8px; text-transform: none; font-weight: 650; }
+@media (max-width: 600px) {
+  .settings-charge-dialog .MuiDialog-paper { margin: 12px; width: calc(100% - 24px); }
+  .settings-charge-dialog-title.MuiDialogTitle-root { padding: 20px 18px 15px; }
+  .settings-charge-dialog-content.MuiDialogContent-root { padding: 17px 18px 20px; }
+  .settings-charge-form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .settings-charge-dialog-actions.MuiDialogActions-root { padding: 12px 16px; }
+}
