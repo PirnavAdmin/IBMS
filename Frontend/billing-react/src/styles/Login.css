@@ -192,22 +192,93 @@
   text-transform: uppercase;
 }
 
-.billing-auth-card-lines {
+.billing-auth-card-inv-meta {
+  display: grid;
+  gap: 3px;
+  justify-items: end;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.65rem;
+}
+
+.billing-auth-card-parties {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: clamp(12px, 1.8vh, 18px);
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.billing-auth-card-line {
-  height: 5px;
-  background: rgba(255, 255, 255, 0.18);
+.billing-auth-card-parties > div,
+.billing-auth-card-item > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.billing-auth-card-label,
+.billing-auth-card-item-head {
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.billing-auth-card-parties strong,
+.billing-auth-card-item strong {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.72rem;
+}
+
+.billing-auth-card-parties > div > span:last-child,
+.billing-auth-card-item small {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.64rem;
+}
+
+.billing-auth-card-paid {
+  padding: 4px 8px;
   border-radius: 99px;
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ade80;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
 
-.billing-auth-card-line.l-long { width: 75%; }
-.billing-auth-card-line.l-med { width: 48%; opacity: 0.75; }
-.billing-auth-card-line.l-short { width: 32%; opacity: 0.5; }
+.billing-auth-card-items { padding: 5px 0; }
+
+.billing-auth-card-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.billing-auth-card-item-head { padding-bottom: 2px; }
+
+.billing-auth-card-totals {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 0.68rem;
+}
+
+.billing-auth-card-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.billing-auth-card-totals > div span:last-child { color: rgba(255, 255, 255, 0.82); }
+.billing-auth-card-totals .billing-auth-card-due-date {
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+}
 
 .billing-auth-card-bottom {
   display: flex;
@@ -234,6 +305,12 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+}
+
+.billing-auth-card-small-note {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.6rem;
 }
 
 .billing-auth-card-amount {
