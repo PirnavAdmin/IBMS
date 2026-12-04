@@ -100,6 +100,7 @@ export function InvoiceList() {
   const [search, setSearch] = useState("");
   useNavbarSearch(search, setSearch, 'Search invoices');
   const [filters, setFilters] = useState(navigationFilters);
+  const invoiceTableRef = useRef(null);
   useEffect(() => { setFilters(navigationFilters()); }, [location.search]);
   const [statusMenuMaxHeight, setStatusMenuMaxHeight] = useState(320);
   const [paymentMenuMaxHeight, setPaymentMenuMaxHeight] = useState(320);
@@ -125,6 +126,9 @@ export function InvoiceList() {
   const searchError = searchInputError(search);
   const querySearch = useDebounced((search).trim());
   const customerTerm = useDebounced(customerSearch);
+  useEffect(() => {
+    if (invoiceTableRef.current) invoiceTableRef.current.scrollLeft = 0;
+  }, [filters, querySearch]);
   useEffect(
     () => setFilters((previous) => ({ ...previous, page: 1 })),
     [querySearch],
@@ -665,6 +669,7 @@ export function InvoiceList() {
               {list.data && <span className="invoice-count-badge">{list.data.totalCount} {list.data.totalCount === 1 ? "invoice" : "invoices"}</span>}
             </div>
             <div
+              ref={invoiceTableRef}
               className="invoice-table-scroll"
               tabIndex={0}
               role="region"

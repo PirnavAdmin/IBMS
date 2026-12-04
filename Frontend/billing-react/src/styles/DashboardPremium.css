@@ -139,7 +139,9 @@
 .premium-actions .premium-action-product i { background: #e5e2f4; color: #6554a0; }
 .premium-actions .premium-action-credit i { background: #f4e1e4; color: #a34f5d; }
 .premium-analytics, .premium-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.premium-analytics { margin-bottom: 14px; align-items: start; }
+.premium-dashboard > .premium-main > .premium-details { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; margin: 0; }
+.premium-dashboard > .premium-main > .premium-details > .premium-records { width: 100%; min-width: 0; margin: 0; }
+.premium-analytics { margin-bottom: 14px; align-items: stretch; }
 .premium-analytics > .premium-panel { display: flex; flex-direction: column; }
 .premium-analytics > .premium-panel > header { min-height: 44px; flex-shrink: 0; }
 .premium-analytics > .premium-panel > .premium-empty { flex: 1; display: grid; place-content: center; }
@@ -167,6 +169,7 @@
 .premium-chart-data { flex-shrink: 0; margin: auto 14px 10px; padding-top: 8px; border-top: 1px solid #ede0ce; font-size: 11px; }
 .premium-chart-data summary { cursor: pointer; width: fit-content; }
 .premium-chart-data .premium-table-scroll { padding: 8px 0 0; }
+.premium-chart-data[open] .premium-table-scroll { max-height: 180px; overflow: auto; }
 .premium-chart-data table { width: 100%; border-collapse: collapse; text-align: left; font-size: 10px; }
 .premium-chart-data :is(th, td) { padding: 5px 4px; border-bottom: 1px solid #ece0d0; }
 .premium-chart-data :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
@@ -213,14 +216,16 @@
 .app-layout .premium-records .premium-recent-table td { box-sizing: border-box; padding: 7px 8px; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; }
 .app-layout .premium-records .premium-recent-table th { box-sizing: border-box; padding: 7px 8px; white-space: normal; overflow-wrap: anywhere; }
 .app-layout .premium-records .premium-recent-table th { line-height: 1.3; }
+.app-layout .premium-records .premium-recent-table th { vertical-align: middle; }
+.app-layout .premium-records .premium-recent-table th:first-child { white-space: nowrap; overflow-wrap: normal; }
 .app-layout .premium-records .premium-recent-table th:first-child { border-top-left-radius: 15px !important; background-clip: padding-box; }
 .app-layout .premium-records .premium-recent-table th:last-child { border-top-right-radius: 15px !important; background-clip: padding-box; }
 .app-layout .premium-records .premium-recent-table tbody tr:last-child td:first-child { border-bottom-left-radius: 15px !important; background-clip: padding-box; }
 .app-layout .premium-records .premium-recent-table tbody tr:last-child td:last-child { border-bottom-right-radius: 15px !important; background-clip: padding-box; }
-.app-layout .premium-records .premium-recent-table col:nth-child(1) { width: 34%; }
-.app-layout .premium-records .premium-recent-table col:nth-child(2) { width: 22%; }
+.app-layout .premium-records .premium-recent-table col:nth-child(1) { width: 38%; }
+.app-layout .premium-records .premium-recent-table col:nth-child(2) { width: 20%; }
 .app-layout .premium-records .premium-recent-table col:nth-child(3) { width: 22%; }
-.app-layout .premium-records .premium-recent-table col:nth-child(4) { width: 22%; }
+.app-layout .premium-records .premium-recent-table col:nth-child(4) { width: 20%; }
 .app-layout .premium-records .premium-recent-table :is(th, td):nth-child(2) { text-align: center !important; white-space: nowrap; }
 .app-layout .premium-records .premium-recent-table :is(th, td):nth-child(3) { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-layout .premium-records .premium-recent-table :is(th, td):nth-child(4) { text-align: center !important; white-space: nowrap; }
@@ -242,12 +247,12 @@
   .premium-kpis > .premium-stat:nth-child(4) { grid-column: 2 / span 2; }
   .premium-kpis > .premium-stat:nth-child(5) { grid-column: 4 / span 2; }
   .premium-analytics { grid-template-columns: 1fr; }
-  .premium-details { grid-template-columns: 1fr; }
+  .premium-dashboard > .premium-main > .premium-details { grid-template-columns: 1fr; }
   .app-layout .premium-records .premium-recent-table :is(th, td):nth-child(3) { text-align: right !important; }
   .premium-filters { grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1fr) minmax(125px, .8fr) max-content; }
 }
 @media (max-width: 750px) {
-  .premium-details { grid-template-columns: 1fr; }
+  .premium-dashboard > .premium-main > .premium-details { grid-template-columns: 1fr; }
   .premium-actions > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .premium-title > .premium-tag { display: none; }
   .premium-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -269,6 +274,7 @@
   .premium-notice { align-items: flex-start; }
   .app-layout .premium-records .premium-recent-table th,
   .app-layout .premium-records .premium-recent-table td { padding: 9px 5px; font-size: 12px; }
+  .app-layout .premium-records .premium-recent-table th:first-child { white-space: normal; overflow-wrap: anywhere; }
   .app-layout .premium-records .premium-recent-table col:nth-child(1) { width: 32%; }
   .app-layout .premium-records .premium-recent-table col:nth-child(2) { width: 22%; }
   .app-layout .premium-records .premium-recent-table col:nth-child(3) { width: 21%; }
@@ -411,7 +417,7 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 .app-layout .premium-outstanding-details .premium-table-scroll,
 .premium-outstanding-details .premium-table-scroll {
   padding: 0;
-  max-height: 260px;
+  max-height: 180px;
   overflow-y: auto;
   border: 1px solid #ede0ce;
   border-radius: 8px;
@@ -452,11 +458,17 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
   border-radius: 10px; background: var(--dropdown-surface, #fffdf9); box-shadow: 0 8px 24px #4e331f26;
 }
 .premium-currency-menu .MuiMenuItem-root { min-height: 36px; font-size: 13px; }
+.premium-currency-menu .premium-currency-search.MuiListSubheader-root { position: sticky; top: 0; z-index: 1; min-height: 0; padding: 9px 10px; border-bottom: 1px solid #eadcc9; background: #fffdf9; line-height: normal; }
+.premium-currency-search-field { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid #decfbb; border-radius: 8px; background: #fff; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.premium-currency-search-field:focus-within { border-color: #9b6b48; box-shadow: 0 0 0 2px #9b6b4822; }
+.premium-currency-search-field > svg { flex: 0 0 auto; width: 17px; height: 17px; color: #806a55; }
+.premium-currency-search-field > input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #594330; font: inherit; font-size: 13px; }
+.premium-currency-search-field > input::placeholder { color: #907d6b; opacity: 1; }
 
 
 /* Keep the graph cards and their disclosure footers aligned as content varies. */
 .premium-analytics > .premium-panel > .premium-chart-data { margin-top: 8px; }
-.premium-analytics > .premium-panel > .premium-outstanding-details { margin-top: 8px; }
+.premium-analytics > .premium-panel > .premium-outstanding-details { margin: auto 17px 10px; }
 
 /* Quiet, consistently spaced billing summary cards with balanced visual hierarchy. */
 .app-layout .premium-dashboard .premium-kpis .premium-stat {

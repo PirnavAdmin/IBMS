@@ -1,4 +1,5 @@
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { publishAppBranding } from '../hooks/useAppBranding';
 import { dashboardNavigation } from '../data/dashboardNavigation';
 import { hasPermission } from '../utils/permissionUtils';
 import { isPlatformAdmin, platformNavigation } from '../pages/Platform/platformAccess';
@@ -11,6 +12,7 @@ import {
   INACTIVITY_TIMEOUT_MS,
   recordUserActivity,
   refreshAuthSession,
+  templateApi,
 } from 'billing-api-client';
 import Menu from '@mui/icons-material/Menu';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -99,6 +101,24 @@ export const AppLayout = () => {
     queryClient.clear();
     navigate('/login');
   };
+
+  useEffect(() => {
+    const tenantId = currentUser?.tenantId ?? currentUser?.tenant_id ?? currentUser?.TenantId;
+    if (platform || !tenantId) return undefined;
+    let active = true;
+    templateApi.getCompanyBranding()
+      .then((data) => {
+        if (!active || !data?.branding) return;
+        publishAppBranding({
+          sidebarLogoUrl: data.branding.sidebarLogoUrl || data.branding.SidebarLogoUrl || '',
+          sidebarLogoName: data.branding.sidebarLogoName || data.branding.SidebarLogoName || '',
+          portalLogoUrl: data.branding.portalLogoUrl || data.branding.PortalLogoUrl || '',
+          portalLogoName: data.branding.portalLogoName || data.branding.PortalLogoName || '',
+        });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [platform, currentUser?.tenantId, currentUser?.tenant_id, currentUser?.TenantId]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') return undefined;

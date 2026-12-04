@@ -58,6 +58,10 @@ public class AuthService
     private static readonly ConcurrentDictionary<string, DateTime>
         _verifiedRegistrationEmails = new(StringComparer.OrdinalIgnoreCase);
 
+    private sealed record ProfileEmailChangeOtpEntry(string Otp, DateTime Expiry, int FailedAttempts);
+    private static readonly ConcurrentDictionary<string, ProfileEmailChangeOtpEntry>
+        _profileEmailChangeOtpStore = new(StringComparer.OrdinalIgnoreCase);
+
     public AuthService(
 
         IUserRepository userRepository,
@@ -2246,6 +2250,171 @@ public class AuthService
 
         };
 
+    }
+
+    public async Task<(bool Success, string Message, string? Otp, string? CurrentEmail)> RequestProfileEmailChangeOtpAsync(
+        int userId,
+        string newEmail,
+        string currentPassword)
+    {
+        if (userId <= 0)
+        {
+            return (false, "Invalid user account.", null, null);
+        }
+
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+        {
+            return (false, "User account not found.", null, null);
+        }
+
+        var emailErrors = ValidateEmail(newEmail);
+        if (emailErrors.Any())
+        {
+            return (false, emailErrors.First(), null, null);
+        }
+
+        var normalizedNewEmail = newEmail.Trim().ToLowerInvariant();
+        if (string.Equals(user.Email, normalizedNewEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "The new email address matches your current email address.", null, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(user.PasswordHash))
+        {
+            return (false, "Current password verification is unavailable for external sign-in accounts.", null, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(currentPassword) || !BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+        {
+            return (false, "Incorrect current password.", null, null);
+        }
+
+        var existingUser = await _userRepository.GetByEmailAsync(normalizedNewEmail);
+        if (existingUser != null && existingUser.Id != userId)
+        {
+            return (false, "Another user is already registered with this email address.", null, null);
+        }
+
+        var prefix = $"{userId}:";
+        foreach (var existingKey in _profileEmailChangeOtpStore.Keys)
+        {
+            if (existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                _profileEmailChangeOtpStore.TryRemove(existingKey, out _);
+            }
+        }
+
+        var otp = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        _profileEmailChangeOtpStore[$"{userId}:{normalizedNewEmail}"] = new ProfileEmailChangeOtpEntry(
+            otp,
+            DateTime.UtcNow.AddMinutes(10),
+            0);
+
+        return (true, "Verification OTP generated.", otp, user.Email);
+    }
+
+    public void ClearProfileEmailChangeOtp(int userId, string newEmail)
+    {
+        if (userId <= 0 || string.IsNullOrWhiteSpace(newEmail)) return;
+        _profileEmailChangeOtpStore.TryRemove($"{userId}:{newEmail.Trim().ToLowerInvariant()}", out _);
+    }
+
+    public async Task<(bool Success, string Message, UserClaimsDto? Profile)> ConfirmProfileEmailChangeAsync(
+        int userId,
+        string newEmail,
+        string otp,
+        string? name = null)
+    {
+        if (userId <= 0)
+        {
+            return (false, "Invalid user account.", null);
+        }
+
+        var emailErrors = ValidateEmail(newEmail);
+        if (emailErrors.Any())
+        {
+            return (false, emailErrors.First(), null);
+        }
+
+        if (string.IsNullOrWhiteSpace(otp))
+        {
+            return (false, "Verification OTP is required.", null);
+        }
+
+        var normalizedNewEmail = newEmail.Trim().ToLowerInvariant();
+        var key = $"{userId}:{normalizedNewEmail}";
+
+        if (!_profileEmailChangeOtpStore.TryGetValue(key, out var entry))
+        {
+            return (false, "No pending OTP verification was found for this email. Please request a new code.", null);
+        }
+
+        if (DateTime.UtcNow > entry.Expiry)
+        {
+            _profileEmailChangeOtpStore.TryRemove(key, out _);
+            return (false, "Verification OTP has expired. Please request a new code.", null);
+        }
+
+        if (!string.Equals(entry.Otp, otp.Trim(), StringComparison.Ordinal))
+        {
+            var nextFailures = entry.FailedAttempts + 1;
+            if (nextFailures >= 5)
+            {
+                _profileEmailChangeOtpStore.TryRemove(key, out _);
+                return (false, "Too many failed OTP attempts. Please request a new verification code.", null);
+            }
+
+            _profileEmailChangeOtpStore[key] = entry with { FailedAttempts = nextFailures };
+            return (false, "Invalid verification OTP code.", null);
+        }
+
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+        {
+            return (false, "User account not found.", null);
+        }
+
+        var duplicateUser = await _userRepository.GetByEmailAsync(normalizedNewEmail);
+        if (duplicateUser != null && duplicateUser.Id != userId)
+        {
+            return (false, "Another user is already registered with this email address.", null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var trimmedName = name.Trim();
+            if (trimmedName.Length < 2 || trimmedName.Length > 100)
+            {
+                return (false, "Full Name must be between 2 and 100 characters.", null);
+            }
+            user.Name = trimmedName;
+        }
+
+        _profileEmailChangeOtpStore.TryRemove(key, out _);
+
+        user.Email = normalizedNewEmail;
+        if (string.IsNullOrWhiteSpace(user.Username) ||
+            user.Username.Contains('@', StringComparison.Ordinal))
+        {
+            user.Username = normalizedNewEmail;
+        }
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        await _userRepository.UpdateAsync(user);
+
+        var profile = new UserClaimsDto
+        {
+            UserId = user.Id,
+            Name = user.Name,
+            Email = user.Email,
+            TenantId = user.TenantId?.ToString(),
+            Role = user.Roles?.FirstOrDefault() ?? "User",
+            Roles = user.Roles ?? new List<string>(),
+            Permissions = user.Permissions ?? new List<string>()
+        };
+
+        return (true, "Profile email updated and verified successfully.", profile);
     }
 
 }

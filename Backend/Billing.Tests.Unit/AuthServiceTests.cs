@@ -546,6 +546,62 @@ public class AuthServiceTests
         Assert.NotNull(approvedLogin.AccessToken);
     }
 
+    [Fact]
+    public async Task ProfileEmailChange_RequiresCorrectCurrentPassword_AndValidOtp()
+    {
+        const string oldEmail = "owner.profile@example.com";
+        const string newEmail = "owner.new@example.com";
+        var (otpSuccess, _, regOtp) = await _authService.SendRegistrationOtpAsync(oldEmail);
+        Assert.True(otpSuccess);
+        Assert.True(_authService.VerifyRegistrationOtp(oldEmail, regOtp!));
+
+        await _authService.Register(new RegisterRequest
+        {
+            Name = "Profile Owner",
+            CompanyName = "Profile Co",
+            Email = oldEmail,
+            Password = "Password@123",
+            ConfirmPassword = "Password@123"
+        });
+
+        var user = await _userRepository.GetByEmailAsync(oldEmail);
+        Assert.NotNull(user);
+        user!.Status = "Active";
+        if (user.Tenant != null) user.Tenant.Status = "Active";
+        await _userRepository.UpdateAsync(user);
+
+        // Wrong password must be rejected
+        var wrongPwd = await _authService.RequestProfileEmailChangeOtpAsync(user.Id, newEmail, "WrongPass!");
+        Assert.False(wrongPwd.Success);
+        Assert.Contains("password", wrongPwd.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Correct password generates 6-digit OTP
+        var reqOtp = await _authService.RequestProfileEmailChangeOtpAsync(user.Id, newEmail, "Password@123");
+        Assert.True(reqOtp.Success);
+        Assert.False(string.IsNullOrWhiteSpace(reqOtp.Otp));
+
+        // Wrong OTP must fail without changing email
+        var badConfirm = await _authService.ConfirmProfileEmailChangeAsync(user.Id, newEmail, "000000", "Profile Owner Updated");
+        Assert.False(badConfirm.Success);
+        var unchanged = await _userRepository.GetByIdAsync(user.Id);
+        Assert.Equal(oldEmail, unchanged!.Email);
+
+        // Valid OTP commits email + username + name update
+        var goodConfirm = await _authService.ConfirmProfileEmailChangeAsync(user.Id, newEmail, reqOtp.Otp!, "Profile Owner Updated");
+        Assert.True(goodConfirm.Success);
+        Assert.NotNull(goodConfirm.Profile);
+        Assert.Equal(newEmail, goodConfirm.Profile!.Email);
+        Assert.Equal("Profile Owner Updated", goodConfirm.Profile.Name);
+
+        var updated = await _userRepository.GetByIdAsync(user.Id);
+        Assert.Equal(newEmail, updated!.Email);
+        Assert.Equal(newEmail, updated.Username);
+
+        // Reusing consumed OTP fails
+        var replay = await _authService.ConfirmProfileEmailChangeAsync(user.Id, newEmail, reqOtp.Otp!);
+        Assert.False(replay.Success);
+    }
+
     private sealed class SessionTestBuilder
     {
         private DateTime _createdAt = DateTime.UtcNow;

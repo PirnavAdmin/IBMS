@@ -9,7 +9,7 @@ import { FormDraftProvider } from '../src/context/FormDraftContext';
 import { SettingsWorkspace } from '../src/pages/Settings/SettingsWorkspace';
 import { ProfileSettings } from '../src/pages/Settings/ProfileSettings';
 import { EmailConfiguration } from '../src/pages/Settings/EmailConfiguration';
-import { apiClient } from 'billing-api-client';
+import { apiClient, templateApi } from 'billing-api-client';
 import { Taxes } from '../src/pages/Taxes/Taxes';
 import { DiscountConfiguration } from '../src/pages/Settings/DiscountConfiguration';
 import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
@@ -93,6 +93,182 @@ test('ProfileSettings renders user profile details', async () => {
     assert.ok(v.host.textContent.includes('usr-12345'));
     assert.ok(v.host.textContent.includes('Active'));
   } finally {
+    await v.close();
+    localStorage.clear();
+  }
+});
+
+test('ProfileSettings requires current password and OTP when changing sign-in email', async () => {
+  const mockUser = {
+    userId: 42,
+    name: 'Acme Admin',
+    email: 'admin@acme.com',
+    role: 'TenantAdmin',
+    tenantName: 'Acme Technologies',
+  };
+  localStorage.setItem('billing_auth_user', JSON.stringify(mockUser));
+
+  const origPost = apiClient.post;
+  let requestOtpCalls = 0;
+  let confirmCalls = 0;
+  let capturedRequestPayload = null;
+  let capturedConfirmPayload = null;
+
+  apiClient.post = async (url, payload) => {
+    if (url === '/api/auth/profile/email-change/request-otp') {
+      requestOtpCalls += 1;
+      capturedRequestPayload = payload;
+      return {
+        success: true,
+        message: `A 6-digit verification OTP has been sent to ${payload.newEmail}.`,
+      };
+    }
+    if (url === '/api/auth/profile/email-change/confirm') {
+      confirmCalls += 1;
+      capturedConfirmPayload = payload;
+      return {
+        success: true,
+        message: 'Profile email updated and verified successfully.',
+        data: { userId: 42, name: payload.name, email: payload.newEmail },
+      };
+    }
+    return origPost.call(apiClient, url, payload);
+  };
+
+  const v = await mount(<ProfileSettings />);
+
+  try {
+    const editBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Edit Profile'));
+    assert.ok(editBtn, 'Edit Profile button must exist');
+    await act(async () => {
+      editBtn.click();
+    });
+
+    // Unchanged email -> no Current Password field shown
+    assert.equal(v.host.querySelector('input[aria-label="Current Password"]'), null);
+
+    // Changing email reveals Current Password & changes submit CTA
+    const emailInput = v.host.querySelector('input[type="email"]');
+    assert.ok(emailInput, 'Email input must exist');
+    await act(async () => {
+      setInputValue(emailInput, 'new.owner@acme.com');
+    });
+
+    const passwordInput = v.host.querySelector('input[aria-label="Current Password"]');
+    assert.ok(passwordInput, 'Current Password input must appear when changing sign-in email');
+    assert.ok(v.host.textContent.includes('Verify Password & Send OTP'));
+
+    await act(async () => {
+      setInputValue(passwordInput, 'CurrentSecret@123');
+    });
+
+    const form = v.host.querySelector('form.profile-edit-form');
+    await act(async () => {
+      Simulate.submit(form);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(requestOtpCalls, 1, 'Should request email change OTP with current password');
+    assert.equal(capturedRequestPayload.newEmail, 'new.owner@acme.com');
+    assert.equal(capturedRequestPayload.currentPassword, 'CurrentSecret@123');
+
+    const otpInput = v.host.querySelector('input[aria-label="Email Change OTP"]');
+    assert.ok(otpInput, 'OTP input should appear after password verification');
+    await act(async () => {
+      setInputValue(otpInput, '654321');
+    });
+
+    await act(async () => {
+      Simulate.submit(form);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.equal(confirmCalls, 1, 'Should confirm OTP and update profile email');
+    assert.equal(capturedConfirmPayload.otp, '654321');
+    assert.equal(capturedConfirmPayload.newEmail, 'new.owner@acme.com');
+    assert.ok(v.host.textContent.includes('new.owner@acme.com'));
+  } finally {
+    apiClient.post = origPost;
+    await v.close();
+    localStorage.clear();
+  }
+});
+
+test('ProfileSettings supports modifying sidebar and portal logos without changing invoice logo', async () => {
+  localStorage.setItem('billing_auth_user', JSON.stringify({
+    userId: 2,
+    name: 'Acme Admin',
+    email: 'admin@acme.com',
+    role: 'TenantAdmin',
+    tenantId: 2,
+    tenantName: 'Acme Technologies',
+  }));
+
+  const origGetBranding = templateApi.getCompanyBranding;
+  const origUploadLogo = templateApi.uploadLogo;
+  const origUpdateBranding = templateApi.updateCompanyBranding;
+
+  let currentBranding = {
+    logoUrl: '/template-assets/pirnav.png',
+    logoName: 'pirnav.png',
+    logoPosition: 'right',
+    logoWidth: 132,
+    sidebarLogoUrl: '',
+    sidebarLogoName: '',
+    portalLogoUrl: '',
+    portalLogoName: '',
+  };
+  let lastPatch = null;
+
+  templateApi.getCompanyBranding = async () => ({ branding: currentBranding });
+  templateApi.uploadLogo = async (file) => ({
+    logoUrl: `data:image/png;base64,${file.name === 'sidebar.png' ? 'U0lERUJBUn==' : 'UE9SVEFM'}`,
+    fileName: file.name,
+  });
+  templateApi.updateCompanyBranding = async (payload) => {
+    lastPatch = payload.branding;
+    currentBranding = { ...currentBranding, ...payload.branding };
+    return { branding: currentBranding };
+  };
+
+  const v = await mount(<ProfileSettings />);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+
+  try {
+    assert.ok(!v.host.textContent.includes('Upload Official Company Logo'), 'Invoice logo section must not appear in ProfileSettings');
+    assert.ok(!v.host.textContent.includes('Save Display Settings'), 'Invoice logo display settings must not appear in ProfileSettings');
+    assert.ok(v.host.textContent.includes('Sidebar & Navigation Logo'), 'Should render Sidebar Logo control');
+    assert.ok(v.host.textContent.includes('Full Brand & Payment Portal Logo'), 'Should render Portal Logo control');
+
+    const sidebarInput = v.host.querySelector('input[aria-label="Upload Sidebar Logo"]');
+    const portalInput = v.host.querySelector('input[aria-label="Upload Portal Logo"]');
+    assert.ok(sidebarInput && portalInput, 'Upload inputs for sidebar and portal logos must exist');
+
+    await act(async () => {
+      Simulate.change(sidebarInput, { target: { files: [new window.File(['a'], 'sidebar.png', { type: 'image/png' })] } });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(lastPatch.sidebarLogoName, 'sidebar.png');
+    assert.equal(lastPatch.logoUrl, undefined, 'Sidebar upload must not overwrite invoice logo');
+    assert.equal(currentBranding.logoUrl, '/template-assets/pirnav.png');
+
+    await act(async () => {
+      Simulate.change(portalInput, { target: { files: [new window.File(['b'], 'portal.png', { type: 'image/png' })] } });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(lastPatch.portalLogoName, 'portal.png');
+    assert.equal(lastPatch.logoUrl, undefined, 'Portal upload must not overwrite invoice logo');
+    assert.equal(currentBranding.logoUrl, '/template-assets/pirnav.png');
+
+    const cachedAppBranding = JSON.parse(localStorage.getItem('ibms_app_branding'));
+    assert.equal(cachedAppBranding.sidebarLogoName, 'sidebar.png');
+    assert.equal(cachedAppBranding.portalLogoName, 'portal.png');
+  } finally {
+    templateApi.getCompanyBranding = origGetBranding;
+    templateApi.uploadLogo = origUploadLogo;
+    templateApi.updateCompanyBranding = origUpdateBranding;
     await v.close();
     localStorage.clear();
   }

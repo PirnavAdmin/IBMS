@@ -326,6 +326,12 @@
   align-items: flex-end;
 }
 
+.billing-auth-card-small-note {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.6rem;
+}
+
 .billing-auth-card-amount {
   font-family: monospace;
   font-size: clamp(1rem, 1.9vh, 1.18rem);

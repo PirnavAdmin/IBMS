@@ -13,7 +13,7 @@ import { useExclusiveDropdown } from '../hooks/useExclusiveDropdown';
 import '../styles/DateRangeFilter.css';
 
 export function DateRangeFilter({ startDate = '', endDate = '', onApply, dropdownIcon = <ArrowDropDown />,
-  confirmationMessage, title = 'Date Range', fromLabel = 'From Date', toLabel = 'To Date', latestDate, className = '', popoverClassName = '', inline = false, placement = 'bottomLeft', iconOnly = false, lockScroll = false, scrollBasedPlacement = false }) {
+  confirmationMessage, title = 'Date Range', fromLabel = 'From Date', toLabel = 'To Date', latestDate, className = '', popoverClassName = '', inline = false, placement = 'bottomLeft', iconOnly = false, lockScroll = false, modal = false, scrollBasedPlacement = false }) {
   const id = useId();
   const controlRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -58,7 +58,7 @@ export function DateRangeFilter({ startDate = '', endDate = '', onApply, dropdow
     setOpen(false);
     setNotice({ key: value.startDate + '|' + value.endDate, message: value.startDate ? confirmationMessage || 'Date range applied: ' + displayDate(value.startDate) + ' – ' + displayDate(value.endDate) : 'Date filter cleared.' });
   };
-  const content = <div className="date-range-inline-panel" role="dialog" aria-labelledby={id + '-heading'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); } }}>
+  const content = <div className="date-range-inline-panel" role="dialog" aria-modal={modal || undefined} aria-labelledby={id + '-heading'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); } }}>
     <div className="date-range-panel-heading"><strong id={id + '-heading'}>{title}</strong><Button type="text" htmlType="button" aria-label="Close" icon={<Close />} onClick={() => setOpen(false)} /></div>
       <form id={id} aria-label={title} className="date-range-form" onSubmit={event => {
         event.preventDefault(); event.stopPropagation(); setAttempted(true);
@@ -66,10 +66,10 @@ export function DateRangeFilter({ startDate = '', endDate = '', onApply, dropdow
       }}>
         <p id={id + '-hint'} className="date-range-hint">Choose a start and end date to filter records.</p>
         <div className="date-range-fields">
-        <label htmlFor={id + '-from'}>{fromLabel}<DateRangeDatePicker id={id + '-from'} aria-label={fromLabel}
+        <label htmlFor={id + '-from'}>{fromLabel}<DateRangeDatePicker modal={modal} id={id + '-from'} aria-label={fromLabel}
           value={draft.startDate} status={draft.startDate && !validDate(draft.startDate) ? 'error' : undefined}
           aria-invalid={Boolean(draft.startDate && !validDate(draft.startDate))} aria-describedby={visibleError ? id + '-error' : id + '-hint'} maxDate={dayjs(today)} onChange={startDate => setDraft(previous => ({ ...previous, startDate }))} /></label>
-        <label htmlFor={id + '-to'}>{toLabel}<DateRangeDatePicker id={id + '-to'} aria-label={toLabel}
+        <label htmlFor={id + '-to'}>{toLabel}<DateRangeDatePicker modal={modal} id={id + '-to'} aria-label={toLabel}
           value={draft.endDate} maxDate={dayjs(today)} status={draft.endDate && visibleError ? 'error' : undefined}
           aria-invalid={Boolean(visibleError)} aria-describedby={visibleError ? id + '-error' : id + '-hint'}
           onChange={endDate => setDraft(previous => ({ ...previous, endDate }))} /></label>
@@ -104,6 +104,7 @@ export function DateRangeFilter({ startDate = '', endDate = '', onApply, dropdow
   </Button>;
   return <ConfigProvider theme={dateRangeTheme}>
     <div className={`date-range-control${inline ? ' date-range-control-inline' : ''}`}>
+      {open && modal && <div className="date-range-modal-backdrop" aria-hidden="true" />}
       {inline ? <>{trigger}{open && content}</> : <Popover open={open} trigger="click" placement={placement} content={content} destroyOnHidden zIndex={2000}
         classNames={{ root: 'date-range-popover' }} onOpenChange={changeOpen}>{trigger}</Popover>}
       {notice && notice.key === startDate + '|' + endDate && <span className="date-range-feedback" role="status">{notice.message}</span>}

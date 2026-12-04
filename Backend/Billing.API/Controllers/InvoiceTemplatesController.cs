@@ -379,6 +379,21 @@ public class InvoiceTemplatesController : ControllerBase
     }
 
     /// <summary>
+    /// Retrieves non-sensitive public application and portal logos for anonymous pages such as payment portals.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("/api/v1/company/branding/public")]
+    [ProducesResponseType(typeof(ApiResponse<PublicAppBrandingDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPublicAppBranding([FromQuery] int? tenantId, CancellationToken ct)
+    {
+        var effectiveTenantId = tenantId.HasValue && tenantId.Value > 0
+            ? tenantId
+            : GetTenantId();
+        var branding = await _templateService.GetPublicAppBrandingAsync(effectiveTenantId, ct);
+        return Ok(ApiResponse<PublicAppBrandingDto>.Ok(branding, "Public application branding retrieved successfully."));
+    }
+
+    /// <summary>
     /// Updates company branding and logo configuration across the organization's default template.
     /// </summary>
     [HttpPut("company-branding")]

@@ -228,6 +228,7 @@ export function PublicInvoicePayment() {
   const isCompactLayout = isMobile || isCompactViewport;
   const [showQrOnMobile, setShowQrOnMobile] = useState(() => detectMobileEnv().isIOS);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [publicPortalLogo, setPublicPortalLogo] = useState('');
 
   useEffect(() => {
     const handleResize = () => {
@@ -340,6 +341,19 @@ export function PublicInvoicePayment() {
       fetchOrder(null, true, true);
     }
   }, [id, tenantId]);
+
+  useEffect(() => {
+    let active = true;
+    gatewayClient.get(`${API_URL}/api/v1/company/branding/public`, { params: { tenantId } })
+      .then((res) => {
+        if (!active) return;
+        const data = res?.data?.data || res?.data;
+        const logo = data?.portalLogoUrl || data?.PortalLogoUrl || '';
+        if (logo) setPublicPortalLogo(logo);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [API_URL, tenantId]);
 
   // Debounced dynamic QR update as the user types amount (local QR refresh only)
   useEffect(() => {
@@ -867,7 +881,7 @@ export function PublicInvoicePayment() {
         {/* Header Branding using official IBMS logo */}
         <Box sx={{ mb: 3.5, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
           <Box sx={{ width: { xs: 150, sm: 175 }, mx: 'auto', mb: 0.75 }}>
-            <InvoiceBillingLogo variant="full" />
+            <InvoiceBillingLogo variant="full" src={publicPortalLogo || undefined} />
           </Box>
           <Typography sx={{ fontSize: '0.72rem', fontWeight: 750, color: '#8A6850', letterSpacing: '0.14em', textTransform: 'uppercase', mb: 0.25 }}>
             Secure Payment Portal

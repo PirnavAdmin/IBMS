@@ -63,14 +63,14 @@ const DateRangeTextInput = forwardRef(function DateRangeTextInput({ onChange, ..
     }} />;
 });
 
-export function DateRangeDatePicker({ value = '', onChange, ...props }) {
+export function DateRangeDatePicker({ value = '', onChange, modal = false, ...props }) {
   const calendarValue = useMemo(() => validDate(value) ? dayjs(value) : null, [value]);
   return <ConfigProvider theme={dateRangeTheme}>
     <DateRangeInputContext.Provider value={{ value, onChange }}>
       <span className="date-range-date-field">
         <DatePicker {...props} className="date-range-date-picker" format="YYYY-MM-DD" preserveInvalidOnBlur placement="bottomLeft" placeholder="YYYY-MM-DD"
           components={{ input: DateRangeTextInput }} inputReadOnly={false}
-          classNames={{ popup: { root: 'date-range-calendar' } }}
+          classNames={{ popup: { root: `date-range-calendar${modal ? ' date-range-modal-calendar' : ''}` } }}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); } }}
           value={calendarValue}
           onChange={date => onChange(date ? date.format('YYYY-MM-DD') : '')} />
