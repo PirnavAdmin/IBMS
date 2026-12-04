@@ -39,10 +39,24 @@ export function normalizeQuotation(q) {
     invoiceDiscount: {type:'percentage',value:0},
     charges: Number(q.chargesAmount) > 0 ? [{ id: 'charge-1', name: 'Additional Charges', type: 'fixed', amount: Number(q.chargesAmount) }] : [],
     taxableAmount: Number(q.totalAmount || 0) - Number(q.taxAmount || 0) - Number(q.chargesAmount || 0),
-    items: (q.items || []).map(i => ({ ...i, productId: i.productId == null ? '' : String(i.productId),
-      productName: i.productName || i.description || '', description: i.description || '',
-      discountType: i.discountType?.toLowerCase() || 'percentage', discountRate: i.discountRate || 0,
-      discountAmount: i.discountAmount || 0, taxType: i.taxType || '', taxRate: i.taxRate || 0, hsnSac: i.hsnsac || i.hsnSac || '' })),
+    items: (q.items || []).map(i => {
+      const discountType = i.discountType?.toLowerCase() || 'percentage';
+      const discountRate = Number(i.discountRate || 0);
+      const discountAmount = Number(i.discountAmount || 0);
+      return {
+        ...i,
+        productId: i.productId == null ? '' : String(i.productId),
+        productName: i.productName || i.description || '',
+        description: i.description || '',
+        discountType,
+        discountRate,
+        discountAmount,
+        discountAllowed: i.discountAllowed ?? (discountRate > 0 || discountAmount > 0),
+        taxType: i.taxType || '',
+        taxRate: i.taxRate || 0,
+        hsnSac: i.hsnsac || i.hsnSac || '',
+      };
+    }),
     communications: (q.communications || []).map(normalizeCommunication), auditLogs: [] };
 }
 export function normalizeQuotationProduct(p) {

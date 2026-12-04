@@ -4,15 +4,17 @@ import { apiClient } from 'billing-api-client';
 // Contracts: PaymentsController, PaymentContracts, PaymentMethod/PaymentStatus.
 const base = '/api/v1/payments';
 export const PAYMENT_METHODS = ['Cash', 'BankTransfer', 'InternetBanking', 'UPI', 'Card', 'Cheque', 'Gateway', 'Custom'];
+export const RECORD_PAYMENT_METHODS = ['Cash', 'BankTransfer', 'InternetBanking', 'UPI', 'Card', 'Cheque'];
+export const CARD_PROVIDER_OPTIONS = ['Credit Card', 'Debit Card'];
 export const PAYMENT_STATUSES = ['Pending', 'Completed', 'Failed', 'Reversed'];
 export const methodLabel = method => method === 'InternetBanking' ? 'Internet Banking' : method === 'BankTransfer' ? 'Bank Transfer' : method;
 export const methodFields = {
-  Cash: [], BankTransfer: ['reference', 'bankName', 'accountLabel', 'transferDate'], InternetBanking: ['reference', 'bankName', 'accountLabel', 'transferDate'],
-  UPI: ['reference', 'providerTransactionId', 'upiPayerMetadata'],
-  Card: ['reference', 'providerName', 'providerTransactionId'],
-  Cheque: ['chequeNumber', 'bankName', 'chequeDate', 'clearingStatus'],
-  Gateway: ['providerName', 'providerTransactionId', 'reference', 'callbackStatus'],
-  Custom: ['customMethodName', 'reference'],
+  Cash: [],
+  BankTransfer: ['reference', 'bankName'],
+  InternetBanking: ['reference', 'bankName'],
+  UPI: ['reference'],
+  Card: ['reference', 'providerName'],
+  Cheque: ['chequeNumber', 'bankName', 'clearingStatus'],
 };
 export function paymentError(error) {
   const status = error?.response?.status ?? error?.status;

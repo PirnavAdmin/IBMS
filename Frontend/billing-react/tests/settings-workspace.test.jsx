@@ -663,6 +663,11 @@ test('DiscountConfiguration and DiscountRules show % for percentage limits and �
     assert.match(host.textContent, /Store Cashier/);
     assert.match(host.textContent, /Maximum Allowed \(%\)/);
     assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '%'));
+    assert.ok([...host.querySelectorAll('label')].some((el) => el.textContent.trim() === 'Maximum Discount Value'));
+    assert.ok([...host.querySelectorAll('label')].some((el) => el.textContent.trim() === 'Discount validation preview'));
+    assert.doesNotMatch(host.textContent, /Maximum Discount Value \(%\)|Maximum Discount Value \(₹\)/);
+    assert.doesNotMatch(host.textContent, /Discount validation preview \(%\)|Discount validation preview \(₹\)/);
+    assert.ok(host.querySelectorAll('.MuiInputBase-sizeSmall').length >= 8);
     assert.match(host.textContent, /10%/);
     assert.match(host.textContent, /₹500/);
     assert.match(host.textContent, /₹250/);
@@ -679,6 +684,8 @@ test('DiscountConfiguration and DiscountRules show % for percentage limits and �
     });
 
     assert.match(host.textContent, /Maximum Allowed \(₹\)/);
+    assert.doesNotMatch(host.textContent, /Maximum Discount Value \(%\)|Maximum Discount Value \(₹\)/);
+    assert.doesNotMatch(host.textContent, /Discount validation preview \(%\)|Discount validation preview \(₹\)/);
     assert.ok([...host.querySelectorAll('.MuiInputAdornment-root')].some((el) => el.textContent.trim() === '₹'));
   } finally {
     apiClient.get = origGet;

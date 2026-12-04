@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { billingInsights, collectPages, defaultDashboardFilters, selectDashboardCurrency, money, getCurrencyLocale } from './dashboardModel.js';
+import { billingInsights, collectPages, defaultDashboardFilters, recentDashboardRecords, selectDashboardCurrency, money, getCurrencyLocale } from './dashboardModel.js';
 const invoice = (id, patch = {}) => ({ id, currency: 'INR', status: 'Issued', totalAmount: 100, balanceAmount: 60, invoiceDate: '2026-10-02', dueDate: '2026-10-01', ...patch });
 const payment = (id, patch = {}) => ({ id, currency: 'INR', status: 'Completed', amount: 40, paymentDate: '2026-10-03', ...patch });
 const now = new Date('2026-10-06T12:00:00Z');
@@ -77,4 +77,14 @@ test('money formats INR using Indian numbering and international currencies usin
   assert.match(money(100000, 'EUR'), /100,000/);
   assert.equal(money(null, 'USD'), '—');
   assert.throws(() => money(0, 'INVALID'), /Invalid currency/);
+});
+
+test('recentDashboardRecords returns newest records across currencies when currency is unselected and filters when selected', () => {
+  const rows = [
+    payment(1, { paymentDate: '2026-12-01', currency: 'INR' }),
+    payment(2, { paymentDate: '2026-12-03', currency: 'USD' }),
+    payment(3, { paymentDate: '2026-12-03', currency: 'INR' }),
+  ];
+  assert.deepEqual(recentDashboardRecords(rows, '', 'paymentDate').map(r => r.id), [3, 2, 1]);
+  assert.deepEqual(recentDashboardRecords(rows, 'INR', 'paymentDate').map(r => r.id), [3, 1]);
 });

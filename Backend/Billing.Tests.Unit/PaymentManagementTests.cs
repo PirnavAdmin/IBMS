@@ -910,6 +910,32 @@ public class PaymentManagementTests
     }
 
     [Fact]
+    public async Task ChequePayment_SucceedsWithoutChequeDate()
+    {
+        var ctx = new TestContext();
+        var invoice = await ctx.SeedInvoiceAsync(totalAmount: 1000m);
+
+        var chequeRes = await ctx.PaymentService.CreatePaymentAsync(
+            Tenant1,
+            new CreatePaymentRequest
+            {
+                InvoiceId = invoice.Id,
+                Amount = 500m,
+                Method = "Cheque",
+                ChequeNumber = "778899",
+                BankName = "HDFC Bank",
+                ClearingStatus = "Cleared",
+                PaymentDate = DateTime.UtcNow.Date
+            },
+            "admin@ibms.com");
+
+        Assert.True(chequeRes.IsSuccess);
+        Assert.Equal("Cheque", chequeRes.Data!.Method);
+        Assert.Equal("778899", chequeRes.Data.ChequeNumber);
+        Assert.Equal("HDFC Bank", chequeRes.Data.BankName);
+    }
+
+    [Fact]
     public async Task CreatePayment_WhenNotificationServiceProvided_DispatchesPaymentReceivedNotification()
     {
         var context = new TestContext();

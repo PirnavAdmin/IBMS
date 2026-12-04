@@ -306,6 +306,7 @@ export function InvoiceForm() {
     }));
   };
   const changeItem = (index, key, value) => {
+    if (key === "unitPrice") return;
     setForm((previous) => ({
       ...previous,
       items: previous.items.map((item, i) =>
@@ -985,7 +986,7 @@ export function InvoiceForm() {
                       <td>
                         <TextField
                           size="small"
-                          InputProps={{ readOnly: true }}
+                          InputProps={{ readOnly: true, className: "invoice-readonly-input" }}
                           inputProps={{
                             "aria-label": "HSN/SAC",
                             readOnly: true,
@@ -1019,15 +1020,22 @@ export function InvoiceForm() {
                       </td>
                       <td>
                         <TextField
+                          id={`invoice-line-unit-price-${index + 1}`}
                           size="small"
                           required
                           type="number"
-                          inputProps={{ min: 0.01, step: 0.01, "aria-label": "Unit Price" }}
-                          placeholder="0.00"
+                          InputProps={{ readOnly: true, className: "invoice-readonly-input" }}
+                          inputProps={{
+                            min: 0.01,
+                            step: 0.01,
+                            "aria-label": "Unit Price",
+                            readOnly: true,
+                            tabIndex: -1,
+                          }}
+                          placeholder={item.productId ? "0.00" : "Auto-filled"}
                           value={item.unitPrice}
-                          onChange={(event) =>
-                            changeItem(index, "unitPrice", event.target.value)
-                          }
+                          disabled={busy || !editable}
+                          title="Unit price is auto-populated from product catalog"
                           error={Boolean(errors[`items.${index}.unitPrice`])}
                           helperText={errors[`items.${index}.unitPrice`]}
                         />
@@ -1039,7 +1047,7 @@ export function InvoiceForm() {
                           type="number"
                           placeholder="0"
                           disabled={!allowLineLevelDiscounts}
-                          InputProps={{ readOnly: true, endAdornment: <InputAdornment position="end">{item.discountType === "Percentage" || !item.discountType ? "%" : form.currency || "Currency"}</InputAdornment> }}
+                          InputProps={{ readOnly: true, className: "invoice-readonly-input", endAdornment: <InputAdornment position="end">{item.discountType === "Percentage" || !item.discountType ? "%" : form.currency || "Currency"}</InputAdornment> }}
                           value={allowLineLevelDiscounts ? (item.discountRate ?? "") : "0"}
                           inputProps={{
                             min: 0,

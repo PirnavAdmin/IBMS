@@ -60,13 +60,17 @@
   max-height: 100vh;
   background: linear-gradient(145deg, rgba(35, 24, 20, 0.96) 0%, rgba(45, 33, 28, 0.94) 100%),
               url('../assets/login_office_bg.jpg') center/cover no-repeat;
-  padding: clamp(20px, 4vh, 44px) clamp(28px, 4vw, 56px);
+  padding: clamp(14px, 2.4vh, 38px) clamp(24px, 3.6vw, 52px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: clamp(8px, 1.4vh, 18px);
   color: #ffffff;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
   box-sizing: border-box;
 }
 
@@ -116,28 +120,33 @@
   z-index: 2;
   max-width: 520px;
   margin: auto 0;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 
+.billing-auth-hero-footer:empty {
+  display: none;
+}
+
 .billing-auth-eyebrow {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.16em;
   color: #DFA24B;
   text-transform: uppercase;
-  margin-bottom: clamp(8px, 1.5vh, 14px);
+  margin-bottom: clamp(4px, 0.9vh, 12px);
   display: block;
 }
 
 .billing-auth-hero-heading {
-  font-size: clamp(2rem, 3.4vw, 3.2rem);
+  font-size: clamp(1.55rem, min(2.8vw, 4.3vh), 2.95rem);
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.12;
   color: #ffffff;
   letter-spacing: -0.025em;
-  margin: 0 0 clamp(10px, 1.8vh, 16px) 0;
+  margin: 0 0 clamp(6px, 1vh, 14px) 0;
 }
 
 .billing-auth-story-accent {
@@ -148,20 +157,22 @@
 }
 
 .billing-auth-hero-sub {
-  font-size: clamp(0.88rem, 1.1vw, 1rem);
-  line-height: 1.55;
+  font-size: clamp(0.8rem, min(1.02vw, 1.7vh), 0.96rem);
+  line-height: 1.42;
   color: rgba(255, 255, 255, 0.78);
-  margin: 0 0 clamp(16px, 2.8vh, 28px) 0;
+  margin: 0 0 clamp(10px, 1.6vh, 22px) 0;
   max-width: 460px;
 }
 
 /* Floating Invoice Card Mockup */
 .billing-auth-inv-card {
+  width: 100%;
   background: rgba(18, 14, 12, 0.90);
   border: 1px solid rgba(231, 216, 203, 0.16);
   border-radius: 16px;
-  padding: clamp(14px, 2vh, 20px) clamp(18px, 2.2vw, 24px);
+  padding: clamp(10px, 1.5vh, 18px) clamp(14px, 2vw, 22px);
   max-width: 420px;
+  box-sizing: border-box;
   box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -171,7 +182,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: clamp(10px, 1.6vh, 16px);
+  gap: 10px;
+  margin-bottom: clamp(6px, 1.1vh, 12px);
 }
 
 .billing-auth-card-brand {
@@ -194,10 +206,11 @@
 
 .billing-auth-card-inv-meta {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   justify-items: end;
+  flex-shrink: 0;
   color: rgba(255, 255, 255, 0.55);
-  font-size: 0.65rem;
+  font-size: 0.64rem;
 }
 
 .billing-auth-card-parties {
@@ -205,7 +218,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
+  padding: clamp(6px, 1vh, 9px) 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -213,7 +226,7 @@
 .billing-auth-card-parties > div,
 .billing-auth-card-item > span:first-child {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 
 .billing-auth-card-label,
@@ -233,7 +246,7 @@
 .billing-auth-card-parties > div > span:last-child,
 .billing-auth-card-item small {
   color: rgba(255, 255, 255, 0.55);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
 }
 
 .billing-auth-card-paid {
@@ -246,25 +259,25 @@
   letter-spacing: 0.06em;
 }
 
-.billing-auth-card-items { padding: 5px 0; }
+.billing-auth-card-items { padding: clamp(2px, 0.5vh, 5px) 0; }
 
 .billing-auth-card-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 6px 0;
+  padding: clamp(3px, 0.55vh, 6px) 0;
 }
 
 .billing-auth-card-item-head { padding-bottom: 2px; }
 
 .billing-auth-card-totals {
   display: grid;
-  gap: 4px;
-  padding: 8px 0;
+  gap: clamp(2px, 0.45vh, 4px);
+  padding: clamp(5px, 0.85vh, 8px) 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.58);
-  font-size: 0.68rem;
+  font-size: 0.67rem;
 }
 
 .billing-auth-card-totals > div {
@@ -275,8 +288,8 @@
 
 .billing-auth-card-totals > div span:last-child { color: rgba(255, 255, 255, 0.82); }
 .billing-auth-card-totals .billing-auth-card-due-date {
-  margin-top: 3px;
-  padding-top: 6px;
+  margin-top: 2px;
+  padding-top: clamp(3px, 0.6vh, 6px);
   border-top: 1px dashed rgba(255, 255, 255, 0.12);
 }
 
@@ -285,7 +298,7 @@
   justify-content: space-between;
   align-items: flex-end;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: clamp(10px, 1.5vh, 14px);
+  padding-top: clamp(6px, 1vh, 12px);
 }
 
 .billing-auth-card-due-lbl {
@@ -298,6 +311,12 @@
 .billing-auth-card-due-group {
   display: flex;
   flex-direction: column;
+}
+
+.billing-auth-card-small-note {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.6rem;
 }
 
 .billing-auth-card-amt-group {
@@ -315,7 +334,7 @@
 
 .billing-auth-card-amount {
   font-family: monospace;
-  font-size: 1.18rem;
+  font-size: clamp(1rem, 1.9vh, 1.18rem);
   font-weight: 900;
   color: #ffffff;
   letter-spacing: -0.01em;

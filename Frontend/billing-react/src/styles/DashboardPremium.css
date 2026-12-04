@@ -141,7 +141,7 @@
 .premium-analytics, .premium-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .premium-dashboard > .premium-main > .premium-details { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; margin: 0; }
 .premium-dashboard > .premium-main > .premium-details > .premium-records { width: 100%; min-width: 0; margin: 0; }
-.premium-analytics { margin-bottom: 14px; align-items: start; }
+.premium-analytics { margin-bottom: 14px; align-items: stretch; }
 .premium-analytics > .premium-panel { display: flex; flex-direction: column; }
 .premium-analytics > .premium-panel > header { min-height: 44px; flex-shrink: 0; }
 .premium-analytics > .premium-panel > .premium-empty { flex: 1; display: grid; place-content: center; }
@@ -169,6 +169,7 @@
 .premium-chart-data { flex-shrink: 0; margin: auto 14px 10px; padding-top: 8px; border-top: 1px solid #ede0ce; font-size: 11px; }
 .premium-chart-data summary { cursor: pointer; width: fit-content; }
 .premium-chart-data .premium-table-scroll { padding: 8px 0 0; }
+.premium-chart-data[open] .premium-table-scroll { max-height: 180px; overflow: auto; }
 .premium-chart-data table { width: 100%; border-collapse: collapse; text-align: left; font-size: 10px; }
 .premium-chart-data :is(th, td) { padding: 5px 4px; border-bottom: 1px solid #ece0d0; }
 .premium-chart-data :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
@@ -416,7 +417,7 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 .app-layout .premium-outstanding-details .premium-table-scroll,
 .premium-outstanding-details .premium-table-scroll {
   padding: 0;
-  max-height: 260px;
+  max-height: 180px;
   overflow-y: auto;
   border: 1px solid #ede0ce;
   border-radius: 8px;
@@ -457,11 +458,17 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
   border-radius: 10px; background: var(--dropdown-surface, #fffdf9); box-shadow: 0 8px 24px #4e331f26;
 }
 .premium-currency-menu .MuiMenuItem-root { min-height: 36px; font-size: 13px; }
+.premium-currency-menu .premium-currency-search.MuiListSubheader-root { position: sticky; top: 0; z-index: 1; min-height: 0; padding: 9px 10px; border-bottom: 1px solid #eadcc9; background: #fffdf9; line-height: normal; }
+.premium-currency-search-field { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid #decfbb; border-radius: 8px; background: #fff; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.premium-currency-search-field:focus-within { border-color: #9b6b48; box-shadow: 0 0 0 2px #9b6b4822; }
+.premium-currency-search-field > svg { flex: 0 0 auto; width: 17px; height: 17px; color: #806a55; }
+.premium-currency-search-field > input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #594330; font: inherit; font-size: 13px; }
+.premium-currency-search-field > input::placeholder { color: #907d6b; opacity: 1; }
 
 
 /* Keep the graph cards and their disclosure footers aligned as content varies. */
 .premium-analytics > .premium-panel > .premium-chart-data { margin-top: 8px; }
-.premium-analytics > .premium-panel > .premium-outstanding-details { margin-top: 8px; }
+.premium-analytics > .premium-panel > .premium-outstanding-details { margin: auto 17px 10px; }
 
 /* Quiet, consistently spaced billing summary cards with balanced visual hierarchy. */
 .app-layout .premium-dashboard .premium-kpis .premium-stat {

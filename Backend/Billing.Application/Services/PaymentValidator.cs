@@ -381,10 +381,6 @@ public static class PaymentValidator
                 {
                     return (false, "Cheque number is required for Cheque payments.", "CHEQUE_NUMBER_REQUIRED");
                 }
-                if (!request.ChequeDate.HasValue || request.ChequeDate.Value == default)
-                {
-                    return (false, "Cheque date is required for Cheque payments.", "CHEQUE_DATE_REQUIRED");
-                }
                 if (!string.IsNullOrWhiteSpace(request.ClearingStatus) &&
                     !PermittedClearingStatuses.Contains(request.ClearingStatus.Trim()))
                 {
