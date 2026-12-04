@@ -17,7 +17,7 @@ import { DashboardSkeleton } from '../../components/dashboard/DashboardStates';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { useDashboard } from '../../hooks/useDashboard';
 import { hasPermission } from '../../utils/permissionUtils';
-import { billingInsights, defaultDashboardFilters, filterDashboardRecords, money, recentDashboardRecords } from './dashboardModel';
+import { billingInsights, defaultDashboardFilters, defaultDashboardFiltersWithCurrency, filterDashboardRecords, money, recentDashboardRecords } from './dashboardModel';
 import { searchInputError } from '../../utils/search';
 import { CURRENCY_CODES, isCurrencyEnabled } from '../../utils/currencies';
 import '../../styles/Dashboard.css';
