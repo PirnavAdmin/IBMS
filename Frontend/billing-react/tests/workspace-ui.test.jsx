@@ -730,6 +730,95 @@ test('Record Payment Back navigation retains unsaved Notes and the original loca
   } finally { await ui.close(); client.clear(); }
 });
 
+test('Record Payment method dropdown and conditional fields reflect simplified options', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(['payment-user'], { roles: ['TenantAdmin'] });
+  client.setQueryData(['payment-invoices'], []);
+  const ui = await mount(<QueryClientProvider client={client}><FormDraftProvider><Routes>
+    <Route path="/payments/new" element={<RecordPayment />} />
+  </Routes></FormDraftProvider></QueryClientProvider>, '/payments/new');
+  const openSelect = async (labelText) => {
+    const field = [...ui.host.querySelectorAll('.payment-field')].find(node => node.querySelector('.payment-field-label')?.textContent?.replace('*', '').trim() === labelText);
+    assert.ok(field, `Missing field wrapper: ${labelText}`);
+    const combo = field.querySelector('[role="combobox"]');
+    assert.ok(combo, `Expected dropdown for ${labelText}`);
+    await act(async () => Simulate.mouseDown(combo, { button: 0 }));
+    return [...document.body.querySelectorAll('[role="option"]')];
+  };
+  const selectOption = async (labelText, optionText) => {
+    const options = await openSelect(labelText);
+    const match = options.find(node => node.textContent.trim() === optionText);
+    assert.ok(match, `Missing option ${optionText} for ${labelText}`);
+    await click(match); await settle();
+  };
+  const visibleLabels = () => [...ui.host.querySelectorAll('.payment-field-label')].map(node => node.textContent.replace('*', '').trim());
+  try {
+    const methodOptions = (await openSelect('Payment Method')).map(node => node.textContent.trim());
+    assert.deepEqual(methodOptions, ['Select payment method', 'Cash', 'Bank Transfer', 'Internet Banking', 'UPI', 'Card', 'Cheque']);
+    assert.ok(!methodOptions.includes('Gateway') && !methodOptions.includes('Custom'));
+    await click([...document.body.querySelectorAll('[role="option"]')].find(node => node.textContent.trim() === 'Bank Transfer')); await settle();
+
+    assert.ok(visibleLabels().includes('Transaction Reference ID'));
+    assert.ok(visibleLabels().includes('Bank Name'));
+    assert.ok(!visibleLabels().includes('Account Label'));
+    assert.ok(!visibleLabels().includes('Transfer Date'));
+    const bankInput = ui.host.querySelector('#payment-bankName');
+    assert.ok(bankInput);
+    await act(async () => Simulate.focus(bankInput));
+    await settle();
+    const initialBankOptions = [...document.body.querySelectorAll('[role="option"]')].map(node => node.textContent.trim());
+    assert.equal(initialBankOptions[0], 'Other / Add Custom Bank');
+    assert.ok(initialBankOptions.includes('HDFC Bank') && initialBankOptions.includes('State Bank of India'));
+
+    await changeInput(bankInput, 'sbi');
+    const aliasMatches = [...document.body.querySelectorAll('[role="option"]')].map(node => node.textContent.trim());
+    assert.ok(aliasMatches.includes('State Bank of India'));
+    await click([...document.body.querySelectorAll('[role="option"]')].find(node => node.textContent.trim() === 'State Bank of India')); await settle();
+    assert.equal(ui.host.querySelector('#payment-bankName').value, 'State Bank of India');
+
+    await act(async () => Simulate.focus(bankInput));
+    await changeInput(bankInput, 'Deccan Rural Bank');
+    const customAddOption = [...document.body.querySelectorAll('[role="option"]')].find(node => node.textContent.trim() === 'Add "Deccan Rural Bank"');
+    assert.ok(customAddOption);
+    await click(customAddOption); await settle();
+    assert.equal(ui.host.querySelector('#payment-bankName').value, 'Deccan Rural Bank');
+
+    await act(async () => Simulate.focus(bankInput));
+    await changeInput(bankInput, '');
+    await click([...document.body.querySelectorAll('[role="option"]')].find(node => node.textContent.trim() === 'Other / Add Custom Bank')); await settle();
+    const customBankInput = ui.host.querySelector('#payment-customBankName');
+    assert.ok(customBankInput);
+    await changeInput(customBankInput, 'Local Co-op Bank');
+    assert.equal(ui.host.querySelector('#payment-customBankName').value, 'Local Co-op Bank');
+
+    await selectOption('Payment Method', 'Internet Banking');
+    assert.ok(visibleLabels().includes('Transaction Reference ID'));
+    assert.ok(visibleLabels().includes('Bank Name'));
+    assert.ok(!visibleLabels().includes('Account Label'));
+    assert.ok(!visibleLabels().includes('Transfer Date'));
+    assert.equal(ui.host.querySelector('#payment-customBankName'), null);
+
+    await selectOption('Payment Method', 'UPI');
+    assert.ok(visibleLabels().includes('Transaction Reference ID'));
+    assert.ok(!visibleLabels().includes('Provider Transaction ID'));
+    assert.ok(!visibleLabels().includes('UPI Payer Metadata'));
+
+    await selectOption('Payment Method', 'Card');
+    assert.ok(visibleLabels().includes('Transaction Reference ID'));
+    assert.ok(visibleLabels().includes('Provider'));
+    assert.ok(!visibleLabels().includes('Provider Transaction ID'));
+    const providerOptions = (await openSelect('Provider')).map(node => node.textContent.trim());
+    assert.deepEqual(providerOptions, ['Select Provider', 'Credit Card', 'Debit Card']);
+    await click([...document.body.querySelectorAll('[role="option"]')].find(node => node.textContent.trim() === 'Credit Card')); await settle();
+
+    await selectOption('Payment Method', 'Cheque');
+    assert.ok(visibleLabels().includes('Cheque Number'));
+    assert.ok(visibleLabels().includes('Bank Name'));
+    assert.ok(visibleLabels().includes('Cheque Clearing Status'));
+    assert.ok(!visibleLabels().includes('Cheque Date'));
+  } finally { await ui.close(); client.clear(); }
+});
+
 test('Payments compact filters preserve Date Range, clear, sorting and server pagination state', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(['payment-user'], { roles: ['TenantAdmin'] });

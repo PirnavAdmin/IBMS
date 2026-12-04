@@ -1704,3 +1704,83 @@ test("Invoice form honors disabled line discounts, applies discount rule, sends 
     },
   );
 });
+
+test("Unit Price in Invoice line items stays read-only after product selection and on draft edit", async () => {
+  const validItem = { ...item, hsnsac: "850440", unitPrice: 59, totalAmount: 59 };
+  const validDraft = { ...invoice, subtotal: 59, totalAmount: 59, balanceAmount: 59, items: [validItem] };
+  const savedPayloads = [];
+  await defaults(
+    {
+      get: async () => validDraft,
+      products: async () => ({
+        items: [{ id: 12, name: "Metal OTG Adapter", price: 59, currency: "INR", unit: "Piece", hsnSacCode: "850440" }],
+        totalCount: 1,
+        pageNumber: 1,
+        pageSize: 30,
+      }),
+      product: async () => ({ id: 12, name: "Metal OTG Adapter", price: 59, currency: "INR", unit: "Piece", hsnSacCode: "850440" }),
+      calculate: async (payload) => ({
+        ...calculation,
+        grossSubtotal: payload.items[0].unitPrice,
+        grandTotal: payload.items[0].unitPrice,
+        items: [{ discountAmount: 0, taxAmount: 0, lineTotal: payload.items[0].unitPrice }],
+      }),
+      save: async (_id, payload) => {
+        savedPayloads.push(payload);
+        return { ...validDraft, id: 92, rowVersion: "v2" };
+      },
+    },
+    async () => {
+      const createMount = await mount(<InvoiceForm />, "/invoices/new", "/invoices/new");
+      try {
+        await flush(400);
+        const initialPrice = document.querySelector("#invoice-line-unit-price-1");
+        assert.ok(initialPrice);
+        assert.equal(initialPrice.readOnly, true);
+        assert.equal(initialPrice.tabIndex, -1);
+
+        let combo = document.querySelector("input[role=combobox]");
+        await input(combo, "Test");
+        await flush(320);
+        await click(document.querySelector("[role=option]"));
+
+        await input(document.querySelector('input[placeholder="dd/mm/yyyy"]'), "05/10/2026");
+        await input(document.querySelectorAll('input[placeholder="dd/mm/yyyy"]')[1], "20/10/2026");
+
+        combo = document.querySelectorAll("input[role=combobox]")[1];
+        await input(combo, "Metal");
+        await flush(320);
+        await click(document.querySelector("[role=option]"));
+        await flush(420);
+
+        const populatedPrice = document.querySelector("#invoice-line-unit-price-1");
+        assert.equal(populatedPrice.readOnly, true);
+        assert.equal(populatedPrice.tabIndex, -1);
+        assert.equal(populatedPrice.value, "59");
+        await input(populatedPrice, "5900");
+        assert.equal(document.querySelector("#invoice-line-unit-price-1").value, "59");
+
+        await click(button("Save Draft"));
+        await flush();
+        assert.equal(savedPayloads.length, 1);
+        assert.equal(savedPayloads[0].items[0].unitPrice, 59);
+      } finally {
+        await createMount.close();
+      }
+
+      const editMount = await mount(<InvoiceForm />, "/invoices/7/edit", "/invoices/:id/edit");
+      try {
+        await flush(420);
+        const editPrice = document.querySelector("#invoice-line-unit-price-1");
+        assert.ok(editPrice);
+        assert.equal(editPrice.readOnly, true);
+        assert.equal(editPrice.tabIndex, -1);
+        assert.equal(editPrice.value, "59");
+        await input(editPrice, "5900");
+        assert.equal(document.querySelector("#invoice-line-unit-price-1").value, "59");
+      } finally {
+        await editMount.close();
+      }
+    },
+  );
+});
