@@ -2663,16 +2663,26 @@
   font-size: 13px;
 }
 
-.invoice-edit-table input[id^="invoice-line-discount-"] {
+.invoice-edit-table :is(input[id^="invoice-line-discount-"], input[id^="invoice-line-unit-price-"]) {
   -moz-appearance: textfield;
   appearance: textfield;
 }
 
-.invoice-edit-table input[id^="invoice-line-discount-"]::-webkit-inner-spin-button,
-.invoice-edit-table input[id^="invoice-line-discount-"]::-webkit-outer-spin-button {
+.invoice-edit-table :is(input[id^="invoice-line-discount-"], input[id^="invoice-line-unit-price-"])::-webkit-inner-spin-button,
+.invoice-edit-table :is(input[id^="invoice-line-discount-"], input[id^="invoice-line-unit-price-"])::-webkit-outer-spin-button {
   margin: 0;
   -webkit-appearance: none;
   appearance: none;
+}
+
+.invoice-edit-table .MuiInputBase-root.invoice-readonly-input {
+  background: #faf6f1;
+  color: #5e4b3c;
+  cursor: default;
+}
+
+.invoice-edit-table .MuiInputBase-root.invoice-readonly-input input {
+  cursor: default;
 }
 
 .invoice-edit-table .invoice-tax-rate-select {

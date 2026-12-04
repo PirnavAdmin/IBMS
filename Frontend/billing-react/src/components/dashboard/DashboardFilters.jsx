@@ -83,9 +83,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           displayEmpty
           fullWidth
           size="small"
-          renderValue={value => value
-            ? <span className="premium-currency-value"><CurrencyFlag code={value} />{value}</span>
-            : <span className="premium-currency-placeholder">Select currency</span>}
+          renderValue={value => value || (!currencies.length ? (isRefreshing ? 'Loading currencies...' : 'No currencies available') : <span className="premium-currency-placeholder">Select currency</span>)}
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
           onOpen={() => {
@@ -99,21 +97,23 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
             marginThreshold: 8,
           }}
         >
-          <ListSubheader className="premium-currency-search" onClick={event => event.stopPropagation()}>
-            <div className="premium-currency-search-field">
-              <Search aria-hidden="true" />
-              <input
-                ref={currencySearchRef}
-                type="search"
-                placeholder="Search currencies..."
-                aria-label="Search billing currencies"
-                value={currencySearch}
-                onChange={event => setCurrencySearch(event.target.value)}
-                onKeyDown={event => { if (event.key !== 'Escape') event.stopPropagation(); }}
-              />
-            </div>
-          </ListSubheader>
-          <MenuItem value="" disabled>Select currency</MenuItem>
+          {currencies.length > 0 && (
+            <ListSubheader className="premium-currency-search" onClick={event => event.stopPropagation()}>
+              <div className="premium-currency-search-field">
+                <Search aria-hidden="true" />
+                <input
+                  ref={currencySearchRef}
+                  type="search"
+                  placeholder="Search currencies..."
+                  aria-label="Search billing currencies"
+                  value={currencySearch}
+                  onChange={event => setCurrencySearch(event.target.value)}
+                  onKeyDown={event => { if (event.key !== 'Escape') event.stopPropagation(); }}
+                />
+              </div>
+            </ListSubheader>
+          )}
+          {currencies.length > 0 && <MenuItem value="" disabled>Select currency</MenuItem>}
           {!currencies.length && <MenuItem value="" disabled>{isRefreshing ? 'Loading currencies...' : 'No currencies available'}</MenuItem>}
           {visibleCurrencies.map(code => <MenuItem key={code} value={code} className="premium-currency-option"><CurrencyFlag code={code} /><span>{code}</span></MenuItem>)}
           {currencies.length > 0 && visibleCurrencies.length === 0 && <MenuItem disabled>No matching currencies</MenuItem>}

@@ -758,7 +758,7 @@ export const Login = () => {
 
               <div className="billing-auth-card-inv-meta">
                 <span className="billing-auth-card-inv-id">INVOICE #0248</span>
-                <span>ISSUED · 01 DEC 2026</span>
+                <span>ISSUED &middot; 01 DEC 2026</span>
               </div>
 
             </div>
@@ -767,7 +767,7 @@ export const Login = () => {
               <div>
                 <span className="billing-auth-card-label">BILLED TO</span>
                 <strong>Acme Technologies</strong>
-                <span> accounts@acme.com</span>
+                <span>accounts@acme.com</span>
               </div>
               <span className="billing-auth-card-paid">PAID</span>
             </div>

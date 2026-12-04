@@ -32,9 +32,8 @@
 .payments-page .MuiOutlinedInput-root, .payment-dialog .MuiOutlinedInput-root { border-radius: 10px; background: var(--surface); font-size: 14px; }
 .payment-filters .MuiOutlinedInput-root { height: 42px; }
 .payment-filters .payment-search .MuiFormHelperText-root { display: none !important; }
-.payments-page .MuiInputLabel-root, .payment-dialog .MuiInputLabel-root { display: none !important; }
-.payments-page .MuiOutlinedInput-notchedOutline legend,
-.payment-dialog .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
+.payments-page .payment-filters .MuiInputLabel-root { display: none !important; }
+.payments-page .payment-filters .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
 .payments-page .MuiOutlinedInput-notchedOutline, .payment-dialog .MuiOutlinedInput-notchedOutline { border-color: var(--border); }
 .payments-page .MuiButton-root, .payment-dialog .MuiButton-root { text-transform: none; border-radius: 9px; font-size: 13.5px; font-weight: 600; min-height: 38px; padding: 8px 16px; color: var(--primary); }
 .payments-page .MuiButton-contained, .payment-dialog .MuiButton-contained { background: var(--primary); color: var(--surface); box-shadow: none; }
@@ -734,7 +733,12 @@
 }
 
 /* Scoped compact entry form; authoritative balances remain read-only. */
-.payment-entry-form .payment-form-grid { gap: 16px 20px; margin-bottom: 16px; }
+.payment-entry-form .payment-form-grid { gap: 16px 20px; margin-bottom: 18px; align-items: start; }
+.payment-entry-form .payment-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.payment-entry-form .payment-field-label { color: #4b382a; font-size: 13px; font-weight: 650; line-height: 1.3; }
+.payment-entry-form .payment-field-required { color: var(--danger, #b44336); font-weight: 700; }
+.payment-entry-form .MuiInputLabel-root { display: none !important; }
+.payment-entry-form .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
 .payment-entry-form .MuiOutlinedInput-root:not(.MuiInputBase-multiline) { height: 42px; min-height: 42px; }
 .payment-entry-form .MuiOutlinedInput-input { padding: 10px 14px; }
 .payment-entry-form .MuiAutocomplete-root .MuiOutlinedInput-root { padding: 0 38px 0 10px; }

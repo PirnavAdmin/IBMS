@@ -1065,3 +1065,73 @@
   .settings-charge-form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .settings-charge-dialog-actions.MuiDialogActions-root { padding: 12px 16px; }
 }
+
+/* Compact field sizing for Discount Configuration */
+.settings-discount-page .settings-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 240px));
+  gap: 12px 14px;
+  align-items: start;
+}
+.settings-discount-page .settings-preview {
+  grid-template-columns: repeat(2, minmax(0, 260px));
+  margin-top: 12px;
+}
+.settings-discount-page .settings-preview-input {
+  width: 100%;
+  max-width: 260px;
+  margin-top: 4px;
+}
+.settings-discount-page .settings-select-field {
+  gap: 4px;
+}
+.settings-discount-page .settings-select-field > label {
+  font-size: .78rem;
+}
+.settings-discount-page .MuiOutlinedInput-root:not(.MuiInputBase-multiline) {
+  height: 38px;
+  min-height: 38px;
+  border-radius: 8px;
+  font-size: .85rem;
+}
+.settings-discount-page .MuiOutlinedInput-input {
+  padding: 7px 12px;
+  font-size: .85rem;
+}
+.settings-discount-page .settings-select-field .MuiSelect-select,
+.settings-discount-page .MuiTextField-root .MuiSelect-select {
+  padding: 7px 32px 7px 12px;
+  min-height: 0;
+  font-size: .85rem;
+}
+.settings-discount-page .MuiInputLabel-outlined.MuiInputLabel-sizeSmall:not(.MuiInputLabel-shrink) {
+  font-size: .84rem;
+  transform: translate(12px, 8px) scale(1);
+}
+.settings-discount-page .MuiFormHelperText-root {
+  margin: 3px 2px 0;
+  font-size: .73rem;
+  line-height: 1.3;
+}
+.settings-discount-page .MuiInputAdornment-root .MuiTypography-root {
+  font-size: .84rem;
+}
+.settings-discount-page .settings-table td .MuiTextField-root {
+  width: 92px;
+}
+.settings-discount-page .settings-table td .MuiOutlinedInput-root:not(.MuiInputBase-multiline) {
+  height: 34px;
+  min-height: 34px;
+}
+.settings-discount-page .settings-table td .MuiOutlinedInput-input {
+  padding: 5px 8px;
+  font-size: .82rem;
+}
+@media (max-width: 760px) {
+  .settings-discount-page .settings-form-grid,
+  .settings-discount-page .settings-preview {
+    grid-template-columns: 1fr;
+  }
+  .settings-discount-page .settings-preview-input {
+    max-width: 100%;
+  }
+}
