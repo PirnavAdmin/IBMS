@@ -1,16 +1,21 @@
 import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
+import ListSubheader from '@mui/material/ListSubheader';
 import { DateRangeFilter } from '../DateRangeFilter';
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 import Refresh from '@mui/icons-material/Refresh';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
+import Search from '@mui/icons-material/Search';
 import { defaultDashboardFilters } from '../../pages/Dashboard/dashboardModel';
 import { dashboardPeriods } from '../../pages/Dashboard/dashboardPeriods';
 
 export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, currencies = [], currency = '' }) => {
   const currencyLabelId = useId();
   const periodLabelId = useId();
+  const [currencySearch, setCurrencySearch] = useState('');
+  const currencySearchRef = useRef(null);
+  const visibleCurrencies = currencies.filter(code => code.toLowerCase().includes(currencySearch.trim().toLowerCase()));
   const periods = dashboardPeriods();
   const selectedPeriod = periods.find(period => period.start === values.start && period.end === values.end)?.id || 'custom';
   const selectPeriod = id => {
@@ -56,15 +61,34 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           renderValue={value => value || <span className="premium-currency-placeholder">Select currency</span>}
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
+          onOpen={() => {
+            setCurrencySearch('');
+            requestAnimationFrame(() => currencySearchRef.current?.focus());
+          }}
           MenuProps={{
             PaperProps: { className: 'premium-currency-menu' },
             MenuListProps: { 'aria-label': 'Billing Currency options' },
             marginThreshold: 8,
           }}
         >
+          <ListSubheader className="premium-currency-search" onClick={event => event.stopPropagation()}>
+            <div className="premium-currency-search-field">
+              <Search aria-hidden="true" />
+              <input
+                ref={currencySearchRef}
+                type="search"
+                placeholder="Search currencies..."
+                aria-label="Search billing currencies"
+                value={currencySearch}
+                onChange={event => setCurrencySearch(event.target.value)}
+                onKeyDown={event => { if (event.key !== 'Escape') event.stopPropagation(); }}
+              />
+            </div>
+          </ListSubheader>
           <MenuItem value="" disabled>Select currency</MenuItem>
           {!currencies.length && <MenuItem value="" disabled>{isRefreshing ? 'Loading currencies...' : 'No currencies available'}</MenuItem>}
-          {currencies.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
+          {visibleCurrencies.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
+          {currencies.length > 0 && visibleCurrencies.length === 0 && <MenuItem disabled>No matching currencies</MenuItem>}
         </Select>
       </div>
     </div>

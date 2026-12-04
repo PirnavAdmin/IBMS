@@ -23,13 +23,14 @@ import { CURRENCY_CODES, isCurrencyEnabled } from '../../utils/currencies';
 import '../../styles/Dashboard.css';
 import '../../styles/DashboardPremium.css';
 const Notice = ({ children, retry, retryLabel = 'Retry' }) => <div className="premium-notice" role="alert"><span>{children}</span>{retry && <button type="button" onClick={retry}>{retryLabel}</button>}</div>;
-export const DashboardRecords = ({ title, query, allowed, rows, type, searchQuery = '', recent = true }) => {
+export const DashboardRecords = ({ title, query, allowed, rows, type, searchQuery = '', recent = true, currency = '' }) => {
   const term = searchQuery.trim().toLocaleLowerCase();
   const error = searchInputError(searchQuery);
   const visibleRows = filterDashboardRecords(rows, searchQuery);
   const recordLabel = `${recent ? 'recent ' : ''}${type}`;
   const RecordIcon = type === 'payments' ? PaymentsOutlined : ReceiptLongOutlined;
-  return <article className={`premium-panel premium-records premium-records-${type}${recent ? ' premium-records-recent' : ''}`}><header><div><h2><span className="premium-record-icon" aria-hidden="true"><RecordIcon /></span>{title}</h2></div>{allowed && <Link to={`/${type}`}>View all <ArrowForward fontSize="small" /></Link>}</header>
+  const listRoute = currency ? `/${type}?currency=${encodeURIComponent(currency)}` : `/${type}`;
+  return <article className={`premium-panel premium-records premium-records-${type}${recent ? ' premium-records-recent' : ''}`}><header><div><h2><span className="premium-record-icon" aria-hidden="true"><RecordIcon /></span>{title}</h2></div>{allowed && <Link to={listRoute}>View all <ArrowForward fontSize="small" /></Link>}</header>
   {!allowed ? <Notice>Your role does not have access to this module.</Notice> : query.isPending ? <div className="premium-empty" role="status">Loading records...</div> : query.isError ? <Notice retry={query.refetch}>{query.error.message}</Notice> : !visibleRows.length ? <div className="premium-empty" role="status">{error || (term ? `No ${recordLabel} match your search.` : `No ${recordLabel} found.`)}</div> : <div className={`premium-table-scroll ibms-table-frame${recent ? ' premium-recent-table-scroll' : ''}`}><table className={recent ? 'premium-recent-table' : undefined}>{recent && <colgroup><col /><col /><col /><col /></colgroup>}<thead><tr><th>Record / Customer</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>{visibleRows.map(row => <tr key={row.id}><td><Link to={`/${type}/${row.id}`}>{(type === 'payments' ? row.paymentNumber : row.invoiceNumber) || `#${row.id}`}</Link><small>{row.customerName || row.customer?.name || 'Customer name unavailable'}</small></td><td>{displayDate(row.invoiceDate || row.paymentDate)}</td><td>{money(type === 'invoices' ? row.totalAmount : row.amount, row.currency)}</td><td><span className={`premium-status status-${row.status?.toLowerCase().replaceAll(' ', '-')}`} title={row.status || ''}>{row.status}</span></td></tr>)}</tbody></table></div>}
 </article>;
 };
@@ -42,7 +43,7 @@ export const DashboardSearchResults = ({ invoices, payments, invoicesAllowed, pa
   const paymentCount = filterDashboardRecords(paymentRows, searchQuery).length;
   return <section id="dashboard-search-results" className="premium-search-results" aria-label="Search results">
     <header className="premium-search-heading"><div><h2>Search results</h2><p role="status">{error || (pending ? 'Searching records…' : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} · ${paymentCount} ${paymentCount === 1 ? 'payment' : 'payments'}`)}{!error && !pending && ' in the selected date range and currency.'}</p></div><button type="button" onClick={onClear}>Clear search</button></header>
-    {!error && <div className="premium-details"><DashboardRecords title="Invoices" query={invoices} allowed={invoicesAllowed} rows={invoiceRows} type="invoices" searchQuery={searchQuery} recent={false} /><DashboardRecords title="Payments" query={payments} allowed={paymentsAllowed} rows={paymentRows} type="payments" searchQuery={searchQuery} recent={false} /></div>}
+    {!error && <div className="premium-details"><DashboardRecords title="Invoices" query={invoices} allowed={invoicesAllowed} rows={invoiceRows} type="invoices" searchQuery={searchQuery} recent={false} currency={currency} /><DashboardRecords title="Payments" query={payments} allowed={paymentsAllowed} rows={paymentRows} type="payments" searchQuery={searchQuery} recent={false} currency={currency} /></div>}
   </section>;
 };
 export const Dashboard = () => {
@@ -107,7 +108,7 @@ export const Dashboard = () => {
     </>}
     {actions.length > 0 && <section className="premium-actions"><header><h2>Quick Actions</h2></header><div>{actions.map(action => { const Icon = action.icon; return <Link key={action.route} className={`dashboard-clickable-card premium-action-${action.tone}`} to={action.route}><i aria-hidden="true"><Icon /></i><strong>{action.title}</strong></Link>; })}</div></section>}
     {!loading && result.data && !result.error && <><section className="premium-analytics">{invoiceReady && paymentReady ? <RevenueChart data={result.data.revenue} currency={currency} summary={result.data.summary} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Revenue Trend</h2></header><div className="premium-empty">Both invoice and payment sources are required for this comparison. Retry the unavailable source above.</div></article>}{invoiceReady ? <OutstandingAging key={`${currency}:${filters.start}:${filters.end}:${refreshCount}`} data={result.data.aging} currency={currency} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Outstanding Aging</h2></header><div className="premium-empty">Invoice balances are unavailable. Retry the invoice source above.</div></article>}</section></>}
-    {!loading && <section className="premium-details"><DashboardRecords title="Recent Payments" query={payments} allowed={paymentsAllowed} rows={result.data?.payments || []} type="payments" searchQuery={recordsSearch} /><DashboardRecords title="Recent Invoices" query={invoices} allowed={invoicesAllowed} rows={result.data?.invoices || []} type="invoices" searchQuery={recordsSearch} /></section>}
+    {!loading && <section className="premium-details"><DashboardRecords title="Recent Payments" query={payments} allowed={paymentsAllowed} rows={result.data?.payments || []} type="payments" searchQuery={recordsSearch} currency={currency} /><DashboardRecords title="Recent Invoices" query={invoices} allowed={invoicesAllowed} rows={result.data?.invoices || []} type="invoices" searchQuery={recordsSearch} currency={currency} /></section>}
     </>}
     <FeedbackSnackbar message={refreshNotice} onClose={() => setRefreshNotice('')} />
   </main></div>;
