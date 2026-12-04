@@ -17,9 +17,9 @@ import { DashboardSkeleton } from '../../components/dashboard/DashboardStates';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { useDashboard } from '../../hooks/useDashboard';
 import { hasPermission } from '../../utils/permissionUtils';
-import { billingInsights, defaultDashboardFilters, filterDashboardRecords, money, selectDashboardCurrency } from './dashboardModel';
+import { billingInsights, defaultDashboardFilters, filterDashboardRecords, money, recentDashboardRecords } from './dashboardModel';
 import { searchInputError } from '../../utils/search';
-import { billingCurrencies } from '../../utils/currencies';
+import { CURRENCY_CODES, isCurrencyEnabled } from '../../utils/currencies';
 import '../../styles/Dashboard.css';
 import '../../styles/DashboardPremium.css';
 const Notice = ({ children, retry, retryLabel = 'Retry' }) => <div className="premium-notice" role="alert"><span>{children}</span>{retry && <button type="button" onClick={retry}>{retryLabel}</button>}</div>;
@@ -35,13 +35,13 @@ export const DashboardRecords = ({ title, query, allowed, rows, type, searchQuer
 };
 export const DashboardSearchResults = ({ invoices, payments, invoicesAllowed, paymentsAllowed, currency, searchQuery, onClear }) => {
   const error = searchInputError(searchQuery);
-  const invoiceRows = invoicesAllowed && !invoices.isError ? (invoices.data || []).filter(row => row.currency === currency) : [];
-  const paymentRows = paymentsAllowed && !payments.isError ? (payments.data || []).filter(row => row.currency === currency) : [];
+  const invoiceRows = invoicesAllowed && !invoices.isError ? (currency ? (invoices.data || []).filter(row => row.currency === currency) : (invoices.data || [])) : [];
+  const paymentRows = paymentsAllowed && !payments.isError ? (currency ? (payments.data || []).filter(row => row.currency === currency) : (payments.data || [])) : [];
   const pending = (invoicesAllowed && invoices.isPending) || (paymentsAllowed && payments.isPending);
   const invoiceCount = filterDashboardRecords(invoiceRows, searchQuery).length;
   const paymentCount = filterDashboardRecords(paymentRows, searchQuery).length;
   return <section id="dashboard-search-results" className="premium-search-results" aria-label="Search results">
-    <header className="premium-search-heading"><div><h2>Search results</h2><p role="status">{error || (pending ? 'Searching records…' : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} · ${paymentCount} ${paymentCount === 1 ? 'payment' : 'payments'}`)}{!error && !pending && ' in the selected date range and currency.'}</p></div><button type="button" onClick={onClear}>Clear search</button></header>
+    <header className="premium-search-heading"><div><h2>Search results</h2><p role="status">{error || (pending ? 'Searching records…' : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} · ${paymentCount} ${paymentCount === 1 ? 'payment' : 'payments'}`)}{!error && !pending && (currency ? ' in the selected date range and currency.' : ' in the selected date range.')}</p></div><button type="button" onClick={onClear}>Clear search</button></header>
     {!error && <div className="premium-details"><DashboardRecords title="Invoices" query={invoices} allowed={invoicesAllowed} rows={invoiceRows} type="invoices" searchQuery={searchQuery} recent={false} /><DashboardRecords title="Payments" query={payments} allowed={paymentsAllowed} rows={paymentRows} type="payments" searchQuery={searchQuery} recent={false} /></div>}
   </section>;
 };
@@ -77,16 +77,25 @@ export const Dashboard = () => {
   };
 
   const user = authApi.getCurrentUser();
-  const currencies = billingCurrencies([...(invoices.isError ? [] : invoices.data || []), ...(payments.isError ? [] : payments.data || [])]);
-  const currency = selectDashboardCurrency(currencies, filters.currency || '');
+  const currencies = CURRENCY_CODES.filter(isCurrencyEnabled);
+  const currency = currencies.includes(filters.currency) ? filters.currency : '';
   const result = useMemo(() => {
     if (!currency) return { data: null };
     try { return { data: billingInsights(invoices.isError ? [] : invoices.data || [], payments.isError ? [] : payments.data || [], currency) }; }
     catch (error) { return { error }; }
   }, [invoices.data, payments.data, invoices.isError, payments.isError, currency]);
+  const recentPayments = useMemo(
+    () => (paymentsAllowed && !payments.isError ? (result.data?.payments || recentDashboardRecords(payments.data || [], currency, 'paymentDate')) : []),
+    [paymentsAllowed, payments.isError, payments.data, result.data, currency]
+  );
+  const recentInvoices = useMemo(
+    () => (invoicesAllowed && !invoices.isError ? (result.data?.invoices || recentDashboardRecords(invoices.data || [], currency, 'invoiceDate')) : []),
+    [invoicesAllowed, invoices.isError, invoices.data, result.data, currency]
+  );
   const loading = (invoicesAllowed && invoices.isPending) || (paymentsAllowed && payments.isPending);
   const invoiceReady = invoicesAllowed && invoices.isSuccess;
   const paymentReady = paymentsAllowed && payments.isSuccess;
+  const hasAnyBillingRecords = Boolean((invoiceReady && invoices.data?.length) || (paymentReady && payments.data?.length));
   const actions = [
     { title: 'Create Invoice', route: '/invoices/new', icon: Add, tone: 'invoice', permission: 'invoices.create' },
     { title: 'Record Payment', route: '/payments/new', icon: PaymentsOutlined, tone: 'payment', permission: 'payments.create' },
@@ -103,11 +112,11 @@ export const Dashboard = () => {
       {!paymentsAllowed ? <Notice>Payment analytics are unavailable for your role.</Notice> : payments.isError && <Notice retry={payments.refetch}>Payment data could not be loaded. {payments.error.message}</Notice>}
       {result.error && <Notice retry={handleRefresh}>{result.error.message}</Notice>}
       {result.data && !result.error && <section className="premium-kpis" aria-label="Billing summary">{result.data.summary.map(stat => <StatCard key={stat.id} filters={filters} data={(stat.id === 'paid' ? paymentReady : invoiceReady) ? stat : { ...stat, value: null, meta: 'Source unavailable - retry above' }} />)}</section>}
-      {!currency && (invoiceReady || paymentReady) && <div className="premium-empty premium-panel">No billing activity in this date range. Choose another range or create your first record.</div>}
+      {!currency && (invoiceReady || paymentReady) && <div className="premium-empty premium-panel">{hasAnyBillingRecords ? 'Select a billing currency to view dashboard totals and analytics.' : 'No billing activity in this date range. Choose another range or create your first record.'}</div>}
     </>}
     {actions.length > 0 && <section className="premium-actions"><header><h2>Quick Actions</h2></header><div>{actions.map(action => { const Icon = action.icon; return <Link key={action.route} className={`dashboard-clickable-card premium-action-${action.tone}`} to={action.route}><i aria-hidden="true"><Icon /></i><strong>{action.title}</strong></Link>; })}</div></section>}
     {!loading && result.data && !result.error && <><section className="premium-analytics">{invoiceReady && paymentReady ? <RevenueChart data={result.data.revenue} currency={currency} summary={result.data.summary} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Revenue Trend</h2></header><div className="premium-empty">Both invoice and payment sources are required for this comparison. Retry the unavailable source above.</div></article>}{invoiceReady ? <OutstandingAging key={`${currency}:${filters.start}:${filters.end}:${refreshCount}`} data={result.data.aging} currency={currency} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Outstanding Aging</h2></header><div className="premium-empty">Invoice balances are unavailable. Retry the invoice source above.</div></article>}</section></>}
-    {!loading && <section className="premium-details"><DashboardRecords title="Recent Payments" query={payments} allowed={paymentsAllowed} rows={result.data?.payments || []} type="payments" searchQuery={recordsSearch} /><DashboardRecords title="Recent Invoices" query={invoices} allowed={invoicesAllowed} rows={result.data?.invoices || []} type="invoices" searchQuery={recordsSearch} /></section>}
+    {!loading && <section className="premium-details"><DashboardRecords title="Recent Payments" query={payments} allowed={paymentsAllowed} rows={recentPayments} type="payments" searchQuery={recordsSearch} /><DashboardRecords title="Recent Invoices" query={invoices} allowed={invoicesAllowed} rows={recentInvoices} type="invoices" searchQuery={recordsSearch} /></section>}
     </>}
     <FeedbackSnackbar message={refreshNotice} onClose={() => setRefreshNotice('')} />
   </main></div>;

@@ -53,6 +53,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           displayEmpty
           fullWidth
           size="small"
+          renderValue={value => value || (!currencies.length ? (isRefreshing ? 'Loading currencies...' : 'No currencies available') : <span className="premium-currency-placeholder">Select currency</span>)}
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
           MenuProps={{
@@ -61,6 +62,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
             marginThreshold: 8,
           }}
         >
+          {currencies.length > 0 && <MenuItem value="" disabled>Select currency</MenuItem>}
           {!currencies.length && <MenuItem value="" disabled>{isRefreshing ? 'Loading currencies...' : 'No currencies available'}</MenuItem>}
           {currencies.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
         </Select>

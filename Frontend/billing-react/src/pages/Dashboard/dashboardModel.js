@@ -32,6 +32,13 @@ export async function collectPages(load, signal, limit = 2000) {
   if (rows.length !== first.totalCount || new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Incomplete billing response. Refresh and try again.');
   return rows;
 }
+export function recentDashboardRecords(rows = [], currency = '', dateKey = 'paymentDate', limit = 6) {
+  const scoped = currency ? rows.filter(row => row.currency === currency) : [...rows];
+  return scoped
+    .sort((a, b) => String(b[dateKey] || '').localeCompare(String(a[dateKey] || '')) || (b.id - a.id))
+    .slice(0, limit);
+}
+
 export function billingInsights(invoices, payments, currency, now = new Date()) {
   validateBillingRecords(invoices, 'invoices');
   validateBillingRecords(payments, 'payments');
@@ -64,7 +71,7 @@ export function billingInsights(invoices, payments, currency, now = new Date()) 
   const buckets = agingLabels.map(label => ({ label, value: 0 }));
   outstanding.forEach(row => { buckets[agingIndex(row, now)].value += row.balanceAmount; });
   buckets.forEach(row => { row.value = roundMoney(row.value); });
-  return { summary, revenue: [...months.values()].map(row => ({ ...row, invoiced: roundMoney(row.invoiced), collected: roundMoney(row.collected) })).sort((a, b) => a.label.localeCompare(b.label)), aging: buckets, invoices: [...selected].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.id - a.id).slice(0, 6), payments: payments.filter(row => row.currency === currency).slice(0, 6) };
+  return { summary, revenue: [...months.values()].map(row => ({ ...row, invoiced: roundMoney(row.invoiced), collected: roundMoney(row.collected) })).sort((a, b) => a.label.localeCompare(b.label)), aging: buckets, invoices: recentDashboardRecords(selected, currency, 'invoiceDate'), payments: recentDashboardRecords(payments, currency, 'paymentDate') };
 }
 
 // Validate whole source before calculating; malformed records must never become zero totals.

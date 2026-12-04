@@ -441,6 +441,7 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 .premium-filters .premium-currency-select .MuiSelect-select {
   box-sizing: border-box; min-height: 0; padding: 8px 34px 8px 10px; line-height: 18px;
 }
+.premium-currency-placeholder { color: #806a55; }
 .premium-filters .premium-currency-select .MuiOutlinedInput-notchedOutline { border-color: #decfbb; }
 .premium-filters .premium-currency-select:hover .MuiOutlinedInput-notchedOutline { border-color: #ba9774; }
 .premium-filters .premium-currency-select.Mui-focused .MuiOutlinedInput-notchedOutline { border-width: 1px; border-color: #795137; }

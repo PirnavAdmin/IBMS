@@ -213,6 +213,8 @@ test('Dashboard navbar search finds older records, shows immediate results and c
   try {
     ui = await mount(<QueryClientProvider client={client}><Dashboard /></QueryClientProvider>);
     await settle();
+    await act(async () => Simulate.mouseDown(ui.host.querySelector('[role="combobox"][aria-label="Billing Currency"]'), { button: 0 }));
+    await click([...document.querySelectorAll('[role="option"]')].find(node => node.getAttribute('data-value') === 'INR'));
     assert.ok(ui.host.querySelector('[aria-label="Billing summary"]'));
     const recentInvoices = [...ui.host.querySelectorAll('.premium-records')].find(node => node.querySelector('h2')?.textContent === 'Recent Invoices');
     assert.ok(recentInvoices);

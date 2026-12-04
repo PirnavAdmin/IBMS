@@ -276,7 +276,7 @@ test('quotation form retains the existing item controls and table layout',async(
  assert.match(source,/<SearchablePicker className="quote-product-picker" ariaLabel="Product or service"/);
  assert.match(source,/placeholder="Select product"/);
  assert.doesNotMatch(source,/placeholder="Search product or code"/);
- assert.match(source,/<td className="quote-item-discount"><input aria-label="Product discount"[^>]*readOnly value=\{!item\.productId \? '' : item\.discountAllowed && Number\(item\.discountRate\) > 0 \? `\$\{Number\(item\.discountRate\)\}%` : 'N\/A'\} \/><\/td>/);
+ assert.match(source,/<td className="quote-item-discount"><input aria-label="Product discount"[^>]*readOnly value=\{itemDiscountLabel\(item\)\} \/><\/td>/);
  assert.match(source,/discountAllowed = product\.discountAllowed === true \|\| product\.DiscountAllowed === true/);
  assert.match(source,/discountRate,\s*discountAmount: 0,\s*discountAllowed: discountAllowed && discountRate > 0/);
  assert.match(source,/if \(!product\) return patchItem\(index, \{ productId, quantity: productId \? 1 : 0 \}\)/);
@@ -479,4 +479,51 @@ test('quotation discount validation enforces invoice-level setting and charge bo
 
  const mgmtSource=await readFile(new URL('../src/pages/Quotations/QuotationManagement.jsx',import.meta.url),'utf8');
  assert.match(mgmtSource,/await validateQuotationDiscounts\(q\.items,\s*q\.invoiceDiscount\)/);
+});
+
+test('saved quotation edits preserve product discount percentage and restore extra discounts instead of showing N/A',async()=>{
+ const savedPct=normalizeQuotation({
+  id:5,customerId:2,subtotal:1000,discountAmount:100,taxAmount:162,totalAmount:1062,
+  items:[{id:11,productId:7,description:'Mouse',quantity:1,unitPrice:1000,discountType:'Percentage',discountRate:10,discountAmount:100,taxType:'GST',taxRate:18,totalAmount:1062}],
+ });
+ assert.equal(savedPct.items[0].discountAllowed,true);
+
+ const savedCombined=normalizeQuotation({
+  id:6,customerId:2,subtotal:1000,discountAmount:150,taxAmount:153,totalAmount:1003,
+  items:[{id:12,productId:7,description:'Mouse',quantity:1,unitPrice:1000,discountType:'Fixed',discountRate:150,discountAmount:150,taxType:'GST',taxRate:18,totalAmount:1003}],
+ });
+ assert.equal(savedCombined.items[0].discountAllowed,true);
+
+ const formImports={
+  '../utils/quotationCalculations':{applyAdditionalDiscounts,applyAdditionalTaxes,currency,lineTotals,quotationTotals},
+  '../utils/quotationValidation':{validateQuotation},
+  './SearchablePicker':{SearchablePicker:()=>null},
+  './ThemedSelect':{ThemedSelect:props=>({type:'ThemedSelect',props})},
+  './ThemedDatePicker':{ThemedDatePicker:()=>null},
+  '../../../context/FormDraftContext':{useFormDraft:()=>({clear:()=>{}}),useDraftState:(_key,_slot,initial)=>[typeof initial==='function'?initial():initial,()=>{}]},
+  '@mui/material':{ListItemIcon:'ListItemIcon',Menu:'Menu',MenuItem:'MenuItem'},
+ };
+ const {QuotationForm,buildInitialQuotationDraft}=await load('../src/pages/Quotations/components/QuotationForm.jsx',formImports);
+ const products=[{id:'7',name:'Mouse',price:1000,taxCategory:'GST',taxRate:18,discountAllowed:true,discountPercentage:10}];
+
+ const pctTree=QuotationForm({initial:savedPct,products});
+ const pctInputs=[];
+ const collectInputs=node=>{if(!node||typeof node!=='object')return;if(node.type==='input')pctInputs.push(node.props);[node.props?.children].flat(Infinity).forEach(collectInputs);};
+ collectInputs(pctTree);
+ assert.equal(pctInputs.find(input=>input['aria-label']==='Product discount')?.value,'10%');
+
+ const draftCombined=buildInitialQuotationDraft(savedCombined,products);
+ assert.equal(draftCombined.form.items[0].discountType,'percentage');
+ assert.equal(draftCombined.form.items[0].discountRate,10);
+ assert.equal(draftCombined.form.items[0].discountAllowed,true);
+ assert.equal(draftCombined.extraDiscounts.length,1);
+ assert.equal(draftCombined.extraDiscounts[0].discountType,'fixed');
+ assert.equal(draftCombined.extraDiscounts[0].discountValue,'50');
+
+ const combinedTree=QuotationForm({initial:savedCombined,products});
+ const combinedInputs=[];
+ (function walk(node){if(!node||typeof node!=='object')return;if(node.type==='input')combinedInputs.push(node.props);[node.props?.children].flat(Infinity).forEach(walk);})(combinedTree);
+ assert.equal(combinedInputs.find(input=>input['aria-label']==='Product discount')?.value,'10%');
+ assert.equal(combinedInputs.find(input=>input['aria-label']==='Discount amount')?.value,'50');
+ assert.match(text(combinedTree),/₹150\.00/);
 });

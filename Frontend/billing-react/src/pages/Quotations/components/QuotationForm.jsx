@@ -33,27 +33,89 @@ export function quotationChargeSelection(configuredCharges, namePreset) {
   };
 }
 export function newQuotation() { const date = new Date().toISOString().slice(0, 10); const until = new Date(); until.setDate(until.getDate() + 30); return { customerId: '', quotationDate: date, validUntil: until.toISOString().slice(0, 10), reference: '', items: [emptyItem()], invoiceDiscount: { type: 'percentage', value: 0 }, charges: [], notes: 'Thank you for your business.', termsAndConditions: 'Goods once sold are subject to store policy.\nPlease check quantity and products before leaving the store.\nGST is applicable as per product category.\nKeep this invoice for returns and warranty claims.\nNo exchange or refund on opened products.' }; }
+export function buildInitialQuotationDraft(initial, products = []) {
+  const defaults = newQuotation();
+  const extraDiscounts = [];
+  const items = (initial?.items || defaults.items).map((rawItem, index) => {
+    const qty = Number.isFinite(Number(rawItem.quantity)) ? Math.trunc(Number(rawItem.quantity)) : rawItem.quantity;
+    const item = { ...rawItem, quantity: qty };
+    if (!item.productId) return item;
+
+    const product = products.find(p => String(p.id) === String(item.productId));
+    const catalogAllowed = product?.discountAllowed === true || product?.DiscountAllowed === true;
+    const rawCatalogRate = product?.discountPercentage ?? product?.discountPercent ?? product?.DiscountPercentage ?? product?.DiscountPercent;
+    const catalogRate = catalogAllowed && Number.isFinite(Number(rawCatalogRate)) ? Math.max(0, Number(rawCatalogRate)) : 0;
+    const savedRate = Number(item.discountRate || 0);
+    const savedAmount = Number(item.discountAmount || 0);
+
+    if (item.discountType === 'fixed') {
+      const fixedTotal = savedAmount > 0 ? savedAmount : savedRate;
+      if (fixedTotal > 0) {
+        const gross = Math.max(0, Number(item.quantity || 0)) * Math.max(0, Number(item.unitPrice || 0));
+        const catalogFixed = Math.round(Math.min(gross, (gross * catalogRate) / 100) * 100) / 100;
+        const extraFixed = Math.round((fixedTotal - catalogFixed) * 100) / 100;
+        if (extraFixed > 0.01) {
+          extraDiscounts.push({
+            id: `discount-restored-${item.id ?? index}`,
+            itemId: String(item.id),
+            discountType: 'fixed',
+            discountValue: String(extraFixed),
+          });
+          return {
+            ...item,
+            discountType: 'percentage',
+            discountRate: catalogRate,
+            discountAmount: 0,
+            discountAllowed: catalogRate > 0,
+          };
+        }
+        if (Math.abs(extraFixed) <= 0.01 && catalogRate > 0) {
+          return {
+            ...item,
+            discountType: 'percentage',
+            discountRate: catalogRate,
+            discountAmount: 0,
+            discountAllowed: true,
+          };
+        }
+        return {
+          ...item,
+          discountType: 'fixed',
+          discountRate: fixedTotal,
+          discountAmount: fixedTotal,
+          discountAllowed: true,
+        };
+      }
+    }
+
+    return {
+      ...item,
+      discountAllowed: Boolean(item.discountAllowed || savedRate > 0 || savedAmount > 0),
+    };
+  });
+
+  return {
+    form: {
+      ...defaults,
+      ...initial,
+      customerId: initial?.customerId || initial?.customer?.id || '',
+      items,
+    },
+    extraDiscounts,
+  };
+}
+
 export function QuotationForm({ initial, customers = [], products = [], configuredCharges = [], onSave, onCancel, onBack, onNotice, readOnly = false }) {
   const draftKey = `quotation:${initial?.id || 'new'}`;
   const draft = useFormDraft(draftKey);
   const cancel = () => { draft.clear(); onCancel?.(); };
-  const [form, setForm] = useDraftState(draftKey, 'form', () => {
-    const defaults = newQuotation();
-    return {
-      ...defaults,
-      ...initial,
-      customerId: initial?.customerId || initial?.customer?.id || '',
-      items: (initial?.items || defaults.items).map(item => ({
-        ...item,
-        quantity: Number.isFinite(Number(item.quantity)) ? Math.trunc(Number(item.quantity)) : item.quantity,
-      })),
-    };
-  }); const [errors, setErrors] = useState({});
+  const initialDraft = useMemo(() => buildInitialQuotationDraft(initial, products), [initial, products]);
+  const [form, setForm] = useDraftState(draftKey, 'form', () => initialDraft.form); const [errors, setErrors] = useState({});
   const [itemsActionsOpen, setItemsActionsOpen] = useState(false);
   const itemsActionsRef = useRef(null);
   useExclusiveDropdown(itemsActionsOpen, setItemsActionsOpen);
   const [taxRows, setTaxRows] = useDraftState(draftKey, 'taxRows', []);
-  const [discountRows, setDiscountRows] = useDraftState(draftKey, 'discountRows', []);
+  const [discountRows, setDiscountRows] = useDraftState(draftKey, 'discountRows', () => initialDraft.extraDiscounts);
   const hasSelectedProducts = form.items.some(item => Boolean(String(item.productId ?? '').trim()));
   const canUseItemActions = !readOnly && hasSelectedProducts;
   useEffect(() => { if (!canUseItemActions) setItemsActionsOpen(false); }, [canUseItemActions]);
@@ -118,7 +180,7 @@ export function QuotationForm({ initial, customers = [], products = [], configur
     const row = discountRows.find(item => item.id === rowId);
     if (!row) return;
     const next = { ...row, ...data };
-    if (data.itemId !== undefined && data.itemId) next.discountValue = '0';
+    if (data.itemId !== undefined && row.itemId && data.itemId !== row.itemId) next.discountValue = '0';
     setDiscountRows(rows => rows.map(item => item.id === rowId ? next : item));
   };
   const removeDiscountRow = rowId => setDiscountRows(rows => rows.filter(item => item.id !== rowId));
@@ -149,6 +211,18 @@ export function QuotationForm({ initial, customers = [], products = [], configur
     const product = products.find(candidate => String(candidate.id) === String(item.productId));
     return product?.hsnSac || product?.hsnSacCode || '';
   };
+  const itemDiscountLabel = item => {
+    if (!item.productId) return '';
+    const hasDiscount = item.discountAllowed || Number(item.discountRate) > 0 || Number(item.discountAmount) > 0;
+    if (!hasDiscount) return 'N/A';
+    if (item.discountType === 'fixed') {
+      const amount = Number(item.discountAmount || item.discountRate || 0);
+      return amount > 0 ? currency(amount) : 'N/A';
+    }
+    const rate = Number(item.discountRate || 0);
+    return rate > 0 ? `${rate}%` : 'N/A';
+  };
+  const previewDiscountedItems = useMemo(() => applyAdditionalDiscounts(form.items, discountRows), [form.items, discountRows]);
   const itemProductName = item => { const product = products.find(candidate => String(candidate.id) === String(item.productId)); return product?.name || product?.productName || item.productName || item.name || item.description || `Product ${form.items.indexOf(item) + 1}`; };
   const itemProductLabel = item => { const product = products.find(candidate => String(candidate.id) === String(item.productId)); const name = itemProductName(item); return product?.code ? `${name} (${product.code})` : name; };
   const itemProductSearchText = item => { const product = products.find(candidate => String(candidate.id) === String(item.productId)); return `${itemProductLabel(item)} ${product?.description || item.description || ''} ${product?.hsnSac || item.hsnSac || ''}`; };
@@ -168,14 +242,14 @@ export function QuotationForm({ initial, customers = [], products = [], configur
         <div className="quote-table-wrap ibms-table-frame"><table className="quote-items-table">
           <thead><tr><th>Product / Service <span className="quote-required" aria-hidden="true">*</span></th><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Unit Price</th><th>Discount (%)</th><th>Tax</th><th>Total</th><th>Remove</th></tr></thead>
           <tbody>{form.items.map((item, index) => {
-            const calc = lineTotals(item);
+            const calc = lineTotals(previewDiscountedItems[index] || item);
             return <tr key={item.id}>
               <td><SearchablePicker className="quote-product-picker" ariaLabel="Product or service" required disabled={readOnly} value={item.productId} onChange={productId => chooseProduct(index, productId)} items={products} getLabel={productLabel} getSearchText={product => `${productLabel(product)} ${product.description || ''} ${product.hsnSac || ''}`} placeholder="Select product" showSearchIcon={false} showDropdownIcon />{errors[`item-${index}`] && <small className="quote-error">{errors[`item-${index}`]}</small>}</td>
               <td className="quote-item-description"><input type="text" readOnly value={item.productId ? item.description || '' : ''} placeholder={item.productId ? "No description" : "From product"} title="Description comes from the selected product." aria-describedby="quotation-item-entry-help" aria-label="Product description" /></td>
               <td className="quote-item-hsn"><input type="text" readOnly value={itemHsnSac(item)} placeholder={item.productId ? 'N/A' : 'Auto-filled'} title="HSN/SAC comes from the selected product." aria-describedby="quotation-item-entry-help" aria-label="HSN/SAC" tabIndex={-1} /></td>
               <td><input className="quote-item-quantity" aria-label={`Quantity for item ${index + 1}`} min="0" step="1" type="number" placeholder="Qty" title="Enter a whole-number quantity." aria-describedby="quotation-item-entry-help" disabled={readOnly} value={item.quantity} onChange={event => patchItem(index, { quantity: event.target.value })} /></td>
               <td><input className="quote-item-unit-price" min="0" type="number" step="0.01" readOnly placeholder="Auto-filled" title="Unit price comes from the selected product." aria-describedby="quotation-item-entry-help" value={item.productId ? item.unitPrice : ''} aria-label="Unit price" /></td>
-              <td className="quote-item-discount"><input aria-label="Product discount" placeholder="Auto-filled" title="Discount comes from the selected product configuration." aria-describedby="quotation-item-entry-help" readOnly value={!item.productId ? '' : item.discountAllowed && Number(item.discountRate) > 0 ? `${Number(item.discountRate)}%` : 'N/A'} /></td>
+              <td className="quote-item-discount"><input aria-label="Product discount" placeholder="Auto-filled" title="Discount comes from the selected product configuration." aria-describedby="quotation-item-entry-help" readOnly value={itemDiscountLabel(item)} /></td>
               <td><input className="quote-item-tax" aria-label="Product tax" placeholder="Auto-filled" title="Tax comes from the selected product configuration." aria-describedby="quotation-item-entry-help" readOnly value={itemTaxLabel(item)} /></td>
               <td className="quote-item-total"><strong>{currency(calc.total)}</strong></td>
               <td className="quote-item-remove">{!readOnly && <button className="quote-icon-btn" aria-label="Remove item" onClick={() => patch({ items: form.items.filter((_, i) => i !== index) })}><DeleteOutline /></button>}</td>
