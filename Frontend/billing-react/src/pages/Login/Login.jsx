@@ -744,7 +744,7 @@ export const Login = () => {
               INVOICE MOCKUP
           ================================================== */}
 
-          <div className="billing-auth-inv-card">
+          <article className="billing-auth-inv-card" aria-label="Sample invoice preview">
 
             <div className="billing-auth-card-top">
 
@@ -756,47 +756,51 @@ export const Login = () => {
 
               </div>
 
-              <span className="billing-auth-card-inv-id">
-                INVOICE #0248
-              </span>
+              <div className="billing-auth-card-inv-meta">
+                <span className="billing-auth-card-inv-id">INVOICE #0248</span>
+                <span>ISSUED · 01 DEC 2026</span>
+              </div>
 
             </div>
 
-            <div className="billing-auth-card-lines">
+            <div className="billing-auth-card-parties">
+              <div>
+                <span className="billing-auth-card-label">BILLED TO</span>
+                <strong>Acme Technologies</strong>
+                <span> accounts@acme.com</span>
+              </div>
+              <span className="billing-auth-card-paid">PAID</span>
+            </div>
 
-              <div className="billing-auth-card-line l-long" />
+            <div className="billing-auth-card-items">
+              <div className="billing-auth-card-item billing-auth-card-item-head">
+                <span>DESCRIPTION</span><span>AMOUNT</span>
+              </div>
+              <div className="billing-auth-card-item">
+                <span><strong>Consulting services</strong><small>2 hours &times; &#8377;10,000</small></span>
+                <strong>&#8377;20,000</strong>
+              </div>
+              <div className="billing-auth-card-item">
+                <span><strong>Implementation</strong><small>One time</small></span>
+                <strong>&#8377;1,000</strong>
+              </div>
+            </div>
 
-              <div className="billing-auth-card-line l-med" />
-
-              <div className="billing-auth-card-line l-short" />
-
+            <div className="billing-auth-card-totals">
+              <div><span>Subtotal</span><span>&#8377;21,000</span></div>
+              <div><span>GST (18%)</span><span>&#8377;3,780</span></div>
+              <div className="billing-auth-card-due-date"><span>Due date</span><span>15 Dec 2026</span></div>
             </div>
 
             <div className="billing-auth-card-bottom">
-
               <div className="billing-auth-card-due-group">
-
-                <span className="billing-auth-card-due-lbl">
-                  Total due
-                </span>
-
+                <span className="billing-auth-card-due-lbl">TOTAL PAID</span>
+                <span className="billing-auth-card-small-note">Thank you for your business</span>
               </div>
-
-              <div className="billing-auth-card-amt-group">
-
-                <span className="billing-auth-card-amount">
-                  &#8377;24,500
-                </span>
-
-                <span className="billing-auth-card-status-pill">
-                  PAID
-                </span>
-
-              </div>
-
+              <span className="billing-auth-card-amount">&#8377;24,780</span>
             </div>
 
-          </div>
+          </article>
 
         </div>
 

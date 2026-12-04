@@ -472,6 +472,8 @@ export function CustomerListPage() {
                 select
                 size="small"
                 key={key}
+                className={`customer-filter-${key}`}
+                SelectProps={{ SelectDisplayProps: { title: params[key] ? option.values.find(([value]) => value === params[key])?.[1] : option.allLabel || "All" } }}
                 inputProps={{ "aria-label": `Filter customers by ${option.label.toLowerCase()}` }}
                 value={params[key] || ""}
                 onChange={(event) => change({ [key]: event.target.value, page: 1 })}

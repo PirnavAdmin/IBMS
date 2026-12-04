@@ -21,7 +21,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
   const reset = () => { onChange(defaultDashboardFilters()); };
 
   return <section className="premium-filters" aria-label="Dashboard filters">
-    <div className="premium-filter-field"><span>Date Range</span><DateRangeFilter startDate={values.start} endDate={values.end} onApply={({ startDate, endDate }) => onChange({ ...values, start: startDate, end: endDate })} dropdownIcon={<KeyboardArrowDown fontSize="small" />} /></div>
+    <div className="premium-filter-field"><span>Date Range</span><DateRangeFilter startDate={values.start} endDate={values.end} onApply={({ startDate, endDate }) => onChange({ ...values, start: startDate, end: endDate })} dropdownIcon={<KeyboardArrowDown fontSize="small" />} modal lockScroll /></div>
 
     <div className="premium-filter-field premium-period-field">
       <span id={periodLabelId}>Period</span>
@@ -53,6 +53,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           displayEmpty
           fullWidth
           size="small"
+          renderValue={value => value || <span className="premium-currency-placeholder">Select currency</span>}
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
           MenuProps={{
@@ -61,6 +62,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
             marginThreshold: 8,
           }}
         >
+          <MenuItem value="" disabled>Select currency</MenuItem>
           {!currencies.length && <MenuItem value="" disabled>{isRefreshing ? 'Loading currencies...' : 'No currencies available'}</MenuItem>}
           {currencies.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
         </Select>

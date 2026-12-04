@@ -59,20 +59,20 @@ export function validateTaxRate(rate) {
     return 'Tax rate must be a valid numeric value without alphabetic characters.';
   }
   if (/^-\d+(?:\.\d+)?$/.test(raw)) {
-    return 'Enter a percentage from 0 to 100.';
+    return 'Enter a percentage from 1 to 100.';
   }
   if (!/^\d+(?:\.\d+)?$/.test(raw)) {
-    return 'Enter a valid numeric tax rate from 0 to 100.';
+    return 'Enter a valid numeric tax rate from 1 to 100.';
   }
   if (raw.includes('.') && raw.split('.')[1].length > 2) {
     return 'Tax rate can have at most 2 decimal places.';
   }
   const numeric = Number(raw);
-  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100) {
-    return 'Enter a percentage from 0 to 100.';
+  if (!Number.isFinite(numeric) || numeric < 1 || numeric > 100) {
+    return 'Enter a percentage from 1 to 100.';
   }
   if (raw.split('.')[0].length > 3) {
-    return 'Enter a valid tax rate from 0 to 100.';
+    return 'Enter a valid tax rate from 1 to 100.';
   }
   return '';
 }
@@ -81,7 +81,7 @@ export function validateTaxRate(rate) {
 export function getLiveTaxRateError(rate) {
   const raw = String(rate ?? '').trim();
   if (!raw) return '';
-  if (/^\d{1,3}\.$/.test(raw) && Number(raw.slice(0, -1)) <= 100) {
+  if (/^\d{1,3}\.$/.test(raw) && Number(raw.slice(0, -1)) >= 1 && Number(raw.slice(0, -1)) <= 100) {
     return '';
   }
   return validateTaxRate(raw);

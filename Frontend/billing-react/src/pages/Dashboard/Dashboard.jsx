@@ -17,9 +17,9 @@ import { DashboardSkeleton } from '../../components/dashboard/DashboardStates';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { useDashboard } from '../../hooks/useDashboard';
 import { hasPermission } from '../../utils/permissionUtils';
-import { billingInsights, defaultDashboardFilters, filterDashboardRecords, money, selectDashboardCurrency } from './dashboardModel';
+import { billingInsights, defaultDashboardFilters, filterDashboardRecords, money } from './dashboardModel';
 import { searchInputError } from '../../utils/search';
-import { billingCurrencies } from '../../utils/currencies';
+import { CURRENCY_CODES, isCurrencyEnabled } from '../../utils/currencies';
 import '../../styles/Dashboard.css';
 import '../../styles/DashboardPremium.css';
 const Notice = ({ children, retry, retryLabel = 'Retry' }) => <div className="premium-notice" role="alert"><span>{children}</span>{retry && <button type="button" onClick={retry}>{retryLabel}</button>}</div>;
@@ -77,8 +77,8 @@ export const Dashboard = () => {
   };
 
   const user = authApi.getCurrentUser();
-  const currencies = billingCurrencies([...(invoices.isError ? [] : invoices.data || []), ...(payments.isError ? [] : payments.data || [])]);
-  const currency = selectDashboardCurrency(currencies, filters.currency || '');
+  const currencies = CURRENCY_CODES.filter(isCurrencyEnabled);
+  const currency = currencies.includes(filters.currency) ? filters.currency : '';
   const result = useMemo(() => {
     if (!currency) return { data: null };
     try { return { data: billingInsights(invoices.isError ? [] : invoices.data || [], payments.isError ? [] : payments.data || [], currency) }; }
@@ -103,7 +103,7 @@ export const Dashboard = () => {
       {!paymentsAllowed ? <Notice>Payment analytics are unavailable for your role.</Notice> : payments.isError && <Notice retry={payments.refetch}>Payment data could not be loaded. {payments.error.message}</Notice>}
       {result.error && <Notice retry={handleRefresh}>{result.error.message}</Notice>}
       {result.data && !result.error && <section className="premium-kpis" aria-label="Billing summary">{result.data.summary.map(stat => <StatCard key={stat.id} filters={filters} data={(stat.id === 'paid' ? paymentReady : invoiceReady) ? stat : { ...stat, value: null, meta: 'Source unavailable - retry above' }} />)}</section>}
-      {!currency && (invoiceReady || paymentReady) && <div className="premium-empty premium-panel">No billing activity in this date range. Choose another range or create your first record.</div>}
+      {!currency && (invoiceReady || paymentReady) && <div className="premium-empty premium-panel">Select a billing currency to view dashboard totals and analytics.</div>}
     </>}
     {actions.length > 0 && <section className="premium-actions"><header><h2>Quick Actions</h2></header><div>{actions.map(action => { const Icon = action.icon; return <Link key={action.route} className={`dashboard-clickable-card premium-action-${action.tone}`} to={action.route}><i aria-hidden="true"><Icon /></i><strong>{action.title}</strong></Link>; })}</div></section>}
     {!loading && result.data && !result.error && <><section className="premium-analytics">{invoiceReady && paymentReady ? <RevenueChart data={result.data.revenue} currency={currency} summary={result.data.summary} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Revenue Trend</h2></header><div className="premium-empty">Both invoice and payment sources are required for this comparison. Retry the unavailable source above.</div></article>}{invoiceReady ? <OutstandingAging key={`${currency}:${filters.start}:${filters.end}:${refreshCount}`} data={result.data.aging} currency={currency} invoices={invoices.data} /> : <article className="premium-panel"><header><h2>Outstanding Aging</h2></header><div className="premium-empty">Invoice balances are unavailable. Retry the invoice source above.</div></article>}</section></>}

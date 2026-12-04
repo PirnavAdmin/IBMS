@@ -82,7 +82,7 @@
 .hero-trust-bar { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: #7D6E66; }
 .trust-heart { font-size: 1rem; }
 /* Hero Visual Mockup */
-.hero-mockup-wrapper { position: relative; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; align-items: center; width: 100%; }
+.hero-mockup-wrapper { position: relative; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
 .hero-card-invoice { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1.5px solid #E7D8CB; border-radius: 20px; padding: 24px; box-shadow: 0 20px 48px -10px rgba(88, 36, 7, 0.12), 0 0 0 1px rgba(154, 79, 47, 0.05); width: 100%; max-width: 380px; box-sizing: border-box; position: relative; z-index: 1; transition: transform 0.3s; }
 .hero-card-invoice:hover { transform: translateY(-4px); }
 .mockup-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }

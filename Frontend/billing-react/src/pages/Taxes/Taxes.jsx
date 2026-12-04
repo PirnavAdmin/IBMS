@@ -214,7 +214,7 @@ function Preview() {
             </>
           ) : (
             <p className="tax-error">
-              Enter an amount from 0 to 1 trillion and a rate from 0 to 100%.
+              Enter an amount from 0 to 1 trillion and a rate from 1 to 100%.
             </p>
           )}
         </div>

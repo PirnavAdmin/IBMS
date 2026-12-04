@@ -349,7 +349,7 @@
 @media screen {
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table {
     width: 100%;
-    min-width: 900px;
+    min-width: 1080px;
     table-layout: fixed;
   }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th {
@@ -371,12 +371,13 @@
   }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(1) { width: 16%; }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(2) { width: 10%; }
-  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(3) { width: 17%; }
-  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(4) { width: 17%; }
-  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(5) { width: 9%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(3) { width: 16%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(4) { width: 14%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(5) { width: 15%; }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(6) { width: 12%; }
-  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(7) { width: 12%; }
-  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(8) { width: 7%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(7) { width: 11%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table th:nth-child(8) { width: 6%; }
+  .app-layout .payments-page .payment-list-table[data-table-scroll-header] > table td:nth-child(5) { white-space: normal; overflow-wrap: anywhere; }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] :is(th, td):last-child { text-align: center; }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] .MuiTableSortLabel-root { max-width: 100%; white-space: normal; }
   .app-layout .payments-page .payment-list-table[data-table-scroll-header] .MuiTableSortLabel-icon { font-size: 16px; margin-inline: 2px; }

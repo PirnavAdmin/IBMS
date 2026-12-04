@@ -207,6 +207,24 @@ export const creditNoteService = {
     return request(async () => unwrapList(await apiClient.get(creditNotesPath, { params: query })));
   },
 
+  async getPreviouslyRefundedAmount(invoiceId) {
+    return request(async () => {
+      const pageSize = 100;
+      let page = 1;
+      let totalCount = 0;
+      let refunded = 0;
+      do {
+        const result = await this.list({ invoiceId, page, pageSize });
+        totalCount = result.totalCount;
+        refunded += result.items
+          .filter((note) => ['Issued', 'Partially Refunded'].includes(note.status))
+          .reduce((sum, note) => sum + Math.max(0, Number(note.refunded) || 0), 0);
+        page += 1;
+      } while ((page - 1) * pageSize < totalCount);
+      return roundCurrency(refunded);
+    });
+  },
+
   async get(id) {
     return request(async () => mapDetail(unwrap(await apiClient.get(`${creditNotesPath}/${id}`))));
   },

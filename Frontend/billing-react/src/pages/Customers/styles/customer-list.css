@@ -1528,6 +1528,19 @@
   max-width: 145px;
 }
 
+.customers-page .customer-filter-taxRegistration .MuiOutlinedInput-root {
+  height: 40px;
+  min-height: 40px;
+}
+
+.customers-page .customer-filter-taxRegistration .MuiSelect-select {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
 .customers-page .customer-stat {
   min-width: 0;
 }
