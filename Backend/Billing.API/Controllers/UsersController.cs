@@ -113,16 +113,17 @@ public class UsersController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request)
     {
+        var callerUserId = GetCallerUserId();
+        var existingUser = await _userService.GetUserByIdAsync(id);
+        if (existingUser == null)
+        {
+            return NotFound(new { success = false, message = "User not found." });
+        }
+
         if (!User.IsInRole("SuperAdmin"))
         {
             var callerTenantId = GetCallerTenantId();
-            var existing = await _userService.GetUserByIdAsync(id);
-            if (existing == null)
-            {
-                return NotFound(new { success = false, message = "User not found." });
-            }
-
-            if (existing.TenantId != callerTenantId)
+            if (!callerTenantId.HasValue || existingUser.TenantId != callerTenantId)
             {
                 return Forbid();
             }
@@ -133,6 +134,17 @@ public class UsersController : ControllerBase
             {
                 return BadRequest(new { success = false, message = "Tenant administrators cannot assign SuperAdmin role." });
             }
+        }
+
+        if (callerUserId.HasValue && callerUserId.Value == id &&
+            !string.IsNullOrWhiteSpace(request.Email) &&
+            !string.Equals(request.Email.Trim(), existingUser.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "Changing your own sign-in email requires current password and OTP verification via Profile Settings."
+            });
         }
 
         if (!string.IsNullOrWhiteSpace(request.Name))

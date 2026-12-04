@@ -347,4 +347,99 @@ public class AuthController : ControllerBase
             role = "SuperAdmin"
         });
     }
+
+    // PROFILE EMAIL CHANGE: STEP 1 - VERIFY CURRENT PASSWORD & SEND OTP TO NEW EMAIL
+    [Microsoft.AspNetCore.Authorization.Authorize]
+    [HttpPost("profile/email-change/request-otp")]
+    public async Task<IActionResult> RequestProfileEmailChangeOtp([FromBody] RequestProfileEmailChangeOtpRequest request)
+    {
+        var userIdClaim = User.FindFirst("UserId") ??
+                          User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier) ??
+                          User.FindFirst("sub");
+
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out var userId) || userId <= 0)
+        {
+            return Unauthorized(new { success = false, message = "User identifier claim not found in token." });
+        }
+
+        if (request == null || !ModelState.IsValid)
+        {
+            var firstError = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => e.ErrorMessage)
+                .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) ?? "Invalid request details.";
+            return BadRequest(new { success = false, message = firstError });
+        }
+
+        var (success, message, otp, _) = await _authService.RequestProfileEmailChangeOtpAsync(
+            userId,
+            request.NewEmail,
+            request.CurrentPassword);
+
+        if (!success || string.IsNullOrWhiteSpace(otp))
+        {
+            return BadRequest(new { success = false, message });
+        }
+
+        var normalizedTarget = request.NewEmail.Trim();
+        var body = $@"<div style=""font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:22px;border:1px solid #dccab7;border-radius:10px;background:#FFFDF9;""><h2 style=""color:#35231C;margin-top:0;"">Verify Your New Sign-In Email</h2><p style=""color:#574840;"">Use this 6-digit verification code to confirm changing your IBMS account email to <strong>{System.Net.WebUtility.HtmlEncode(normalizedTarget)}</strong>:</p><div style=""font-size:28px;font-weight:700;letter-spacing:6px;color:#795137;background:#F9F5EF;padding:12px 18px;border-radius:8px;text-align:center;margin:16px 0;"">{otp}</div><p style=""color:#7D6E66;font-size:13px;margin-bottom:0;"">This OTP expires in 10 minutes. If you did not request this change, change your password immediately.</p></div>";
+
+        try
+        {
+            await _emailService.SendPlatformEmailAsync(normalizedTarget, "IBMS Profile Email Change Verification OTP", body);
+        }
+        catch (Exception ex)
+        {
+            _authService.ClearProfileEmailChangeOtp(userId, normalizedTarget);
+            return BadRequest(new { success = false, message = $"Unable to deliver OTP to {normalizedTarget}: {ex.Message}" });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            message = $"A 6-digit verification OTP has been sent to {normalizedTarget}."
+        });
+    }
+
+    // PROFILE EMAIL CHANGE: STEP 2 - VERIFY OTP & SAVE NEW EMAIL
+    [Microsoft.AspNetCore.Authorization.Authorize]
+    [HttpPost("profile/email-change/confirm")]
+    public async Task<IActionResult> ConfirmProfileEmailChange([FromBody] ConfirmProfileEmailChangeRequest request)
+    {
+        var userIdClaim = User.FindFirst("UserId") ??
+                          User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier) ??
+                          User.FindFirst("sub");
+
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out var userId) || userId <= 0)
+        {
+            return Unauthorized(new { success = false, message = "User identifier claim not found in token." });
+        }
+
+        if (request == null || !ModelState.IsValid)
+        {
+            var firstError = ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => e.ErrorMessage)
+                .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) ?? "Invalid verification details.";
+            return BadRequest(new { success = false, message = firstError });
+        }
+
+        var (success, message, profile) = await _authService.ConfirmProfileEmailChangeAsync(
+            userId,
+            request.NewEmail,
+            request.Otp,
+            request.Name);
+
+        if (!success || profile == null)
+        {
+            return BadRequest(new { success = false, message });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            message,
+            data = profile
+        });
+    }
 }
