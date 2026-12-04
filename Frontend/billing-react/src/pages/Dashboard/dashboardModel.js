@@ -2,6 +2,7 @@ import { searchInputError } from '../../utils/search.js';
 import { agingLabels, agingDays, agingIndex, roundMoney } from './dashboardAging.js';
 import { isCurrencyEnabled } from '../../utils/currencies.js';
 export const defaultDashboardFilters = () => ({ start: '', end: '' });
+export const defaultDashboardFiltersWithCurrency = () => ({ ...defaultDashboardFilters(), currency: 'INR' });
 export const selectDashboardCurrency = (currencies, selected) => {
   const enabled = currencies.filter(isCurrencyEnabled);
   return enabled.includes(selected) ? selected : enabled.includes('INR') ? 'INR' : enabled[0];
