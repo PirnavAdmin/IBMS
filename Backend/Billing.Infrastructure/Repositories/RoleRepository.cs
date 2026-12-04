@@ -248,6 +248,10 @@ public class RoleRepository : IRoleRepository
         await EnsureRoleWithPermissionsAsync("BillingManager", "Manages billing, invoices, quotations, payments, and customers", perms =>
             perms.Where(p => p.Module is "Billing" or "Invoices" or "Quotations" or "Payments" or "Customers" or "Products" or "CreditNotes" or "Reports" or "ExportJobs").ToList());
 
+        // Credit note approvers need to review notes without receiving the broader BillingManager access set.
+        await EnsureRoleWithPermissionsAsync("CreditNoteApprover", "View and approve credit notes without access to other billing modules", perms =>
+            perms.Where(p => p.Code is "creditnotes.view" or "creditnotes.approve").ToList());
+
         // Accountant
         await EnsureRoleWithPermissionsAsync("Accountant", "Manages payments, reports, invoices, and credit notes", perms =>
             perms.Where(p => p.Code is "invoices.view" or "quotations.view" or "payments.view" or "payments.create" or "payments.manage" or "payments.refund" or "creditnotes.view" or "reports.view" or "exportjobs.view" or "exportjobs.create" or "audit.view" or "audit.export").ToList());
