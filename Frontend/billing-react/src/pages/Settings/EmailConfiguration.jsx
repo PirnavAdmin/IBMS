@@ -109,6 +109,70 @@ export function detectEmailProviderInfo(email) {
   };
 }
 
+const APP_PASSWORD_GUIDES = {
+  Gmail: {
+    title: 'How to get a Gmail App Password',
+    steps: [
+      'Open your Google Account and go to Security -> How you sign in to Google -> 2-Step Verification (must be turned ON).',
+      'Scroll to the bottom and open App passwords (or search "App passwords" in the Google Account search bar).',
+      'Enter an app name (e.g., IBMS), click Create, and paste the 16-character code here (spaces are okay).'
+    ],
+    linkLabel: 'Open Google App Passwords',
+    linkUrl: 'https://myaccount.google.com/apppasswords'
+  },
+  Office365: {
+    title: 'How to get an Outlook / Microsoft App Password',
+    steps: [
+      'Sign in to Microsoft Account Security and open Advanced security options.',
+      'Turn Two-step verification ON if it is currently disabled.',
+      'Under App passwords, click Create a new app password and paste the generated password here.'
+    ],
+    linkLabel: 'Open Microsoft Security',
+    linkUrl: 'https://account.microsoft.com/security'
+  },
+  Yahoo: {
+    title: 'How to get a Yahoo Mail App Password',
+    steps: [
+      'Open Yahoo Account Info -> Account Security.',
+      'Enable 2-step verification, then click Generate app password (or Manage app passwords).',
+      'Enter IBMS as the app name, click Generate, and paste the password here.'
+    ],
+    linkLabel: 'Open Yahoo Security',
+    linkUrl: 'https://login.yahoo.com/account/security'
+  },
+  Zoho: {
+    title: 'How to get a Zoho Mail App Password',
+    steps: [
+      'Sign in to Zoho Accounts and go to Security -> App Passwords.',
+      'Click Generate New Password, label it IBMS, and paste the generated password here.'
+    ],
+    linkLabel: 'Open Zoho Accounts',
+    linkUrl: 'https://accounts.zoho.com/home#security/security_pwd'
+  },
+  Hostinger: {
+    title: 'How to get a Hostinger Email Password',
+    steps: [
+      'Open Hostinger hPanel -> Emails -> Manage your email domain.',
+      'Use your mailbox password (or reset it under Email Accounts) and paste it here.'
+    ],
+    linkLabel: '',
+    linkUrl: ''
+  },
+  Custom: {
+    title: 'How to get an App / Mailbox Password',
+    steps: [
+      'If you use Gmail or Outlook with 2-Step Verification, generate a dedicated 16-character App Password in Account Security -> App passwords (do not use your normal login password).',
+      'If you use a custom domain mailbox (cPanel, Hostinger, Zoho, or Google Workspace), enter the mailbox or App Password configured with your mail provider.'
+    ],
+    linkLabel: '',
+    linkUrl: ''
+  }
+};
+
+export function getAppPasswordGuide(provider) {
+  return APP_PASSWORD_GUIDES[provider] || APP_PASSWORD_GUIDES.Custom;
+}
+
 export function EmailConfiguration() {
   const user = useCurrentUser();
   const fallbackUserName = getDisplayName(user) || user?.name || user?.Name || 'Admin';
@@ -130,6 +194,7 @@ export function EmailConfiguration() {
   const [testRecipient, setTestRecipient] = useState('');
   const [testResult, setTestResult] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [showAppPasswordGuide, setShowAppPasswordGuide] = useState(false);
 
   // Simplified Form State (No SMTP host/port/username/provider dropdown/transport security exposed)
   const [formData, setFormData] = useState({
@@ -351,6 +416,7 @@ export function EmailConfiguration() {
   const openEditModal = () => {
     setFormErrors({});
     setShowPassword(false);
+    setShowAppPasswordGuide(!config?.hasPasswordConfigured);
     setFormData({
       fromName: config?.fromName || fallbackUserName,
       fromEmail: config?.fromEmail || registeredEmail || fallbackUserEmail,
@@ -363,6 +429,7 @@ export function EmailConfiguration() {
   const openEditModalForCustom = () => {
     setFormErrors({});
     setShowPassword(false);
+    setShowAppPasswordGuide(true);
     setFormData({
       fromName: config?.fromName || fallbackUserName,
       fromEmail: (customEmail && customEmail.toLowerCase() !== registeredEmail.toLowerCase()) ? customEmail : '',
@@ -650,49 +717,99 @@ export function EmailConfiguration() {
               disabled={saving}
             />
 
-            {!isDefaultCredentialsEmail && (
-              <TextField
-                label="App Password"
-                type={showPassword ? 'text' : 'password'}
-                value={formData.password}
-                onChange={(e) => {
-                  setFormData({ ...formData, password: e.target.value });
-                  setFormErrors((prev) => ({ ...prev, password: undefined, submit: undefined }));
-                }}
-                error={Boolean(formErrors.password)}
-                helperText={
-                  formErrors.password ||
-                  (isKeepingExistingPassword
-                    ? 'Leave blank to keep your currently saved App Password, or enter a new one to replace it.'
-                    : 'Required so customer emails literally show From: this email. For Gmail: Google Account -> Security -> 2-Step Verification -> App passwords.')
-                }
-                placeholder={isKeepingExistingPassword ? 'Leave blank to keep saved password' : '16-character App Password'}
-                size="small"
-                required={appPasswordRequired}
-                fullWidth
-                disabled={saving}
-                inputProps={{ 'aria-label': 'App Password' }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <Tooltip title="For Gmail or Outlook with 2-Step Verification, generate a dedicated App Password instead of your personal login password.">
-                        <IconButton size="small" edge="end" aria-label="App Password Info">
-                          <InfoOutlined fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <IconButton
-                        size="small"
-                        edge="end"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-                      </IconButton>
-                    </InputAdornment>
-                  )
-                }}
-              />
-            )}
+            {!isDefaultCredentialsEmail && (() => {
+              const guide = getAppPasswordGuide(modalDomainInfo.provider);
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <TextField
+                    label="App Password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={(e) => {
+                      setFormData({ ...formData, password: e.target.value });
+                      setFormErrors((prev) => ({ ...prev, password: undefined, submit: undefined }));
+                    }}
+                    error={Boolean(formErrors.password)}
+                    helperText={
+                      formErrors.password ||
+                      (isKeepingExistingPassword
+                        ? 'Leave blank to keep your currently saved App Password, or enter a new one to replace it.'
+                        : 'Required so customer emails literally show From: this email.')
+                    }
+                    placeholder={isKeepingExistingPassword ? 'Leave blank to keep saved password' : '16-character App Password'}
+                    size="small"
+                    required={appPasswordRequired}
+                    fullWidth
+                    disabled={saving}
+                    inputProps={{ 'aria-label': 'App Password' }}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip title="Click for step-by-step instructions on how to get an App Password">
+                            <IconButton
+                              size="small"
+                              edge="end"
+                              onClick={() => setShowAppPasswordGuide((prev) => !prev)}
+                              color={showAppPasswordGuide ? 'primary' : 'default'}
+                              aria-label="App Password Info"
+                              aria-expanded={showAppPasswordGuide}
+                            >
+                              <InfoOutlined fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <IconButton
+                            size="small"
+                            edge="end"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                          </IconButton>
+                        </InputAdornment>
+                      )
+                    }}
+                  />
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                    <Button
+                      type="button"
+                      size="small"
+                      onClick={() => setShowAppPasswordGuide((prev) => !prev)}
+                      sx={{ textTransform: 'none', px: 0.5, fontSize: '0.8rem' }}
+                    >
+                      {showAppPasswordGuide ? 'Hide App Password guide' : 'How to get an App Password?'}
+                    </Button>
+                  </div>
+
+                  {showAppPasswordGuide && (
+                    <Alert
+                      severity="info"
+                      icon={<InfoOutlined fontSize="small" />}
+                      sx={{ borderRadius: '8px', fontSize: '0.82rem', '& .MuiAlert-message': { width: '100%' } }}
+                    >
+                      <strong style={{ display: 'block', marginBottom: 6 }}>{guide.title}</strong>
+                      <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        {guide.steps.map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ol>
+                      {guide.linkUrl && (
+                        <div style={{ marginTop: 8 }}>
+                          <a
+                            href={guide.linkUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ fontWeight: 600, color: '#0369a1', textDecoration: 'underline' }}
+                          >
+                            {guide.linkLabel} &rarr;
+                          </a>
+                        </div>
+                      )}
+                    </Alert>
+                  )}
+                </div>
+              );
+            })()}
           </form>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>

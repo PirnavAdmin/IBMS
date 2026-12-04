@@ -7,6 +7,8 @@ const EMPTY_BRANDING = {
   sidebarLogoName: '',
   portalLogoUrl: '',
   portalLogoName: '',
+  appBrandName: '',
+  appBrandSubtitle: '',
 };
 
 function subscribe(listener) {
@@ -39,6 +41,8 @@ export function useAppBranding() {
         sidebarLogoName: parsed?.sidebarLogoName || '',
         portalLogoUrl: parsed?.portalLogoUrl || '',
         portalLogoName: parsed?.portalLogoName || '',
+        appBrandName: parsed?.appBrandName || '',
+        appBrandSubtitle: parsed?.appBrandSubtitle || '',
       };
     } catch {
       return EMPTY_BRANDING;
@@ -53,6 +57,8 @@ export function publishAppBranding(nextBranding) {
     sidebarLogoName: nextBranding?.sidebarLogoName || '',
     portalLogoUrl: nextBranding?.portalLogoUrl || '',
     portalLogoName: nextBranding?.portalLogoName || '',
+    appBrandName: nextBranding?.appBrandName || '',
+    appBrandSubtitle: nextBranding?.appBrandSubtitle || '',
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(payload));

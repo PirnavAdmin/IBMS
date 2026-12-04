@@ -244,4 +244,52 @@ public class QuotationCustomerDecisionTests
         Assert.Contains("Decision Already Recorded", secondContent.Content);
         Assert.Equal(QuotationStatus.Approved, q.Status);
     }
+
+    [Fact]
+    public async Task AppUrlResolver_PrefersActiveNonLoopbackRequestOriginForTeammateAndCustomerLinks()
+    {
+        Billing.Application.Common.AppUrlResolver.Configure("http://localhost:5271", "http://localhost:5271");
+
+        string? capturedBody = null;
+        var q = new Quotation
+        {
+            Id = 505,
+            TenantId = 2,
+            QuoteNumber = "QT-2026-0505",
+            Status = QuotationStatus.Draft,
+            CustomerId = 10,
+            ValidUntil = DateTime.UtcNow.AddDays(10),
+            TotalAmount = 1500m,
+            Customer = new Customer { Id = 10, Name = "Teammate Customer", Email = "customer@example.com", Currency = "INR" },
+            Items = new List<QuotationItem> { new() { Id = 1, Description = "Consulting", Quantity = 1, UnitPrice = 1500m, TotalAmount = 1500m } }
+        };
+
+        _mockQuotationRepo.Setup(r => r.GetByIdForUpdateAsync(505, 2)).ReturnsAsync(q);
+        _mockTenantRepo.Setup(r => r.GetByIdAsync(2)).ReturnsAsync(new Tenant { Id = 2, Name = "Acme Technologies" });
+        _mockEmail.Setup(e => e.SendEmailAsync(
+                "customer@example.com",
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<byte[]?>(),
+                It.IsAny<string?>()))
+            .Callback<string, string, string, byte[]?, string?>((_, _, body, _, _) => capturedBody = body)
+            .Returns(Task.CompletedTask);
+
+        using (Billing.Application.Common.AppUrlResolver.UseRequestUrls("https://acme-share.ngrok-free.app", "https://acme-share.ngrok-free.app"))
+        {
+            Assert.Equal("https://acme-share.ngrok-free.app", Billing.Application.Common.AppUrlResolver.GetFrontendBaseUrl());
+            Assert.Equal("https://acme-share.ngrok-free.app", Billing.Application.Common.AppUrlResolver.GetApiBaseUrl());
+
+            var res = await _service.SendQuotationAsync(505, 2, "acme-admin");
+            Assert.True(res.Success);
+        }
+
+        Assert.NotNull(capturedBody);
+        Assert.Contains("https://acme-share.ngrok-free.app/api/v1/quotations/public/decision", capturedBody);
+        Assert.DoesNotContain("localhost", capturedBody);
+        Assert.DoesNotContain("127.0.0.1", capturedBody);
+
+        // Once the request scope ends, localhost falls back to LAN/configured resolution cleanly.
+        Assert.DoesNotContain("acme-share.ngrok-free.app", Billing.Application.Common.AppUrlResolver.GetApiBaseUrl());
+    }
 }

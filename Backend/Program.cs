@@ -594,9 +594,43 @@ app.UseSwaggerUI(options =>
 // ============================================================
 // Middleware Pipeline
 // ============================================================
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+var forwardedOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.All
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
+
+app.Use(async (context, next) =>
+{
+    string? requestOrigin = null;
+    var forwardedHost = context.Request.Headers["X-Forwarded-Host"].FirstOrDefault()?.Split(',')[0].Trim();
+    if (!string.IsNullOrWhiteSpace(forwardedHost))
+    {
+        var forwardedProto = context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault()?.Split(',')[0].Trim();
+        var scheme = !string.IsNullOrWhiteSpace(forwardedProto) ? forwardedProto : context.Request.Scheme;
+        requestOrigin = $"{scheme}://{forwardedHost}".TrimEnd('/');
+    }
+    else if (context.Request.Host.HasValue)
+    {
+        requestOrigin = $"{context.Request.Scheme}://{context.Request.Host.Value}".TrimEnd('/');
+    }
+
+    var callerOrigin = Billing.Application.Common.AppUrlResolver.ExtractOrigin(context.Request.Headers.Origin.FirstOrDefault())
+        ?? Billing.Application.Common.AppUrlResolver.ExtractOrigin(context.Request.Headers.Referer.FirstOrDefault());
+
+    var nonLoopbackCaller = !Billing.Application.Common.AppUrlResolver.IsLoopbackOrigin(callerOrigin) ? callerOrigin : null;
+    var nonLoopbackRequest = !Billing.Application.Common.AppUrlResolver.IsLoopbackOrigin(requestOrigin) ? requestOrigin : null;
+
+    var effectiveFrontend = nonLoopbackCaller ?? nonLoopbackRequest;
+    var effectiveApi = nonLoopbackRequest ?? nonLoopbackCaller;
+
+    Billing.Application.Common.AppUrlResolver.RecordObservedPublicUrls(effectiveFrontend, effectiveApi);
+    using (Billing.Application.Common.AppUrlResolver.UseRequestUrls(effectiveFrontend, effectiveApi))
+    {
+        await next();
+    }
 });
 
 app.UseCors("AllowAll");

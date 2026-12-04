@@ -13,6 +13,7 @@ import { apiClient, templateApi } from 'billing-api-client';
 import { Taxes } from '../src/pages/Taxes/Taxes';
 import { DiscountConfiguration } from '../src/pages/Settings/DiscountConfiguration';
 import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
+import { BrandingSettings } from '../src/pages/InvoiceTemplates/InvoiceTemplates';
 
 function setInputValue(el, value) {
   const proto = el.ownerDocument?.defaultView?.HTMLInputElement?.prototype || globalThis.HTMLInputElement?.prototype;
@@ -262,9 +263,48 @@ test('ProfileSettings supports modifying sidebar and portal logos without changi
     assert.equal(lastPatch.logoUrl, undefined, 'Portal upload must not overwrite invoice logo');
     assert.equal(currentBranding.logoUrl, '/template-assets/pirnav.png');
 
+    // Existing brand name & subtitle are shown in read mode before clicking Edit Brand Name
+    assert.equal(v.host.querySelector('[data-testid="active-brand-name"]')?.textContent, 'IBMS');
+    assert.equal(
+      v.host.querySelector('[data-testid="active-brand-subtitle"]')?.textContent,
+      'INVOICE BILLING MANAGEMENT SYSTEM'
+    );
+    assert.equal(v.host.querySelector('input[aria-label="App Brand Name"]'), null, 'Inputs should stay hidden until Edit Brand Name is clicked');
+
+    const editBrandBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Edit Brand Name'));
+    assert.ok(editBrandBtn, 'Edit Brand Name button must exist');
+    await act(async () => {
+      editBrandBtn.click();
+    });
+
+    // Updating Sidebar Brand Name & Subtitle (pre-filled with existing active values) persists cleanly without touching invoice logo
+    const brandNameInput = v.host.querySelector('input[aria-label="App Brand Name"]');
+    const brandSubtitleInput = v.host.querySelector('input[aria-label="App Brand Subtitle"]');
+    assert.ok(brandNameInput && brandSubtitleInput, 'App Brand Name and Subtitle inputs must exist after clicking Edit Brand Name');
+    assert.equal(brandNameInput.value, 'IBMS');
+    assert.equal(brandSubtitleInput.value, 'INVOICE BILLING MANAGEMENT SYSTEM');
+    await act(async () => {
+      setInputValue(brandNameInput, 'ACME');
+      setInputValue(brandSubtitleInput, 'ACME BILLING SUITE');
+    });
+    const saveBrandBtn = [...v.host.querySelectorAll('button')].find((b) => b.textContent.includes('Save Brand Name'));
+    assert.ok(saveBrandBtn, 'Save Brand Name button must exist');
+    await act(async () => {
+      saveBrandBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(lastPatch.appBrandName, 'ACME');
+    assert.equal(lastPatch.appBrandSubtitle, 'ACME BILLING SUITE');
+    assert.equal(lastPatch.logoUrl, undefined, 'Brand name update must not overwrite invoice logo');
+    assert.equal(v.host.querySelector('input[aria-label="App Brand Name"]'), null, 'Should return to display mode after saving');
+    assert.equal(v.host.querySelector('[data-testid="active-brand-name"]')?.textContent, 'ACME');
+    assert.equal(v.host.querySelector('[data-testid="active-brand-subtitle"]')?.textContent, 'ACME BILLING SUITE');
+
     const cachedAppBranding = JSON.parse(localStorage.getItem('ibms_app_branding'));
     assert.equal(cachedAppBranding.sidebarLogoName, 'sidebar.png');
     assert.equal(cachedAppBranding.portalLogoName, 'portal.png');
+    assert.equal(cachedAppBranding.appBrandName, 'ACME');
+    assert.equal(cachedAppBranding.appBrandSubtitle, 'ACME BILLING SUITE');
   } finally {
     templateApi.getCompanyBranding = origGetBranding;
     templateApi.uploadLogo = origUploadLogo;
@@ -426,6 +466,26 @@ test('EmailConfiguration loads, saves without OTP on registered email, verifies 
 
     const appPwdInput = document.body.querySelector('[role="dialog"] input[aria-label="App Password"]');
     assert.ok(appPwdInput, 'App Password input must appear when registering a different sender email');
+    assert.ok(
+      document.body.textContent.includes('How to get an Outlook / Microsoft App Password'),
+      'Should show provider-specific instructions on how to get an App Password'
+    );
+    const infoToggleBtn = document.body.querySelector('[role="dialog"] button[aria-label="App Password Info"]');
+    assert.ok(infoToggleBtn, 'App Password Info button must exist');
+    await act(async () => {
+      infoToggleBtn.click();
+    });
+    assert.ok(
+      !document.body.textContent.includes('How to get an Outlook / Microsoft App Password'),
+      'Clicking info button should collapse the App Password guide'
+    );
+    await act(async () => {
+      infoToggleBtn.click();
+    });
+    assert.ok(
+      document.body.textContent.includes('How to get an Outlook / Microsoft App Password'),
+      'Clicking info button again should expand the App Password guide'
+    );
     await act(async () => {
       setInputValue(appPwdInput, 'outlook-app-password-123');
       await new Promise((r) => setTimeout(r, 10));
@@ -668,7 +728,13 @@ test('DiscountConfiguration shows guidance when no custom roles have been create
 
 test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maximum Charge Amount and Tax Category', async () => {
   const origGet = apiClient.get;
-  apiClient.get = async () => ({ success: true, data: [] });
+  apiClient.get = async () => ({
+    success: true,
+    data: [
+      { id: 1, name: 'Express Delivery', code: 'XDLV', chargeType: 'Shipping', calculationType: 'Percentage', amount: 4, isTaxable: false, status: 'Active' },
+      { id: 2, name: 'Standard Delivery', code: 'SDLV', chargeType: 'Shipping', calculationType: 'Fixed', amount: 50, isTaxable: true, status: 'Active' },
+    ],
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const host = document.createElement('div');
   document.body.append(host);
@@ -684,6 +750,8 @@ test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maxim
       </QueryClientProvider>
     ));
     await act(async () => new Promise((r) => setTimeout(r, 30)));
+    assert.match(host.textContent, /₹\s*50\.00/);
+    assert.doesNotMatch(host.textContent, /Currency not provided/);
     const addBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Add Charge'));
     assert.ok(addBtn);
     await act(async () => { addBtn.click(); });
@@ -697,5 +765,101 @@ test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maxim
     host.remove();
     localStorage.clear();
     client.clear();
+  }
+});
+
+test('BrandingSettings activates the updated template version when Save branding is clicked', async () => {
+  const origFileReader = globalThis.FileReader;
+  if (!globalThis.FileReader && window.FileReader) globalThis.FileReader = window.FileReader;
+  const origGetBranding = templateApi.getCompanyBranding;
+  const origGet = templateApi.get;
+  const origUploadLogo = templateApi.uploadLogo;
+  const origUpdate = templateApi.update;
+  const origActivate = templateApi.activate;
+  let updatedPayload = null;
+  let activatedArgs = null;
+
+  templateApi.getCompanyBranding = async () => ({
+    templateId: 16,
+    templateName: 'Pirnav Standard Invoice',
+    style: 'Professional',
+  });
+  templateApi.get = async () => ({
+    id: 16,
+    name: 'Pirnav Standard Invoice',
+    style: 'Professional',
+    status: 2,
+    activeVersion: {
+      id: 146,
+      versionNumber: 24,
+      branding: { logoUrl: '', logoName: '', logoPosition: 'right', logoWidth: 96, primaryColor: '#70472f', secondaryColor: '#e9dfd5' },
+      companyDetails: { companyName: 'Pirnav', addressLine1: 'Hyderabad', email: 'pradeep@pirnav.com', phone: '+91 8121076485', website: 'https://www.pirnav.com/' },
+      layout: { usePirnavStandardLayout: true, showLogo: true },
+      paymentInstructions: {},
+      terms: {},
+    },
+    versions: [],
+  });
+  templateApi.uploadLogo = async () => ({
+    logoUrl: 'data:image/png;base64,dXBkYXRlZGxvZ28=',
+    fileName: 'updated-logo.png',
+  });
+  templateApi.update = async (id, payload) => {
+    updatedPayload = payload;
+    return {
+      id,
+      versions: [{ versionNumber: 25 }],
+    };
+  };
+  templateApi.activate = async (id, version) => {
+    activatedArgs = { id, version };
+    return { id, status: 'Active' };
+  };
+
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <FormDraftProvider>
+        <MemoryRouter initialEntries={['/templates-branding/branding']}>
+          <Routes>
+            <Route path="/templates-branding/branding" element={<BrandingSettings />} />
+            <Route path="/templates-branding" element={<div data-testid="template-list-route">Saved</div>} />
+          </Routes>
+        </MemoryRouter>
+      </FormDraftProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+
+    const fileInput = host.querySelector('input[type="file"][aria-label="Choose an image for sample preview"]');
+    assert.ok(fileInput, 'Logo upload input must exist in BrandingSettings');
+    await act(async () => {
+      Simulate.change(fileInput, {
+        target: { files: [new window.File(['pngdata'], 'updated-logo.png', { type: 'image/png' })] },
+      });
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    const saveBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Save branding'));
+    assert.ok(saveBtn, 'Save branding button must exist');
+    await act(async () => {
+      saveBtn.click();
+      await new Promise((r) => setTimeout(r, 40));
+    });
+
+    assert.equal(updatedPayload.branding.logoUrl, 'data:image/png;base64,dXBkYXRlZGxvZ28=');
+    assert.equal(updatedPayload.layout.showLogo, true);
+    assert.deepEqual(activatedArgs, { id: 16, version: 25 });
+  } finally {
+    globalThis.FileReader = origFileReader;
+    templateApi.getCompanyBranding = origGetBranding;
+    templateApi.get = origGet;
+    templateApi.uploadLogo = origUploadLogo;
+    templateApi.update = origUpdate;
+    templateApi.activate = origActivate;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
   }
 });

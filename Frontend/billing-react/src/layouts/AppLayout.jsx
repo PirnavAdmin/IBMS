@@ -114,6 +114,8 @@ export const AppLayout = () => {
           sidebarLogoName: data.branding.sidebarLogoName || data.branding.SidebarLogoName || '',
           portalLogoUrl: data.branding.portalLogoUrl || data.branding.PortalLogoUrl || '',
           portalLogoName: data.branding.portalLogoName || data.branding.PortalLogoName || '',
+          appBrandName: data.branding.appBrandName || data.branding.AppBrandName || '',
+          appBrandSubtitle: data.branding.appBrandSubtitle || data.branding.AppBrandSubtitle || '',
         });
       })
       .catch(() => {});

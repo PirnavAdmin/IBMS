@@ -1,12 +1,15 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Billing.Application.Interfaces;
+using Billing.Contracts.InvoiceTemplate;
 using Billing.Domain.Entities;
 using Billing.Infrastructure.Security;
 using Billing.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using MimeKit;
 using Moq;
 using Xunit;
 
@@ -235,10 +238,20 @@ public class EmailServiceTests
             Microsoft.Extensions.Logging.ILogger<EmailService> logger,
             IConfiguration configuration,
             ICurrentUserService currentUserService,
-            ITenantRepository tenantRepository)
-            : base(settingRepository, encryptionService, securityValidator, logger, configuration, currentUserService, tenantRepository)
+            ITenantRepository tenantRepository,
+            IInvoiceTemplateService? templateService = null)
+            : base(settingRepository, encryptionService, securityValidator, logger, configuration, currentUserService, tenantRepository, templateService)
         {
         }
+
+        public Task<MimeEntity> InvokeBuildEmailMessageBodyAsync(
+            int tenantId,
+            string companyName,
+            string body,
+            byte[]? attachmentBytes = null,
+            string? attachmentName = null,
+            CancellationToken cancellationToken = default)
+            => BuildEmailMessageBodyAsync(tenantId, companyName, body, attachmentBytes, attachmentName, cancellationToken);
 
         public override Task SendEmailWithConfigAsync(
             TenantEmailSetting setting,
@@ -310,5 +323,82 @@ public class EmailServiceTests
         Assert.Equal("custom@outlook.com", service.CapturedSetting!.FromEmail);
         Assert.Equal("custom@outlook.com", service.CapturedSetting.Username);
         Assert.Equal("enc:v2:k1:app_password_secret", service.CapturedSetting.PasswordProtected);
+    }
+
+    [Fact]
+    public async Task BuildEmailMessageBodyAsync_EmbedsUpdatedCompanyLogoAsInlineResourceInHtmlEmails()
+    {
+        var templateServiceMock = new Mock<IInvoiceTemplateService>();
+        templateServiceMock
+            .Setup(s => s.GetCompanyBrandingAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanyBrandingDto
+            {
+                Branding = new BrandingConfigDto
+                {
+                    LogoUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                    LogoName = "updated.png"
+                }
+            });
+
+        var service = new CapturingEmailService(
+            _settingRepoMock.Object,
+            _encryptionServiceMock.Object,
+            _securityValidator,
+            NullLogger<EmailService>.Instance,
+            _configMock.Object,
+            _currentUserServiceMock.Object,
+            _tenantRepoMock.Object,
+            templateServiceMock.Object);
+
+        var bodyEntity = await service.InvokeBuildEmailMessageBodyAsync(
+            2,
+            "Acme Technologies",
+            "<div style='font-family:sans-serif;'><p>Dear Customer,</p></div>",
+            new byte[] { 1, 2, 3 },
+            "INV-001.pdf");
+
+        var mixed = Assert.IsType<Multipart>(bodyEntity);
+        var related = mixed.OfType<MultipartRelated>().FirstOrDefault();
+        Assert.NotNull(related);
+
+        var htmlPart = related!.OfType<TextPart>().FirstOrDefault(t => t.IsHtml);
+        Assert.NotNull(htmlPart);
+        Assert.Contains("src=\"cid:company-brand-logo\"", htmlPart!.Text);
+        Assert.Contains("alt=\"Acme Technologies\"", htmlPart.Text);
+
+        var logoResource = related.OfType<MimePart>().FirstOrDefault(p => p.ContentId == "company-brand-logo");
+        Assert.NotNull(logoResource);
+        Assert.Equal("image/png", logoResource!.ContentType.MimeType);
+    }
+
+    [Fact]
+    public async Task BuildEmailMessageBodyAsync_LeavesPlainTextEmailsUnchanged()
+    {
+        var templateServiceMock = new Mock<IInvoiceTemplateService>();
+        templateServiceMock
+            .Setup(s => s.GetCompanyBrandingAsync(2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CompanyBrandingDto
+            {
+                Branding = new BrandingConfigDto
+                {
+                    LogoUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                }
+            });
+
+        var service = new CapturingEmailService(
+            _settingRepoMock.Object,
+            _encryptionServiceMock.Object,
+            _securityValidator,
+            NullLogger<EmailService>.Instance,
+            _configMock.Object,
+            _currentUserServiceMock.Object,
+            _tenantRepoMock.Object,
+            templateServiceMock.Object);
+
+        var bodyEntity = await service.InvokeBuildEmailMessageBodyAsync(2, "Acme Technologies", "Plain text body");
+
+        var textPart = Assert.IsType<TextPart>(bodyEntity);
+        Assert.False(textPart.IsHtml);
+        Assert.Equal("Plain text body", textPart.Text);
     }
 }

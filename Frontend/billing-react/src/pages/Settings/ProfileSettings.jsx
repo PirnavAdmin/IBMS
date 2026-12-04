@@ -23,6 +23,7 @@ import { getCurrentUserRoles } from '../../utils/permissionUtils';
 import { getCompanyDisplayName, getDisplayName, getInitials } from '../../utils/userDisplay';
 import { useCurrentUser, publishProfile } from '../../hooks/useCurrentUser';
 import { publishAppBranding } from '../../hooks/useAppBranding';
+import { BrandName, BRAND_FULL_NAME } from '../../components/BrandName';
 import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
 import { SettingsPageHeader } from './SettingsPageHeader';
 import './settings.css';
@@ -195,24 +196,45 @@ export function ProfileSettings() {
   const [sidebarLogoName, setSidebarLogoName] = useState('');
   const [portalLogoUrl, setPortalLogoUrl] = useState('');
   const [portalLogoName, setPortalLogoName] = useState('');
+  const [appBrandName, setAppBrandName] = useState('');
+  const [appBrandSubtitle, setAppBrandSubtitle] = useState('');
+  const [editingBrandName, setEditingBrandName] = useState(false);
+  const [draftBrandName, setDraftBrandName] = useState('');
+  const [draftBrandSubtitle, setDraftBrandSubtitle] = useState('');
+
+  const activeBrandName = (appBrandName || '').trim() || 'IBMS';
+  const activeBrandSubtitle = (appBrandSubtitle || '').trim() || BRAND_FULL_NAME;
+  const isCustomBrandName = Boolean((appBrandName || '').trim() || (appBrandSubtitle || '').trim());
 
   const tenantKey = user?.tenantId ?? user?.tenant_id ?? user?.TenantId ?? 'current';
 
+  const syncAppBrandingState = (nextValues) => {
+    const merged = {
+      sidebarLogoUrl: nextValues.sidebarLogoUrl !== undefined ? nextValues.sidebarLogoUrl : sidebarLogoUrl,
+      sidebarLogoName: nextValues.sidebarLogoName !== undefined ? nextValues.sidebarLogoName : sidebarLogoName,
+      portalLogoUrl: nextValues.portalLogoUrl !== undefined ? nextValues.portalLogoUrl : portalLogoUrl,
+      portalLogoName: nextValues.portalLogoName !== undefined ? nextValues.portalLogoName : portalLogoName,
+      appBrandName: nextValues.appBrandName !== undefined ? nextValues.appBrandName : appBrandName,
+      appBrandSubtitle: nextValues.appBrandSubtitle !== undefined ? nextValues.appBrandSubtitle : appBrandSubtitle,
+    };
+    setSidebarLogoUrl(merged.sidebarLogoUrl);
+    setSidebarLogoName(merged.sidebarLogoName);
+    setPortalLogoUrl(merged.portalLogoUrl);
+    setPortalLogoName(merged.portalLogoName);
+    setAppBrandName(merged.appBrandName);
+    setAppBrandSubtitle(merged.appBrandSubtitle);
+    publishAppBranding(merged);
+  };
+
   const applyBrandingSnapshot = (branding) => {
     if (!branding) return;
-    const nextSidebarUrl = branding.sidebarLogoUrl ?? branding.SidebarLogoUrl ?? '';
-    const nextSidebarName = branding.sidebarLogoName ?? branding.SidebarLogoName ?? '';
-    const nextPortalUrl = branding.portalLogoUrl ?? branding.PortalLogoUrl ?? '';
-    const nextPortalName = branding.portalLogoName ?? branding.PortalLogoName ?? '';
-    setSidebarLogoUrl(nextSidebarUrl);
-    setSidebarLogoName(nextSidebarName);
-    setPortalLogoUrl(nextPortalUrl);
-    setPortalLogoName(nextPortalName);
-    publishAppBranding({
-      sidebarLogoUrl: nextSidebarUrl,
-      sidebarLogoName: nextSidebarName,
-      portalLogoUrl: nextPortalUrl,
-      portalLogoName: nextPortalName,
+    syncAppBrandingState({
+      sidebarLogoUrl: branding.sidebarLogoUrl ?? branding.SidebarLogoUrl ?? '',
+      sidebarLogoName: branding.sidebarLogoName ?? branding.SidebarLogoName ?? '',
+      portalLogoUrl: branding.portalLogoUrl ?? branding.PortalLogoUrl ?? '',
+      portalLogoName: branding.portalLogoName ?? branding.PortalLogoName ?? '',
+      appBrandName: branding.appBrandName ?? branding.AppBrandName ?? '',
+      appBrandSubtitle: branding.appBrandSubtitle ?? branding.AppBrandSubtitle ?? '',
     });
   };
 
@@ -268,25 +290,18 @@ export function ProfileSettings() {
         : { portalLogoUrl: uploadedUrl, portalLogoName: uploadedName };
 
       const updated = await templateApi.updateCompanyBranding({ branding: brandingPatch });
-      const resolvedBranding = updated?.branding || {
-        sidebarLogoUrl: target === 'sidebar' ? uploadedUrl : sidebarLogoUrl,
-        sidebarLogoName: target === 'sidebar' ? uploadedName : sidebarLogoName,
-        portalLogoUrl: target === 'portal' ? uploadedUrl : portalLogoUrl,
-        portalLogoName: target === 'portal' ? uploadedName : portalLogoName,
-      };
+      const resolvedBranding = updated?.branding;
       if (target === 'sidebar') {
-        setSidebarLogoUrl(resolvedBranding.sidebarLogoUrl || uploadedUrl);
-        setSidebarLogoName(resolvedBranding.sidebarLogoName || uploadedName);
+        syncAppBrandingState({
+          sidebarLogoUrl: resolvedBranding?.sidebarLogoUrl || uploadedUrl,
+          sidebarLogoName: resolvedBranding?.sidebarLogoName || uploadedName,
+        });
       } else {
-        setPortalLogoUrl(resolvedBranding.portalLogoUrl || uploadedUrl);
-        setPortalLogoName(resolvedBranding.portalLogoName || uploadedName);
+        syncAppBrandingState({
+          portalLogoUrl: resolvedBranding?.portalLogoUrl || uploadedUrl,
+          portalLogoName: resolvedBranding?.portalLogoName || uploadedName,
+        });
       }
-      publishAppBranding({
-        sidebarLogoUrl: target === 'sidebar' ? uploadedUrl : sidebarLogoUrl,
-        sidebarLogoName: target === 'sidebar' ? uploadedName : sidebarLogoName,
-        portalLogoUrl: target === 'portal' ? uploadedUrl : portalLogoUrl,
-        portalLogoName: target === 'portal' ? uploadedName : portalLogoName,
-      });
       queryClient.invalidateQueries({ queryKey: ['company-branding'] });
       setLogoNotice(
         target === 'sidebar'
@@ -310,19 +325,7 @@ export function ProfileSettings() {
         : { portalLogoUrl: '', portalLogoName: '' };
 
       await templateApi.updateCompanyBranding({ branding: brandingPatch });
-      if (target === 'sidebar') {
-        setSidebarLogoUrl('');
-        setSidebarLogoName('');
-      } else {
-        setPortalLogoUrl('');
-        setPortalLogoName('');
-      }
-      publishAppBranding({
-        sidebarLogoUrl: target === 'sidebar' ? '' : sidebarLogoUrl,
-        sidebarLogoName: target === 'sidebar' ? '' : sidebarLogoName,
-        portalLogoUrl: target === 'portal' ? '' : portalLogoUrl,
-        portalLogoName: target === 'portal' ? '' : portalLogoName,
-      });
+      syncAppBrandingState(brandingPatch);
       queryClient.invalidateQueries({ queryKey: ['company-branding'] });
       setLogoNotice(
         target === 'sidebar'
@@ -331,6 +334,52 @@ export function ProfileSettings() {
       );
     } catch (err) {
       setLogoError(err.message || 'Failed to reset application logo.');
+    } finally {
+      setAppLogoBusy('');
+    }
+  };
+
+  const startEditBrandName = () => {
+    setLogoError('');
+    setLogoNotice('');
+    setDraftBrandName(activeBrandName);
+    setDraftBrandSubtitle(activeBrandSubtitle);
+    setEditingBrandName(true);
+  };
+
+  const cancelEditBrandName = () => {
+    setDraftBrandName(activeBrandName);
+    setDraftBrandSubtitle(activeBrandSubtitle);
+    setEditingBrandName(false);
+    setLogoError('');
+  };
+
+  const handleSaveBrandName = async (resetToDefault = false) => {
+    setAppLogoBusy('brand-name');
+    setLogoError('');
+    setLogoNotice('');
+    try {
+      const nextName = resetToDefault ? '' : draftBrandName.trim();
+      const nextSubtitle = resetToDefault ? '' : draftBrandSubtitle.trim();
+      await templateApi.updateCompanyBranding({
+        branding: {
+          appBrandName: nextName,
+          appBrandSubtitle: nextSubtitle,
+        },
+      });
+      syncAppBrandingState({
+        appBrandName: nextName,
+        appBrandSubtitle: nextSubtitle,
+      });
+      setEditingBrandName(false);
+      queryClient.invalidateQueries({ queryKey: ['company-branding'] });
+      setLogoNotice(
+        resetToDefault
+          ? 'Application brand name reset to default IBMS naming.'
+          : 'Application brand name updated without modifying your invoice logo.'
+      );
+    } catch (err) {
+      setLogoError(err.message || 'Failed to update application brand name.');
     } finally {
       setAppLogoBusy('');
     }
@@ -666,13 +715,19 @@ export function ProfileSettings() {
                     justifyContent: 'center',
                   }}
                 >
-                  <div style={{ maxWidth: slot.variant === 'full' ? 160 : undefined }}>
+                  <div style={{ maxWidth: slot.variant === 'full' ? 160 : undefined, display: 'flex', alignItems: 'center', gap: 10 }}>
                     <InvoiceBillingLogo
                       size={slot.variant === 'crest' ? 36 : undefined}
                       tone={slot.tone}
                       variant={slot.variant}
                       src={slot.url || undefined}
                     />
+                    {slot.variant === 'crest' && (
+                      <BrandName
+                        name={editingBrandName ? draftBrandName : appBrandName}
+                        subtitle={editingBrandName ? draftBrandSubtitle : appBrandSubtitle}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -719,6 +774,127 @@ export function ProfileSettings() {
               </div>
             );
           })}
+        </div>
+
+        <hr style={{ border: 0, borderTop: '1px solid #eadfd4', margin: '24px 0 20px' }} />
+
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+            <div>
+              <strong style={{ fontSize: '0.95rem', color: '#35271f', display: 'block' }}>
+                Application &amp; Sidebar Brand Name
+              </strong>
+              <p style={{ margin: '4px 0 0', fontSize: '0.825rem', color: '#64748b' }}>
+                Customize the title and subtitle shown next to your sidebar logo and headers without affecting your invoice logo.
+              </p>
+            </div>
+            {!editingBrandName && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  startIcon={<EditOutlined />}
+                  disabled={Boolean(appLogoBusy) || !canEdit}
+                  onClick={startEditBrandName}
+                >
+                  Edit Brand Name
+                </Button>
+                {isCustomBrandName && (
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="small"
+                    color="error"
+                    disabled={Boolean(appLogoBusy) || !canEdit}
+                    onClick={() => handleSaveBrandName(true)}
+                  >
+                    Reset Default
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!editingBrandName ? (
+            <div className="profile-details-grid">
+              <div className="profile-detail-item">
+                <span className="profile-detail-label">Sidebar Brand Name</span>
+                <span className="profile-detail-value" data-testid="active-brand-name">
+                  {activeBrandName}
+                </span>
+              </div>
+              <div className="profile-detail-item">
+                <span className="profile-detail-label">Sidebar Tagline / Subtitle</span>
+                <span className="profile-detail-value" data-testid="active-brand-subtitle">
+                  {activeBrandSubtitle}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, alignItems: 'start' }}>
+                <TextField
+                  size="small"
+                  label="Sidebar Brand Name"
+                  placeholder="IBMS"
+                  value={draftBrandName}
+                  onChange={(e) => setDraftBrandName(e.target.value)}
+                  inputProps={{ maxLength: 40, 'aria-label': 'App Brand Name' }}
+                  helperText="Short name displayed in the sidebar (e.g., ACME)."
+                  disabled={Boolean(appLogoBusy) || !canEdit}
+                  fullWidth
+                />
+                <TextField
+                  size="small"
+                  label="Sidebar Tagline / Subtitle"
+                  placeholder={BRAND_FULL_NAME}
+                  value={draftBrandSubtitle}
+                  onChange={(e) => setDraftBrandSubtitle(e.target.value)}
+                  inputProps={{ maxLength: 80, 'aria-label': 'App Brand Subtitle' }}
+                  helperText="Subtitle shown beneath the brand name."
+                  disabled={Boolean(appLogoBusy) || !canEdit}
+                  fullWidth
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+                <Button
+                  type="button"
+                  variant="contained"
+                  size="small"
+                  startIcon={<SaveOutlined />}
+                  disabled={Boolean(appLogoBusy) || !canEdit}
+                  onClick={() => handleSaveBrandName(false)}
+                  style={{ background: '#795137' }}
+                >
+                  {appLogoBusy === 'brand-name' ? 'Saving…' : 'Save Brand Name'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  startIcon={<CloseOutlined />}
+                  disabled={Boolean(appLogoBusy)}
+                  onClick={cancelEditBrandName}
+                >
+                  Cancel
+                </Button>
+                {isCustomBrandName && (
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="small"
+                    color="error"
+                    disabled={Boolean(appLogoBusy) || !canEdit}
+                    onClick={() => handleSaveBrandName(true)}
+                  >
+                    Reset Default
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </main>

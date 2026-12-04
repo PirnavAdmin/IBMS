@@ -959,7 +959,9 @@ public class InvoiceTemplateTests
                 SidebarLogoUrl = "data:image/png;base64,c2lkZWJhcg==",
                 SidebarLogoName = "sidebar-custom.png",
                 PortalLogoUrl = "data:image/png;base64,cG9ydGFs",
-                PortalLogoName = "portal-custom.png"
+                PortalLogoName = "portal-custom.png",
+                AppBrandName = "ACME",
+                AppBrandSubtitle = "ACME BILLING SUITE"
             }
         }, tenantId: 2, user: "AcmeAdmin");
 
@@ -969,9 +971,13 @@ public class InvoiceTemplateTests
         Assert.Equal(132, updated.Branding.LogoWidth);
         Assert.Equal("data:image/png;base64,c2lkZWJhcg==", updated.Branding.SidebarLogoUrl);
         Assert.Equal("data:image/png;base64,cG9ydGFs", updated.Branding.PortalLogoUrl);
+        Assert.Equal("ACME", updated.Branding.AppBrandName);
+        Assert.Equal("ACME BILLING SUITE", updated.Branding.AppBrandSubtitle);
 
         var publicBranding = await service.GetPublicAppBrandingAsync(2);
         Assert.Equal("data:image/png;base64,c2lkZWJhcg==", publicBranding.SidebarLogoUrl);
         Assert.Equal("data:image/png;base64,cG9ydGFs", publicBranding.PortalLogoUrl);
+        Assert.Equal("ACME", publicBranding.AppBrandName);
+        Assert.Equal("ACME BILLING SUITE", publicBranding.AppBrandSubtitle);
     }
 }

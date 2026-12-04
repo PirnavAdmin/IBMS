@@ -27,6 +27,8 @@ public class BrandingConfigDto
     public string? SidebarLogoName { get; set; }
     public string? PortalLogoUrl { get; set; }
     public string? PortalLogoName { get; set; }
+    public string? AppBrandName { get; set; }
+    public string? AppBrandSubtitle { get; set; }
     public string LogoPosition { get; set; } = "left";
     public int LogoWidth { get; set; } = 96;
     public string PrimaryColor { get; set; } = "#70472f";
@@ -459,6 +461,8 @@ public class PublicAppBrandingDto
 {
     public string? SidebarLogoUrl { get; set; }
     public string? PortalLogoUrl { get; set; }
+    public string? AppBrandName { get; set; }
+    public string? AppBrandSubtitle { get; set; }
 }
 
 public class UpdateCompanyBrandingRequest

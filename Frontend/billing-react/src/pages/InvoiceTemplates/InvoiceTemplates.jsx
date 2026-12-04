@@ -37,8 +37,7 @@ import ToggleOff from '@mui/icons-material/ToggleOff';
 import ToggleOn from '@mui/icons-material/ToggleOn';
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { templateApi } from 'billing-api-client/templateApi.js';
-import { invoiceApi } from 'billing-api-client/invoiceApi.js';
+import { invoiceApi, templateApi } from 'billing-api-client';
 import './invoice-templates.css';
 
 const STYLES = ['Standard', 'Professional', 'Compact'];
@@ -166,7 +165,7 @@ const configFromTemplate = (template = {}, preferActiveVersion = false) => {
   const paymentDetails = storedDetails.filter((line) => !['Payment method: ', 'Branch: ', 'Payment provider: ', 'Secure payment link: ', 'Card payment instructions: ', 'Internet Banking: ', 'Supported Banks: ', 'NetBanking Banks: ', 'NetBanking instructions: ', 'Card Gateway: ', 'Card instructions: '].some((prefix) => line.startsWith(prefix))).join('\n');
   const templateName = template.name || template.Name || '';
   const detectedDesign = layout.templateDesign || layout.TemplateDesign || (templateName.toLowerCase().includes('wave') ? 'WaveClean' : templateName.includes('Template 4') ? 'Corner' : 'Standard');
-  return { ...emptyConfig, name: templateName, description: template.description || template.Description || '', style: typeof (template.style ?? template.Style) === 'number' ? (STYLES[(template.style ?? template.Style) - 1] || 'Standard') : (template.style || template.Style || 'Standard'), company: company.companyName || company.company || '', address: company.addressLine1 || company.address || '', email: company.email || company.Email || '', phone: company.phone || company.Phone || '', website: company.website || company.Website || '', registration: company.registrationNumber || company.taxId || company.registration || '', primary: branding.primaryColor || branding.primary || emptyConfig.primary, secondary: branding.secondaryColor || branding.secondary || emptyConfig.secondary, logoName: branding.logoName || '', logoUrl: branding.logoUrl || '', logoPosition: branding.logoPosition || 'left', logoWidth: branding.logoWidth || 96, header: terms.headerText || terms.header || '', footer: terms.footerNote || terms.footer || '', paymentMethod, payment: payment.paymentNotes || payment.payment || '', accountHolderName: payment.accountHolderName || '', bankName: payment.bankName || '', accountNumber: payment.accountNumber || '', ifscCode: payment.ifscCode || '', branch, upiId: payment.upiId || '', netBankingEnabled, netBankingProvider, netBankingBanks, netBankingInstructions, paymentProvider: payment.paymentProvider || payment.PaymentProvider || paymentProvider, providerName, securePaymentLink, cardPaymentInstructions, paymentDetails, terms: terms.termsAndConditions || terms.terms || '', usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout), templateDesign: detectedDesign, sections: { ...DEFAULT_SECTIONS, ...(layout.sections || layout.Sections || {}) } };
+  return { ...emptyConfig, name: templateName, description: template.description || template.Description || '', style: typeof (template.style ?? template.Style) === 'number' ? (STYLES[(template.style ?? template.Style) - 1] || 'Standard') : (template.style || template.Style || 'Standard'), company: company.companyName || company.company || '', address: company.addressLine1 || company.address || '', email: company.email || company.Email || '', phone: company.phone || company.Phone || '', website: company.website || company.Website || '', registration: company.registrationNumber || company.taxId || company.registration || '', primary: branding.primaryColor || branding.primary || emptyConfig.primary, secondary: branding.secondaryColor || branding.secondary || emptyConfig.secondary, logoName: branding.logoName || '', logoUrl: branding.logoUrl || '', logoPosition: branding.logoPosition || 'left', logoWidth: branding.logoWidth || 96, header: terms.headerText || terms.header || '', footer: terms.footerNote || terms.footer || '', paymentMethod, payment: payment.paymentNotes || payment.payment || '', accountHolderName: payment.accountHolderName || '', bankName: payment.bankName || '', accountNumber: payment.accountNumber || '', ifscCode: payment.ifscCode || '', branch, upiId: payment.upiId || '', netBankingEnabled, netBankingProvider, netBankingBanks, netBankingInstructions, paymentProvider: payment.paymentProvider || payment.PaymentProvider || paymentProvider, providerName, securePaymentLink, cardPaymentInstructions, paymentDetails, terms: terms.termsAndConditions || terms.terms || '', usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout), showLogo: (layout.showLogo ?? layout.ShowLogo) !== false, templateDesign: detectedDesign, sections: { ...DEFAULT_SECTIONS, ...(layout.sections || layout.Sections || {}) } };
 };
 const paymentDetailsText = (config) => [
   config.bankName && `Bank: ${config.bankName}`,
@@ -182,7 +181,7 @@ const paymentDetailsText = (config) => [
   config.cardPaymentInstructions && `Card instructions: ${config.cardPaymentInstructions}`,
   config.paymentDetails
 ].filter(Boolean).join('\n');
-const requestFromConfig = (config, extra = {}) => ({ name: config.name.trim(), description: config.description || null, style: config.style, branding: { logoUrl: config.logoUrl || null, logoName: config.logoName || null, logoPosition: config.logoPosition, logoWidth: config.logoWidth, primaryColor: config.primary, secondaryColor: config.secondary }, companyDetails: { companyName: config.company, addressLine1: config.address, email: config.email || null, phone: config.phone || null, website: config.website || null }, layout: { usePirnavStandardLayout: config.templateDesign === 'WaveClean' ? false : Boolean(config.usePirnavStandardLayout), templateDesign: config.templateDesign || (config.name && config.name.toLowerCase().includes('wave') ? 'WaveClean' : null), sections: config.sections }, paymentInstructions: { paymentNotes: null, bankDetails: paymentDetailsText(config) || null, accountHolderName: config.accountHolderName || null, bankName: config.bankName || null, accountNumber: config.accountNumber || null, ifscCode: config.ifscCode || null, branch: config.branch || null, upiId: config.upiId || null, netBankingEnabled: config.netBankingEnabled !== false, netBankingProvider: config.netBankingProvider || 'Razorpay NetBanking', netBankingBanks: config.netBankingBanks || null, netBankingInstructions: config.netBankingInstructions || null, paymentProvider: config.paymentProvider || 'Razorpay', cardPaymentInstructions: config.cardPaymentInstructions || null }, terms: { headerText: config.header, footerNote: config.footer, termsAndConditions: config.terms }, sections: config.sections, ...extra });
+const requestFromConfig = (config, extra = {}) => ({ name: config.name.trim(), description: config.description || null, style: config.style, branding: { logoUrl: config.logoUrl || null, logoName: config.logoName || null, logoPosition: config.logoPosition, logoWidth: config.logoWidth, primaryColor: config.primary, secondaryColor: config.secondary }, companyDetails: { companyName: config.company, addressLine1: config.address, email: config.email || null, phone: config.phone || null, website: config.website || null }, layout: { usePirnavStandardLayout: config.templateDesign === 'WaveClean' ? false : Boolean(config.usePirnavStandardLayout), showLogo: config.logoUrl ? true : config.showLogo !== false, templateDesign: config.templateDesign || (config.name && config.name.toLowerCase().includes('wave') ? 'WaveClean' : null), sections: config.sections }, paymentInstructions: { paymentNotes: null, bankDetails: paymentDetailsText(config) || null, accountHolderName: config.accountHolderName || null, bankName: config.bankName || null, accountNumber: config.accountNumber || null, ifscCode: config.ifscCode || null, branch: config.branch || null, upiId: config.upiId || null, netBankingEnabled: config.netBankingEnabled !== false, netBankingProvider: config.netBankingProvider || 'Razorpay NetBanking', netBankingBanks: config.netBankingBanks || null, netBankingInstructions: config.netBankingInstructions || null, paymentProvider: config.paymentProvider || 'Razorpay', cardPaymentInstructions: config.cardPaymentInstructions || null }, terms: { headerText: config.header, footerNote: config.footer, termsAndConditions: config.terms }, sections: config.sections, ...extra });
 
 function TemplateNavigation() {
   return <nav className="template-nav" aria-label="Template management">
@@ -1085,7 +1084,7 @@ export function InvoiceTemplates() {
 }
 
 const DEFAULT_SECTIONS = { invoiceNumber: true, invoiceDate: true, dueDate: true, customer: true, items: true, quantity: true, unitPrice: true, discount: true, tax: true, lineTotals: true, totals: true };
-const emptyConfig = { name: '', style: 'Standard', description: '', company: '', address: '', email: '', phone: '', website: '', registration: '', primary: '#6B2E0C', secondary: '#F7EDE5', header: '', footer: 'Thank you for choosing us! This is a system-generated invoice and does not require a physical signature.', paymentMethod: '', payment: '', accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', branch: '', upiId: '', netBankingEnabled: true, netBankingProvider: 'Razorpay NetBanking', netBankingBanks: '', netBankingInstructions: 'Select your bank at checkout and authorize via Retail or Corporate NetBanking OTP.', paymentProvider: '', providerName: '', securePaymentLink: '', cardPaymentInstructions: '', paymentDetails: '', terms: '1. Payment should be made against this invoice as per the agreed payment terms.\n2. Please mention the invoice number in all payment references.\n3. Any billing discrepancy should be reported within 7 days from the invoice date.\n4. Services are subject to the agreed scope and commercial terms.', logoName: '', logoUrl: '', logoPosition: 'right', logoWidth: 132, usePirnavStandardLayout: true, templateDesign: '', sections: DEFAULT_SECTIONS };
+const emptyConfig = { name: '', style: 'Standard', description: '', company: '', address: '', email: '', phone: '', website: '', registration: '', primary: '#6B2E0C', secondary: '#F7EDE5', header: '', footer: 'Thank you for choosing us! This is a system-generated invoice and does not require a physical signature.', paymentMethod: '', payment: '', accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', branch: '', upiId: '', netBankingEnabled: true, netBankingProvider: 'Razorpay NetBanking', netBankingBanks: '', netBankingInstructions: 'Select your bank at checkout and authorize via Retail or Corporate NetBanking OTP.', paymentProvider: '', providerName: '', securePaymentLink: '', cardPaymentInstructions: '', paymentDetails: '', terms: '1. Payment should be made against this invoice as per the agreed payment terms.\n2. Please mention the invoice number in all payment references.\n3. Any billing discrepancy should be reported within 7 days from the invoice date.\n4. Services are subject to the agreed scope and commercial terms.', logoName: '', logoUrl: '', logoPosition: 'right', logoWidth: 132, showLogo: true, usePirnavStandardLayout: true, templateDesign: '', sections: DEFAULT_SECTIONS };
 const SAMPLE_TEMPLATE_DESIGNS = [
   { id: 'executive-blue', name: 'Executive Blue', description: 'A crisp, professional layout for client-facing invoices.', config: { ...emptyConfig, name: 'Executive Blue', style: 'Professional', company: 'Northstar Consulting', primary: '#24476B', secondary: '#E8EFF6', logoPosition: 'left', usePirnavStandardLayout: false } },
   { id: 'modern-teal', name: 'Modern Teal', description: 'A clean, contemporary look with a calm teal accent.', config: { ...emptyConfig, name: 'Modern Teal', style: 'Standard', company: 'Evergreen Studio', primary: '#087E8B', secondary: '#E5F4F3', logoPosition: 'right', usePirnavStandardLayout: false } },
@@ -1313,6 +1312,7 @@ function EditorScreen({ mode }) {
   const [saved, setSaved] = useState(false);
   const [saveNotice, setSaveNotice] = useState('');
   const [editDraft, setEditDraft] = useState(() => location.state?.creationFlow === true);
+  const [templateStatus, setTemplateStatus] = useState(null);
   const hasFlowConfig = Boolean(location.state?.config);
   const update = (key, value) => setConfig((current) => ({ ...current, [key]: value }));
   useEffect(() => {
@@ -1331,7 +1331,14 @@ function EditorScreen({ mode }) {
     if (hasFlowConfig) { setLoading(false); return; }
     setLoading(true); setLoadError('');
     let active = true;
-    templateApi.get(templateId).then((template) => { if (active) { if (!draft.has('config')) setConfig(configFromTemplate(template)); setEditDraft(template.status === 1 || template.status === 'Draft'); } }).catch((error) => { if (active) setLoadError(asError(error)); }).finally(() => { if (active) setLoading(false); });
+    templateApi.get(templateId).then((template) => {
+      if (active) {
+        if (!draft.has('config')) setConfig(configFromTemplate(template));
+        const statusVal = template.status ?? template.Status;
+        setTemplateStatus(statusVal);
+        setEditDraft(statusVal === 1 || statusVal === 'Draft');
+      }
+    }).catch((error) => { if (active) setLoadError(asError(error)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [edit, hasFlowConfig, templateId, loadAttempt]);
   const validate = () => {
@@ -1348,6 +1355,10 @@ function EditorScreen({ mode }) {
     setSaving(true); setApiError('');
     try {
       const result = edit ? await templateApi.update(templateId, requestFromConfig(config, { changeDescription: 'Updated from invoice template editor' })) : await templateApi.create(requestFromConfig(config));
+      if (edit && (templateStatus === 2 || templateStatus === 'Active')) {
+        const newestVersion = result?.versions?.[0]?.versionNumber ?? result?.Versions?.[0]?.VersionNumber ?? null;
+        await templateApi.activate(templateId, newestVersion);
+      }
       draft.clear();
       setSaved(true);
       setSaveNotice('Template updated successfully.');
@@ -1490,11 +1501,11 @@ export function BrandingSettings() {
           reader.onerror = () => reject(new Error('The selected image could not be read.'));
           reader.readAsDataURL(file);
         });
-        setConfig((current) => ({ ...current, logoName: file.name, logoUrl: localUrl }));
+        setConfig((current) => ({ ...current, logoName: file.name, logoUrl: localUrl, showLogo: true }));
         try {
           const result = await templateApi.uploadLogo(file);
           const uploadedUrl = result?.logoUrl || result?.LogoUrl;
-          if (uploadedUrl) setConfig((current) => ({ ...current, logoUrl: uploadedUrl }));
+          if (uploadedUrl) setConfig((current) => ({ ...current, logoUrl: uploadedUrl, showLogo: true }));
         } catch (error) {
           // Local preview remains usable even if the optional server upload fails.
           setLogoError(asError(error));
@@ -1530,7 +1541,10 @@ export function BrandingSettings() {
         ? await templateApi.update(targetId, { ...request, changeDescription: saveAsDraft ? 'Saved draft template changes' : 'Completed template branding settings' })
         : await templateApi.create(request);
       const savedTemplateId = targetId || result?.id || result?.Id;
-      if (activate) await templateApi.activate(savedTemplateId);
+      if (activate && savedTemplateId) {
+        const newestVersion = result?.versions?.[0]?.versionNumber ?? result?.Versions?.[0]?.VersionNumber ?? null;
+        await templateApi.activate(savedTemplateId, newestVersion);
+      }
       const successMessage = activate ? 'Template saved and activated successfully.' : saveAsDraft ? 'Template saved as draft.' : 'Template branding saved.';
       draft.clear();
       setNotice(successMessage);
@@ -1547,7 +1561,7 @@ export function BrandingSettings() {
       )}
       {logoBusy && <Alert severity="info">Uploading logo…</Alert>}{apiError && <Alert severity="error" onClose={() => setApiError('')}>{apiError}</Alert>}<TemplateSuccessNotice message={notice} onClose={() => setNotice('')} />
       {logoError && <Alert severity="error" role="alert">{logoError}</Alert>}
-      <div className="template-actions">{creationFlow && <Button variant="outlined" onClick={backToDetails} disabled={saving || logoBusy}>Back</Button>}{creationFlow && <Button variant="outlined" disabled={saving || logoBusy} onClick={() => save({ saveAsDraft: true })}>{saving ? 'Saving…' : 'Save as Draft'}</Button>}<Button variant="outlined" startIcon={<VisibilityOutlined />} onClick={() => setPreviewOpen(true)} disabled={logoBusy || initialLoading}>Preview</Button><Button variant="contained" disabled={saving || logoBusy || initialLoading} onClick={() => save(creationFlow ? { activate: true } : {})}>{saving ? 'Saving…' : creationFlow ? 'Save & Activate' : 'Save branding'}</Button></div>
+      <div className="template-actions">{creationFlow && <Button variant="outlined" onClick={backToDetails} disabled={saving || logoBusy}>Back</Button>}{creationFlow && <Button variant="outlined" disabled={saving || logoBusy} onClick={() => save({ saveAsDraft: true })}>{saving ? 'Saving…' : 'Save as Draft'}</Button>}<Button variant="outlined" startIcon={<VisibilityOutlined />} onClick={() => setPreviewOpen(true)} disabled={logoBusy || initialLoading}>Preview</Button><Button variant="contained" disabled={saving || logoBusy || initialLoading} onClick={() => save({ activate: true })}>{saving ? 'Saving…' : creationFlow ? 'Save & Activate' : 'Save branding'}</Button></div>
     </div>
     <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} maxWidth="lg" fullWidth>
       <DialogTitle>{config.name || 'Template'} preview</DialogTitle>

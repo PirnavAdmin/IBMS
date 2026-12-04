@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Billing.Application.Common;
@@ -21,8 +23,13 @@ public class EmailService : IEmailService
     private readonly ISmtpSecurityValidator _securityValidator;
     private readonly ICurrentUserService? _currentUserService;
     private readonly ITenantRepository? _tenantRepository;
+    private readonly IInvoiceTemplateService? _templateService;
     private readonly ILogger<EmailService> _logger;
     private readonly IConfiguration _configuration;
+    private const string EmailLogoContentId = "company-brand-logo";
+    private const string PirnavLogoPath = "/template-assets/pirnav.png";
+    private static readonly Regex BodyOpenTagRegex = new(@"<body[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex LeadingDivOpenTagRegex = new(@"^\s*<div[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public EmailService(
         ITenantEmailSettingRepository settingRepository,
@@ -31,7 +38,8 @@ public class EmailService : IEmailService
         ILogger<EmailService> logger,
         IConfiguration configuration,
         ICurrentUserService? currentUserService = null,
-        ITenantRepository? tenantRepository = null)
+        ITenantRepository? tenantRepository = null,
+        IInvoiceTemplateService? templateService = null)
     {
         _settingRepository = settingRepository;
         _encryptionService = encryptionService;
@@ -40,6 +48,7 @@ public class EmailService : IEmailService
         _configuration = configuration;
         _currentUserService = currentUserService;
         _tenantRepository = tenantRepository;
+        _templateService = templateService;
     }
 
     public async Task SendEmailAsync(
@@ -422,26 +431,13 @@ public class EmailService : IEmailService
 
         body = HelpAndContactEmailHelper.EnsureHelpAndContactSection(body, companyName, supportEmail, supportPhone, address);
 
-        var builder = new BodyBuilder();
-        if (!string.IsNullOrWhiteSpace(body) && (
-            body.Contains("<html", StringComparison.OrdinalIgnoreCase) ||
-            body.Contains("<div", StringComparison.OrdinalIgnoreCase) ||
-            body.Contains("<p", StringComparison.OrdinalIgnoreCase) ||
-            body.Contains("<table", StringComparison.OrdinalIgnoreCase)))
-        {
-            builder.HtmlBody = body;
-        }
-        else
-        {
-            builder.TextBody = body ?? string.Empty;
-        }
-
-        if (attachmentBytes != null && !string.IsNullOrWhiteSpace(attachmentName))
-        {
-            builder.Attachments.Add(attachmentName, attachmentBytes, ContentType.Parse("application/pdf"));
-        }
-
-        email.Body = builder.ToMessageBody();
+        email.Body = await BuildEmailMessageBodyAsync(
+            setting.TenantId,
+            companyName,
+            body,
+            attachmentBytes,
+            attachmentName,
+            cancellationToken);
 
         var secureSocketOptions = (smtpEncMode ?? string.Empty).ToLowerInvariant() switch
         {
@@ -491,6 +487,144 @@ public class EmailService : IEmailService
             }
 
             throw new InvalidOperationException($"Failed to send email via workspace SMTP server: {sanitized}", ex);
+        }
+    }
+
+    protected internal async Task<MimeEntity> BuildEmailMessageBodyAsync(
+        int tenantId,
+        string companyName,
+        string body,
+        byte[]? attachmentBytes,
+        string? attachmentName,
+        CancellationToken cancellationToken)
+    {
+        var builder = new BodyBuilder();
+        var isHtml = !string.IsNullOrWhiteSpace(body) && (
+            body.Contains("<html", StringComparison.OrdinalIgnoreCase) ||
+            body.Contains("<div", StringComparison.OrdinalIgnoreCase) ||
+            body.Contains("<p", StringComparison.OrdinalIgnoreCase) ||
+            body.Contains("<table", StringComparison.OrdinalIgnoreCase));
+
+        if (isHtml)
+        {
+            var htmlBody = body;
+            if (_templateService != null &&
+                tenantId > 0 &&
+                !htmlBody.Contains($"cid:{EmailLogoContentId}", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var companyBranding = await _templateService.GetCompanyBrandingAsync(tenantId, cancellationToken);
+                    var logoUrl = !string.IsNullOrWhiteSpace(companyBranding?.Branding?.LogoUrl)
+                        ? companyBranding.Branding.LogoUrl
+                        : companyBranding?.Branding?.PortalLogoUrl;
+
+                    var resolvedLogo = TryResolveEmailLogo(logoUrl);
+                    if (resolvedLogo != null)
+                    {
+                        var (logoBytes, contentType, extension) = resolvedLogo.Value;
+                        var logoPart = new MimePart(ContentType.Parse(contentType))
+                        {
+                            Content = new MimeContent(new MemoryStream(logoBytes)),
+                            ContentId = EmailLogoContentId,
+                            ContentDisposition = new ContentDisposition(ContentDisposition.Inline),
+                            ContentTransferEncoding = ContentEncoding.Base64,
+                            FileName = $"company-logo{extension}"
+                        };
+                        builder.LinkedResources.Add(logoPart);
+                        htmlBody = InjectCompanyLogoHeader(htmlBody, companyName);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not embed company logo in email body for tenant {TenantId}", tenantId);
+                }
+            }
+
+            builder.HtmlBody = htmlBody;
+        }
+        else
+        {
+            builder.TextBody = body ?? string.Empty;
+        }
+
+        if (attachmentBytes != null && !string.IsNullOrWhiteSpace(attachmentName))
+        {
+            builder.Attachments.Add(attachmentName, attachmentBytes, ContentType.Parse("application/pdf"));
+        }
+
+        return builder.ToMessageBody();
+    }
+
+    private static string InjectCompanyLogoHeader(string htmlBody, string companyName)
+    {
+        var altText = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(companyName) ? "Company Logo" : companyName.Trim());
+        var logoHeader =
+            $"<div style=\"margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;\">" +
+            $"<img src=\"cid:{EmailLogoContentId}\" alt=\"{altText}\" style=\"max-height:56px;max-width:200px;width:auto;height:auto;display:block;border:0;\" />" +
+            "</div>";
+
+        if (BodyOpenTagRegex.IsMatch(htmlBody))
+        {
+            return BodyOpenTagRegex.Replace(htmlBody, m => m.Value + logoHeader, 1);
+        }
+
+        if (LeadingDivOpenTagRegex.IsMatch(htmlBody))
+        {
+            return LeadingDivOpenTagRegex.Replace(htmlBody, m => m.Value + logoHeader, 1);
+        }
+
+        return logoHeader + htmlBody;
+    }
+
+    private static (byte[] Bytes, string ContentType, string Extension)? TryResolveEmailLogo(string? logoUrl)
+    {
+        if (string.Equals(logoUrl?.Trim(), PirnavLogoPath, StringComparison.OrdinalIgnoreCase))
+        {
+            using var stream = typeof(EmailService).Assembly
+                .GetManifestResourceStream("Billing.Infrastructure.Assets.pirnav.png");
+            if (stream == null) return null;
+
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return (buffer.ToArray(), "image/png", ".png");
+        }
+
+        if (string.IsNullOrWhiteSpace(logoUrl) ||
+            !logoUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        const string base64Marker = ";base64,";
+        var markerIndex = logoUrl.IndexOf(base64Marker, StringComparison.OrdinalIgnoreCase);
+        if (markerIndex <= "data:".Length)
+        {
+            return null;
+        }
+
+        var mimeType = logoUrl["data:".Length..markerIndex].Trim().ToLowerInvariant();
+        if (!mimeType.StartsWith("image/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var extension = mimeType switch
+        {
+            "image/jpeg" or "image/jpg" => ".jpg",
+            "image/webp" => ".webp",
+            "image/gif" => ".gif",
+            _ => ".png"
+        };
+
+        try
+        {
+            var bytes = Convert.FromBase64String(logoUrl[(markerIndex + base64Marker.Length)..].Trim());
+            return bytes.Length > 0 ? (bytes, mimeType, extension) : null;
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 }

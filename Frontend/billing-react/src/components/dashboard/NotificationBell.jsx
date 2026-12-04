@@ -5,6 +5,13 @@ import Popover from '@mui/material/Popover';
 import Snackbar from '@mui/material/Snackbar';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import NotificationsActiveOutlined from '@mui/icons-material/NotificationsActiveOutlined';
+import NotificationsNoneOutlined from '@mui/icons-material/NotificationsNoneOutlined';
+import CreditCardOutlined from '@mui/icons-material/CreditCardOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import AccessTimeOutlined from '@mui/icons-material/AccessTimeOutlined';
+import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
 import Close from '@mui/icons-material/Close';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import Check from '@mui/icons-material/Check';
@@ -29,6 +36,25 @@ const loadClearCutoff = (tenant, userId) => {
   } catch {
     return null;
   }
+};
+
+const renderNotificationIcon = item => {
+  const moduleName = String(item?.action?.module || '').toLowerCase();
+  const title = String(item?.title || '');
+  if (moduleName === 'payments' || /\bpayment\b|\bpaid\b|\brefund\b/i.test(title)) {
+    return <CreditCardOutlined fontSize="small" aria-hidden="true" />;
+  }
+  if (['quotations', 'invoices', 'credit-notes'].includes(moduleName) || /\bquotation\b|\binvoice\b|\bcredit note\b/i.test(title)) {
+    return <DescriptionOutlined fontSize="small" aria-hidden="true" />;
+  }
+  return <NotificationsNoneOutlined fontSize="small" aria-hidden="true" />;
+};
+
+const getVisiblePageNumbers = (current, total) => {
+  if (total <= 5) return Array.from({ length: total }, (_, idx) => idx + 1);
+  const start = Math.max(1, Math.min(current - 1, total - 2));
+  const end = Math.min(total, start + 2);
+  return Array.from({ length: end - start + 1 }, (_, idx) => start + idx);
 };
 
 export function NotificationBell({ user }) {
@@ -82,7 +108,14 @@ export function NotificationBell({ user }) {
   const page = list.data;
   const pages = Math.max(1, Math.ceil((page?.totalCount || 0) / 20));
   useEffect(() => { if (page && pageNumber > pages) setPageNumber(pages); }, [page, pageNumber, pages]);
-  const refresh = () => { manualCountFetch.current = true; manualListFetch.current = true; void count.refetch(); void list.refetch(); };
+  const refresh = () => {
+    setError('');
+    setNotice('');
+    manualCountFetch.current = true;
+    manualListFetch.current = true;
+    void count.refetch();
+    void list.refetch();
+  };
   const mutate = async operation => {
     if (locked.current) return false;
     locked.current = true; setBusy(true); setError(''); setNotice('');
@@ -102,7 +135,7 @@ export function NotificationBell({ user }) {
   };
   const deleteItem = async item => {
     if (locked.current) return;
-    setBusy(true); setError(''); setNotice('');
+    locked.current = true; setBusy(true); setError(''); setNotice('');
     try {
       if (!item.isRead) {
         try { await inbox.markRead(item.id); } catch {}
@@ -116,24 +149,27 @@ export function NotificationBell({ user }) {
       await client.invalidateQueries({ queryKey: scope });
       setNotice('Notification deleted.');
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   };
   const clearAll = async () => {
     if (locked.current) return;
-    setBusy(true); setError(''); setNotice('');
+    locked.current = true; setBusy(true); setError(''); setNotice('');
     try {
       if (page?.snapshotAtUtc) {
         try { await inbox.markAllRead(page.snapshotAtUtc); } catch {}
       }
       const cutoff = page?.snapshotAtUtc || new Date().toISOString();
       setClearCutoff(cutoff);
+      setPageNumber(1);
       try {
         localStorage.setItem(`billing_inbox_clear_cutoff_${tenant}_${userId}`, cutoff);
       } catch {}
       await client.invalidateQueries({ queryKey: scope });
       setNotice('All notifications cleared.');
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   };
@@ -216,12 +252,33 @@ export function NotificationBell({ user }) {
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       marginThreshold={8} PaperProps={{ className: 'notification-popover' }}>
       <section id={id} role="dialog" aria-labelledby={`${id}-title`} className="notification-panel" aria-busy={busy || list.isFetching}>
-        <header className="notification-panel-heading"><h2 id={`${id}-title`}>Notifications</h2>
-          <button type="button" className="notification-close" autoFocus onClick={() => setOpen(false)} aria-label="Close notifications"><Close /></button></header>
-        <div className="notification-toolbar"><div role="group" aria-label="Filter notifications">
-          <button type="button" aria-pressed={!unreadOnly} onClick={() => { manualListFetch.current = true; setUnreadOnly(false); setPageNumber(1); }}>All</button>
-          <button type="button" aria-pressed={unreadOnly} onClick={() => { manualListFetch.current = true; setUnreadOnly(true); setPageNumber(1); }}>Unread</button>
-        </div><button type="button" disabled={busy || list.isFetching} onClick={refresh}>Refresh</button></div>
+        <header className="notification-panel-heading">
+          <div className="notification-heading-title">
+            <span className="notification-heading-icon" aria-hidden="true">
+              <NotificationsOutlined fontSize="small" />
+            </span>
+            <h2 id={`${id}-title`}>Notifications</h2>
+          </div>
+          <button type="button" className="notification-close" autoFocus onClick={() => setOpen(false)} aria-label="Close notifications"><Close fontSize="small" /></button>
+        </header>
+        <div className="notification-toolbar">
+          <div role="group" aria-label="Filter notifications">
+            <button type="button" aria-pressed={!unreadOnly} onClick={() => { manualListFetch.current = true; setUnreadOnly(false); setPageNumber(1); }}>All</button>
+            <button
+              type="button"
+              className="notification-unread-tab"
+              aria-pressed={unreadOnly}
+              data-count={unread > 0 ? (unread > 99 ? '99+' : String(unread)) : undefined}
+              onClick={() => { manualListFetch.current = true; setUnreadOnly(true); setPageNumber(1); }}
+            >
+              Unread
+            </button>
+          </div>
+          <button type="button" className="notification-refresh-btn" disabled={busy || list.isFetching} onClick={refresh}>
+            <RefreshOutlined fontSize="small" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
         <div className="notification-body">
           {error && <p role="alert" className="notification-error">{error}</p>}
           {notice && <p role="status" className="notification-notice">{notice}</p>}
@@ -239,41 +296,47 @@ export function NotificationBell({ user }) {
                     tabIndex={destination ? 0 : undefined}
                     onKeyDown={destination ? event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); openItem(item); } } : undefined}
                   >
-                    <div className="notification-item-top">
-                      <div className="notification-item-heading">
-                        {!item.isRead && <span className="notification-unread-dot" aria-label="Unread" />}
-                        <strong>{item.title}</strong>
-                      </div>
-                      <div className="notification-item-controls" onClick={event => event.stopPropagation()}>
-                        {!item.isRead && (
-                          <button
-                            type="button"
-                            className="notification-item-mark-read"
-                            disabled={busy}
-                            title="Mark as read"
-                            aria-label={`Mark as read: ${item.title}`}
-                            onClick={event => { event.stopPropagation(); mutate(() => inbox.markRead(item.id)); }}
-                          >
-                            <Check fontSize="small" aria-hidden="true" />
-                            <span className="notification-sr-only">Mark as read: {item.title}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="notification-item-delete"
-                          disabled={busy}
-                          title="Delete notification"
-                          aria-label={`Delete: ${item.title}`}
-                          onClick={event => { event.stopPropagation(); deleteItem(item); }}
-                        >
-                          <DeleteOutline fontSize="small" aria-hidden="true" />
-                          <span className="notification-sr-only">Delete: {item.title}</span>
-                        </button>
+                    <div className="notification-item-leading">
+                      {!item.isRead
+                        ? <span className="notification-unread-dot" aria-label="Unread" />
+                        : <span className="notification-dot-spacer" aria-hidden="true" />}
+                      <span className="notification-item-avatar" aria-hidden="true">
+                        {renderNotificationIcon(item)}
+                      </span>
+                    </div>
+                    <div className="notification-item-content">
+                      <strong>{item.title}</strong>
+                      <p>{item.message}</p>
+                      <div className="notification-item-meta">
+                        <AccessTimeOutlined fontSize="inherit" aria-hidden="true" />
+                        <time dateTime={item.createdAtUtc}>{new Date(item.createdAtUtc).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
                       </div>
                     </div>
-                    <p>{item.message}</p>
-                    <div className="notification-item-meta">
-                      <time dateTime={item.createdAtUtc}>{new Date(item.createdAtUtc).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                    <div className="notification-item-controls" onClick={event => event.stopPropagation()}>
+                      {!item.isRead && (
+                        <button
+                          type="button"
+                          className="notification-item-mark-read"
+                          disabled={busy}
+                          title="Mark as read"
+                          aria-label={`Mark as read: ${item.title}`}
+                          onClick={event => { event.stopPropagation(); mutate(() => inbox.markRead(item.id)); }}
+                        >
+                          <Check fontSize="small" aria-hidden="true" />
+                          <span className="notification-sr-only">Mark as read: {item.title}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="notification-item-delete"
+                        disabled={busy}
+                        title="Delete notification"
+                        aria-label={`Delete: ${item.title}`}
+                        onClick={event => { event.stopPropagation(); deleteItem(item); }}
+                      >
+                        <DeleteOutline fontSize="small" aria-hidden="true" />
+                        <span className="notification-sr-only">Delete: {item.title}</span>
+                      </button>
                     </div>
                     {destination && (
                       <button
@@ -291,12 +354,44 @@ export function NotificationBell({ user }) {
         </div>
         {page && !list.isError && <footer className="notification-footer">
           <div className="notification-footer-actions">
-            <button type="button" disabled={busy || list.isFetching || !visibleItems.length || !(unread > 0 || visibleItems.some(item => !item.isRead))}
-              onClick={() => mutate(() => inbox.markAllRead(page.snapshotAtUtc))}>Mark all as read</button>
-            <button type="button" disabled={busy || list.isFetching || !visibleItems.length}
-              onClick={clearAll}>Clear all</button>
+            <button type="button" className="notification-footer-btn" disabled={busy || list.isFetching || !visibleItems.length || !(unread > 0 || visibleItems.some(item => !item.isRead))}
+              onClick={() => mutate(() => inbox.markAllRead(page.snapshotAtUtc))}><Check fontSize="small" aria-hidden="true" />Mark all as read</button>
+            <button type="button" className="notification-footer-btn" disabled={busy || list.isFetching || !visibleItems.length}
+              onClick={clearAll}><DeleteOutline fontSize="small" aria-hidden="true" />Clear all</button>
           </div>
-          {pages > 1 && <div className="notification-pagination" aria-label="Notification pages"><button type="button" aria-label="Previous notification page" disabled={pageNumber === 1 || busy || list.isFetching} onClick={() => { manualListFetch.current = true; setPageNumber(value => value - 1); }}>Previous</button><span>{pageNumber} / {pages}</span><button type="button" aria-label="Next notification page" disabled={pageNumber >= pages || busy || list.isFetching} onClick={() => { manualListFetch.current = true; setPageNumber(value => value + 1); }}>Next</button></div>}
+          <div className="notification-pagination" aria-label="Notification pages">
+            <button
+              type="button"
+              className="notification-page-arrow"
+              aria-label="Previous notification page"
+              disabled={pageNumber === 1 || busy || list.isFetching}
+              onClick={() => { manualListFetch.current = true; setPageNumber(value => Math.max(1, value - 1)); }}
+            >
+              <ChevronLeft fontSize="small" aria-hidden="true" />
+            </button>
+            {getVisiblePageNumbers(pageNumber, pages).map(num => (
+              <button
+                key={num}
+                type="button"
+                className={`notification-page-num${num === pageNumber ? ' is-active' : ''}`}
+                aria-label={`Page ${num}`}
+                aria-current={num === pageNumber ? 'page' : undefined}
+                disabled={busy || list.isFetching || num === pageNumber}
+                onClick={() => { manualListFetch.current = true; setPageNumber(num); }}
+              >
+                {num}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="notification-page-arrow"
+              aria-label="Next notification page"
+              disabled={pageNumber >= pages || busy || list.isFetching}
+              onClick={() => { manualListFetch.current = true; setPageNumber(value => Math.min(pages, value + 1)); }}
+            >
+              <ChevronRight fontSize="small" aria-hidden="true" />
+            </button>
+          </div>
         </footer>}
       </section>
     </Popover>

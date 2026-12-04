@@ -278,6 +278,14 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 request.Branding.PortalLogoUrl = prevBranding.PortalLogoUrl;
                 request.Branding.PortalLogoName ??= prevBranding.PortalLogoName;
             }
+            if (request.Branding.AppBrandName == null)
+            {
+                request.Branding.AppBrandName = prevBranding.AppBrandName;
+            }
+            if (request.Branding.AppBrandSubtitle == null)
+            {
+                request.Branding.AppBrandSubtitle = prevBranding.AppBrandSubtitle;
+            }
         }
 
         if (activeVersion != null && activeVersion.Status == DomainStatus.Active)
@@ -803,7 +811,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         return new PublicAppBrandingDto
         {
             SidebarLogoUrl = string.IsNullOrWhiteSpace(branding.Branding?.SidebarLogoUrl) ? null : branding.Branding.SidebarLogoUrl,
-            PortalLogoUrl = string.IsNullOrWhiteSpace(branding.Branding?.PortalLogoUrl) ? null : branding.Branding.PortalLogoUrl
+            PortalLogoUrl = string.IsNullOrWhiteSpace(branding.Branding?.PortalLogoUrl) ? null : branding.Branding.PortalLogoUrl,
+            AppBrandName = string.IsNullOrWhiteSpace(branding.Branding?.AppBrandName) ? null : branding.Branding.AppBrandName.Trim(),
+            AppBrandSubtitle = string.IsNullOrWhiteSpace(branding.Branding?.AppBrandSubtitle) ? null : branding.Branding.AppBrandSubtitle.Trim()
         };
     }
 
@@ -847,6 +857,12 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 PortalLogoName = incoming.PortalLogoUrl == null
                     ? existingBranding.PortalLogoName
                     : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? null : incoming.PortalLogoName),
+                AppBrandName = incoming.AppBrandName == null
+                    ? existingBranding.AppBrandName
+                    : (string.IsNullOrWhiteSpace(incoming.AppBrandName) ? null : incoming.AppBrandName.Trim()),
+                AppBrandSubtitle = incoming.AppBrandSubtitle == null
+                    ? existingBranding.AppBrandSubtitle
+                    : (string.IsNullOrWhiteSpace(incoming.AppBrandSubtitle) ? null : incoming.AppBrandSubtitle.Trim()),
                 LogoPosition = isInvoiceLogoUpdate && !string.IsNullOrWhiteSpace(incoming.LogoPosition) ? incoming.LogoPosition : existingBranding.LogoPosition,
                 LogoWidth = isInvoiceLogoUpdate && incoming.LogoWidth > 0 ? incoming.LogoWidth : existingBranding.LogoWidth,
                 PrimaryColor = !string.IsNullOrWhiteSpace(incoming.PrimaryColor) ? incoming.PrimaryColor : existingBranding.PrimaryColor,

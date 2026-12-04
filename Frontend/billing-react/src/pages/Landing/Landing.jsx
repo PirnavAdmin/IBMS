@@ -1,4 +1,5 @@
-import { BrandName } from '../../components/BrandName';
+import { BrandName, BRAND_FULL_NAME } from '../../components/BrandName';
+import { useAppBranding } from '../../hooks/useAppBranding';
 import React, { useState, useEffect } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
@@ -48,6 +49,9 @@ const CHANNEL_ICONS = {
 
 export const Landing = () => {
   const { handleNav, isExiting } = useAuthNav();
+  const appBranding = useAppBranding();
+  const landingTitle = (appBranding.appBrandName || '').trim() || 'IBMS';
+  const landingCaption = (appBranding.appBrandSubtitle || '').trim() || BRAND_FULL_NAME;
   const [selectedPayment, setSelectedPayment] = useState('upi');
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [showNavbar, setShowNavbar] = useState(true);
@@ -101,14 +105,14 @@ export const Landing = () => {
       >
         <Container maxWidth="lg">
           <Toolbar disableGutters className="swipe-toolbar">
-            <Box component="a" href="#top" className="swipe-brand" aria-label="IBMS home">
+            <Box component="a" href="#top" className="swipe-brand" aria-label={`${landingTitle} home`}>
               <InvoiceBillingLogo />
               <Box>
                 <Typography variant="h6" className="swipe-brand-title">
-                  IBMS
+                  {landingTitle}
                 </Typography>
-                <Typography variant="caption" className="swipe-brand-caption" title="INVOICE BILLING MANAGEMENT SYSTEM">
-                  INVOICE BILLING MANAGEMENT SYSTEM
+                <Typography variant="caption" className="swipe-brand-caption" title={landingCaption}>
+                  {landingCaption}
                 </Typography>
               </Box>
             </Box>

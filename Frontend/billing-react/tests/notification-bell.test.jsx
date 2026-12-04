@@ -49,13 +49,22 @@ test('bell shows capped server unread count; loads inbox only on open; closes on
 
 test('All/Unread and pagination send scoped server filters and reset page', async () => {
   const calls = [];
-  const view = await mount(undefined, { list: async params => { calls.push(params); return page([item], 25, params.pageNumber); } });
+  const view = await mount(undefined, { unreadCount: async () => 2, list: async params => { calls.push(params); return page([item], 25, params.pageNumber); } });
   try {
-    await open(); await click(document.querySelector('[aria-label="Next notification page"]')); await settle();
+    await open();
+    assert.equal(button('Unread').getAttribute('data-count'), '2');
+    await click(document.querySelector('[aria-label="Next notification page"]')); await settle();
+    assert.equal(calls.at(-1).pageNumber, 2);
+    await click(document.querySelector('[aria-label="Page 1"]')); await settle();
+    assert.equal(calls.at(-1).pageNumber, 1);
+    await click(document.querySelector('[aria-label="Page 2"]')); await settle();
     assert.equal(calls.at(-1).pageNumber, 2);
     await click(button('Unread')); await settle();
     assert.deepEqual(calls.at(-1), { unreadOnly: true, pageNumber: 1 });
     await click(button('All')); await settle(); assert.equal(calls.at(-1).unreadOnly, false);
+    const beforeRefresh = calls.length;
+    await click(button('Refresh')); await settle();
+    assert.equal(calls.length, beforeRefresh + 1);
   } finally { await view.close(); }
 });
 
