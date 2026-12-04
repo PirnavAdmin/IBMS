@@ -2,20 +2,45 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import ListSubheader from '@mui/material/ListSubheader';
 import { DateRangeFilter } from '../DateRangeFilter';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Refresh from '@mui/icons-material/Refresh';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import Search from '@mui/icons-material/Search';
-import { defaultDashboardFilters } from '../../pages/Dashboard/dashboardModel';
+import PublicOutlined from '@mui/icons-material/PublicOutlined';
+import { defaultDashboardFiltersWithCurrency } from '../../pages/Dashboard/dashboardModel';
 import { dashboardPeriods } from '../../pages/Dashboard/dashboardPeriods';
+import { CountryFlag } from '../CountryFlag';
+import countries from '../../data/countries195.json';
+
+const countryByCurrency = new Map();
+countries.forEach(country => {
+  if (!countryByCurrency.has(country.currency)) countryByCurrency.set(country.currency, country);
+});
+const preferredCurrencyCountries = {
+  EUR: { code: 'EU', name: 'European Union' },
+  USD: { code: 'US', name: 'United States' },
+  XAF: { code: 'CM', name: 'Central African CFA franc area' },
+  XOF: { code: 'SN', name: 'West African CFA franc area' },
+};
+const CurrencyFlag = ({ code }) => {
+  const country = preferredCurrencyCountries[code] || countryByCurrency.get(code);
+  return country
+    ? <CountryFlag code={country.code} name={country.name} width={18} height={14} />
+    : <PublicOutlined className="premium-currency-globe" aria-label="International currency" />;
+};
 
 export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, currencies = [], currency = '' }) => {
   const currencyLabelId = useId();
   const periodLabelId = useId();
   const [currencySearch, setCurrencySearch] = useState('');
+  const [debouncedCurrencySearch, setDebouncedCurrencySearch] = useState('');
   const currencySearchRef = useRef(null);
-  const visibleCurrencies = currencies.filter(code => code.toLowerCase().includes(currencySearch.trim().toLowerCase()));
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedCurrencySearch(currencySearch), 250);
+    return () => clearTimeout(timeout);
+  }, [currencySearch]);
+  const visibleCurrencies = currencies.filter(code => code.toLowerCase().includes(debouncedCurrencySearch.trim().toLowerCase()));
   const periods = dashboardPeriods();
   const selectedPeriod = periods.find(period => period.start === values.start && period.end === values.end)?.id || 'custom';
   const selectPeriod = id => {
@@ -23,7 +48,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
     if (period) onChange({ ...values, start: period.start, end: period.end });
   };
 
-  const reset = () => { onChange(defaultDashboardFilters()); };
+  const reset = () => { onChange(defaultDashboardFiltersWithCurrency()); };
 
   return <section className="premium-filters" aria-label="Dashboard filters">
     <div className="premium-filter-field"><span>Date Range</span><DateRangeFilter startDate={values.start} endDate={values.end} onApply={({ startDate, endDate }) => onChange({ ...values, start: startDate, end: endDate })} dropdownIcon={<KeyboardArrowDown fontSize="small" />} modal lockScroll /></div>
@@ -58,11 +83,14 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           displayEmpty
           fullWidth
           size="small"
-          renderValue={value => value || <span className="premium-currency-placeholder">Select currency</span>}
+          renderValue={value => value
+            ? <span className="premium-currency-value"><CurrencyFlag code={value} />{value}</span>
+            : <span className="premium-currency-placeholder">Select currency</span>}
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
           onOpen={() => {
             setCurrencySearch('');
+            setDebouncedCurrencySearch('');
             requestAnimationFrame(() => currencySearchRef.current?.focus());
           }}
           MenuProps={{
@@ -87,7 +115,7 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           </ListSubheader>
           <MenuItem value="" disabled>Select currency</MenuItem>
           {!currencies.length && <MenuItem value="" disabled>{isRefreshing ? 'Loading currencies...' : 'No currencies available'}</MenuItem>}
-          {visibleCurrencies.map(code => <MenuItem key={code} value={code}>{code}</MenuItem>)}
+          {visibleCurrencies.map(code => <MenuItem key={code} value={code} className="premium-currency-option"><CurrencyFlag code={code} /><span>{code}</span></MenuItem>)}
           {currencies.length > 0 && visibleCurrencies.length === 0 && <MenuItem disabled>No matching currencies</MenuItem>}
         </Select>
       </div>

@@ -73,6 +73,7 @@ export function CreditNoteForm() {
   const [reasonNote, setReasonNote] = useDraftState(draftKey, 'reasonNote', '');
   const [quantities, setQuantities] = useDraftState(draftKey, 'quantities', {});
   const initializedSourceInvoice = useRef('');
+  const autoFullCreditInvoice = useRef('');
 
   useEffect(() => {
     if (!sourceInvoiceId || initializedSourceInvoice.current === sourceInvoiceId) return;
@@ -111,6 +112,17 @@ export function CreditNoteForm() {
       && String(selectedInvoiceData.customerId) !== String(customerContextId)
       ? null
       : selectedInvoiceData;
+  useEffect(() => {
+    const invoiceKey = String(invoiceId || '');
+    if (!invoiceKey || id || !selectedSummaryQuery.isSuccess || !selectedInvoice || autoFullCreditInvoice.current === invoiceKey) return;
+    autoFullCreditInvoice.current = invoiceKey;
+    const eligibleItems = (selectedInvoice.items || []).filter(item => Number(item.remainingQuantity) > 0);
+    const remainingQuantity = eligibleItems.reduce((total, item) => total + Number(item.remainingQuantity), 0);
+    if (eligibleItems.length === 1 || remainingQuantity === 1) {
+      setType('Full');
+      setQuantities(creditQuantitiesForScope(selectedInvoice.items, 'Full'));
+    }
+  }, [id, invoiceId, selectedInvoice, selectedSummaryQuery.isSuccess, setQuantities, setType]);
   const priorRefundsQuery = useQuery({
     queryKey: ['creditNotes', 'invoiceRefundHistory', invoiceId],
     queryFn: () => creditNoteService.getPreviouslyRefundedAmount(invoiceId),
@@ -203,6 +215,7 @@ export function CreditNoteForm() {
     const candidate = allInvoices.find((invoice) => String(invoice.id) === String(value));
     if (customerContextId != null && candidate && String(candidate.customerId) !== String(customerContextId)) return;
     const deselect = !isEditing && Boolean(invoiceId) && String(invoiceId) === String(value);
+    autoFullCreditInvoice.current = '';
     setInvoiceId(deselect ? '' : value);
     setType('Partial');
     setQuantities({});
@@ -211,6 +224,7 @@ export function CreditNoteForm() {
   };
 
   const setLineQuantity = (item, value, normalize = false) => {
+    autoFullCreditInvoice.current = String(invoiceId || '');
     const validation = validateCreditQuantity(value, item.remainingQuantity);
     // Native number inputs allow typing or pasting values above `max`.
     // Clamp those immediately so the credit quantity cannot exceed the
@@ -235,6 +249,7 @@ export function CreditNoteForm() {
   };
 
   const chooseCreditType = (nextType) => {
+    autoFullCreditInvoice.current = String(invoiceId || '');
     setType(nextType);
     if (selectedInvoice) setQuantities(creditQuantitiesForScope(selectedInvoice.items, nextType));
   };
