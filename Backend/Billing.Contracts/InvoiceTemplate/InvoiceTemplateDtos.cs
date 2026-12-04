@@ -23,6 +23,10 @@ public class BrandingConfigDto
 {
     public string? LogoUrl { get; set; }
     public string? LogoName { get; set; }
+    public string? SidebarLogoUrl { get; set; }
+    public string? SidebarLogoName { get; set; }
+    public string? PortalLogoUrl { get; set; }
+    public string? PortalLogoName { get; set; }
     public string LogoPosition { get; set; } = "left";
     public int LogoWidth { get; set; } = 96;
     public string PrimaryColor { get; set; } = "#70472f";
@@ -449,6 +453,12 @@ public class CompanyBrandingDto
     public string Style { get; set; } = "Standard";
     public BrandingConfigDto Branding { get; set; } = new();
     public CompanyDetailsConfigDto CompanyDetails { get; set; } = new();
+}
+
+public class PublicAppBrandingDto
+{
+    public string? SidebarLogoUrl { get; set; }
+    public string? PortalLogoUrl { get; set; }
 }
 
 public class UpdateCompanyBrandingRequest

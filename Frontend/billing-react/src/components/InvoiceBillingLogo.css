@@ -4,8 +4,8 @@
 
 /* Lift the brown artwork to a warm gold on dark surfaces, retaining its
    shading and transparency. Light surfaces use the original supplied art. */
-.ibms-logo[data-contrast='light'],
-:is([data-theme='dark'], .dark-mode, .swipe-footer, .billing-auth-hero-side) .ibms-logo {
+.ibms-logo[data-contrast='light']:not([data-custom='true']),
+:is([data-theme='dark'], .dark-mode, .swipe-footer, .billing-auth-hero-side) .ibms-logo:not([data-custom='true']) {
   --ibms-artwork-filter: brightness(1.15) contrast(.5) brightness(1.65);
 }
 

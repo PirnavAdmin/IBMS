@@ -37,5 +37,7 @@ public interface IInvoiceTemplateService
 
     Task<CompanyBrandingDto> GetCompanyBrandingAsync(int tenantId, CancellationToken ct = default);
 
+    Task<PublicAppBrandingDto> GetPublicAppBrandingAsync(int? tenantId, CancellationToken ct = default);
+
     Task<CompanyBrandingDto> UpdateCompanyBrandingAsync(UpdateCompanyBrandingRequest request, int tenantId, string user, CancellationToken ct = default);
 }

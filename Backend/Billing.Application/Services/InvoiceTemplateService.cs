@@ -264,6 +264,22 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var activeVersion = ResolveActiveVersion(template)
             ?? template.Versions.Where(v => v.Status == DomainStatus.Draft).OrderByDescending(v => v.VersionNumber).FirstOrDefault();
 
+        if (activeVersion != null)
+        {
+            var prevBranding = DeserializeConfig<BrandingConfigDto>(activeVersion.BrandingJson);
+            request.Branding ??= new BrandingConfigDto();
+            if (request.Branding.SidebarLogoUrl == null)
+            {
+                request.Branding.SidebarLogoUrl = prevBranding.SidebarLogoUrl;
+                request.Branding.SidebarLogoName ??= prevBranding.SidebarLogoName;
+            }
+            if (request.Branding.PortalLogoUrl == null)
+            {
+                request.Branding.PortalLogoUrl = prevBranding.PortalLogoUrl;
+                request.Branding.PortalLogoName ??= prevBranding.PortalLogoName;
+            }
+        }
+
         if (activeVersion != null && activeVersion.Status == DomainStatus.Active)
         {
             // Create a new draft version to preserve active version immutability
@@ -763,6 +779,34 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         };
     }
 
+    public async Task<PublicAppBrandingDto> GetPublicAppBrandingAsync(int? tenantId, CancellationToken ct = default)
+    {
+        var effectiveTenantId = tenantId.HasValue && tenantId.Value > 0 ? tenantId.Value : 0;
+        if (effectiveTenantId <= 0 && _tenantRepository != null)
+        {
+            try
+            {
+                var tenants = await _tenantRepository.GetAllAsync();
+                effectiveTenantId = tenants?.FirstOrDefault(t => string.Equals(t.Status, "Active", StringComparison.OrdinalIgnoreCase))?.Id
+                    ?? tenants?.FirstOrDefault()?.Id
+                    ?? 0;
+            }
+            catch { }
+        }
+
+        if (effectiveTenantId <= 0)
+        {
+            return new PublicAppBrandingDto();
+        }
+
+        var branding = await GetCompanyBrandingAsync(effectiveTenantId, ct);
+        return new PublicAppBrandingDto
+        {
+            SidebarLogoUrl = string.IsNullOrWhiteSpace(branding.Branding?.SidebarLogoUrl) ? null : branding.Branding.SidebarLogoUrl,
+            PortalLogoUrl = string.IsNullOrWhiteSpace(branding.Branding?.PortalLogoUrl) ? null : branding.Branding.PortalLogoUrl
+        };
+    }
+
     public async Task<CompanyBrandingDto> UpdateCompanyBrandingAsync(UpdateCompanyBrandingRequest request, int tenantId, string user, CancellationToken ct = default)
     {
         if (tenantId > 0)
@@ -782,7 +826,36 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var dto = MapToDto(template);
         var activeVersion = dto.ActiveVersion ?? BuildDefaultVersionDto();
 
-        var mergedBranding = request.Branding ?? activeVersion.Branding;
+        var existingBranding = activeVersion.Branding ?? new BrandingConfigDto();
+        var incoming = request.Branding;
+        var isInvoiceLogoUpdate = incoming?.LogoUrl != null || incoming?.LogoName != null;
+        var mergedBranding = incoming == null
+            ? existingBranding
+            : new BrandingConfigDto
+            {
+                LogoUrl = incoming.LogoUrl ?? existingBranding.LogoUrl,
+                LogoName = incoming.LogoUrl == null ? existingBranding.LogoName : incoming.LogoName,
+                SidebarLogoUrl = incoming.SidebarLogoUrl == null
+                    ? existingBranding.SidebarLogoUrl
+                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? null : incoming.SidebarLogoUrl),
+                SidebarLogoName = incoming.SidebarLogoUrl == null
+                    ? existingBranding.SidebarLogoName
+                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? null : incoming.SidebarLogoName),
+                PortalLogoUrl = incoming.PortalLogoUrl == null
+                    ? existingBranding.PortalLogoUrl
+                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? null : incoming.PortalLogoUrl),
+                PortalLogoName = incoming.PortalLogoUrl == null
+                    ? existingBranding.PortalLogoName
+                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? null : incoming.PortalLogoName),
+                LogoPosition = isInvoiceLogoUpdate && !string.IsNullOrWhiteSpace(incoming.LogoPosition) ? incoming.LogoPosition : existingBranding.LogoPosition,
+                LogoWidth = isInvoiceLogoUpdate && incoming.LogoWidth > 0 ? incoming.LogoWidth : existingBranding.LogoWidth,
+                PrimaryColor = !string.IsNullOrWhiteSpace(incoming.PrimaryColor) ? incoming.PrimaryColor : existingBranding.PrimaryColor,
+                SecondaryColor = !string.IsNullOrWhiteSpace(incoming.SecondaryColor) ? incoming.SecondaryColor : existingBranding.SecondaryColor,
+                AccentColor = !string.IsNullOrWhiteSpace(incoming.AccentColor) ? incoming.AccentColor : existingBranding.AccentColor,
+                FontFamily = !string.IsNullOrWhiteSpace(incoming.FontFamily) ? incoming.FontFamily : existingBranding.FontFamily,
+                LogoWidthMm = incoming.LogoWidthMm > 0 ? incoming.LogoWidthMm : existingBranding.LogoWidthMm,
+                LogoHeightMm = incoming.LogoHeightMm > 0 ? incoming.LogoHeightMm : existingBranding.LogoHeightMm
+            };
         var layout = activeVersion.Layout;
         if (!string.IsNullOrWhiteSpace(mergedBranding.LogoUrl))
         {

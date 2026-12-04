@@ -902,4 +902,76 @@ public class InvoiceTemplateTests
         Assert.Equal(18m, igst.RatePercent);
         Assert.Equal(324m, igst.TaxAmount);
     }
+
+    [Fact]
+    public async Task UpdateCompanyBrandingAsync_UpdatesSidebarAndPortalLogos_WithoutModifyingInvoiceLogo()
+    {
+        var template = new InvoiceTemplate
+        {
+            Id = 5,
+            TenantId = 2,
+            Name = "Pirnav Standard Invoice",
+            Style = DomainStyle.Standard,
+            Status = DomainStatus.Active,
+            IsDefault = true,
+            CurrentVersionNumber = 1,
+            ActiveVersionId = 50,
+            Versions = new List<TemplateVersion>
+            {
+                new()
+                {
+                    Id = 50,
+                    TemplateId = 5,
+                    TenantId = 2,
+                    VersionNumber = 1,
+                    Status = DomainStatus.Active,
+                    BrandingJson = "{\"LogoUrl\":\"/template-assets/pirnav.png\",\"LogoName\":\"pirnav.png\",\"LogoPosition\":\"right\",\"LogoWidth\":132}",
+                    CompanyDetailsJson = "{}",
+                    LayoutJson = "{}",
+                    PaymentInstructionsJson = "{}",
+                    TermsJson = "{}"
+                }
+            }
+        };
+
+        _mockTemplateRepo.Setup(r => r.GetDefaultTemplateAsync(2)).ReturnsAsync(template);
+        _mockTemplateRepo.Setup(r => r.GetPagedListAsync(2, null, null, null, 1, 10))
+            .ReturnsAsync((new List<InvoiceTemplate> { template }, 1));
+        _mockTemplateRepo.Setup(r => r.GetByIdAsync(5, 2, true)).ReturnsAsync(template);
+        _mockTemplateRepo.Setup(r => r.ExistsByNameAsync(It.IsAny<string>(), 2, 5)).ReturnsAsync(false);
+        _mockTemplateRepo.Setup(r => r.AddVersionAsync(It.IsAny<TemplateVersion>()))
+            .Callback<TemplateVersion>(v => { v.Id = 51; })
+            .Returns(Task.CompletedTask);
+        _mockTemplateRepo.Setup(r => r.UpdateAsync(template)).Returns(Task.CompletedTask);
+
+        var service = new InvoiceTemplateService(
+            _mockTemplateRepo.Object,
+            _mockSnapshotRepo.Object,
+            _mockDocumentRepo.Object,
+            _mockInvoiceRepo.Object,
+            _pdfEngine,
+            _mockStorage.Object);
+
+        var updated = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            Branding = new BrandingConfigDto
+            {
+                SidebarLogoUrl = "data:image/png;base64,c2lkZWJhcg==",
+                SidebarLogoName = "sidebar-custom.png",
+                PortalLogoUrl = "data:image/png;base64,cG9ydGFs",
+                PortalLogoName = "portal-custom.png"
+            }
+        }, tenantId: 2, user: "AcmeAdmin");
+
+        Assert.Equal("/template-assets/pirnav.png", updated.Branding.LogoUrl);
+        Assert.Equal("pirnav.png", updated.Branding.LogoName);
+        Assert.Equal("right", updated.Branding.LogoPosition);
+        Assert.Equal(132, updated.Branding.LogoWidth);
+        Assert.Equal("data:image/png;base64,c2lkZWJhcg==", updated.Branding.SidebarLogoUrl);
+        Assert.Equal("data:image/png;base64,cG9ydGFs", updated.Branding.PortalLogoUrl);
+
+        var publicBranding = await service.GetPublicAppBrandingAsync(2);
+        Assert.Equal("data:image/png;base64,c2lkZWJhcg==", publicBranding.SidebarLogoUrl);
+        Assert.Equal("data:image/png;base64,cG9ydGFs", publicBranding.PortalLogoUrl);
+    }
 }
