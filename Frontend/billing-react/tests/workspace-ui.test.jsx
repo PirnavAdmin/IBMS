@@ -667,6 +667,8 @@ test('Shared table and Dashboard styles enforce all boundaries, nowrap values an
   const dashboard = readFileSync('src/styles/DashboardPremium.css', 'utf8');
   assert.match(dashboard, /premium-aging-legend > button[^}]*grid-template-columns:[^;]+;[^}]*border: 1px solid/s);
   assert.match(dashboard, /premium-stat-link:hover, \.premium-actions a:hover/);
+  assert.match(dashboard, /\.premium-panel\.premium-records\s*\{[^}]*border-radius:\s*16px;[^}]*overflow:\s*hidden;/);
+  assert.doesNotMatch(dashboard, /\.premium-records-(?:payments|invoices)\s*\{[^}]*border-top:\s*3px/);
 });
 
 test('Login empty and invalid submissions stay blocked and errors survive focus and visibility toggles', async () => {

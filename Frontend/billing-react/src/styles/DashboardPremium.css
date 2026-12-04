@@ -192,8 +192,9 @@
 .premium-aging-legend strong { color: #3d2e21; font-weight: 650; font-size: 11px; }
 .premium-table-scroll { overflow-x: auto; padding: 0 14px 10px; }
 .premium-records table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
-.premium-records-payments { --record-accent: #557b68; --record-tint: #eef5ef; border-top: 3px solid var(--record-accent); }
-.premium-records-invoices { --record-accent: #a5723f; --record-tint: #faf1e5; border-top: 3px solid var(--record-accent); }
+.premium-panel.premium-records { border-radius: 16px; overflow: hidden; }
+.premium-records-payments { --record-accent: #557b68; --record-tint: #eef5ef; }
+.premium-records-invoices { --record-accent: #a5723f; --record-tint: #faf1e5; }
 .premium-records-payments > header,
 .premium-records-invoices > header { align-items: center; min-height: 42px; padding-top: 7px; background: linear-gradient(90deg, var(--record-tint), transparent 78%); }
 .premium-records-recent > header { min-height: 34px; padding: 5px 14px 2px; }
