@@ -64,6 +64,7 @@ export const API_ENDPOINTS = {
     DEACTIVATE: (id) => `/api/v1/invoice-templates/${id}/deactivate`,
     LOGO_UPLOAD: '/api/v1/invoice-templates/logo-upload',
     COMPANY_BRANDING: '/api/v1/invoice-templates/company-branding',
+    SELECTIONS: '/api/v1/invoice-templates/selections',
     AUDIT: '/api/v1/invoice-templates/audit',
     GENERATE_PDF: (invoiceId) => `/api/v1/invoices/${invoiceId}/generate-pdf`,
     DOWNLOAD_PDF: (invoiceId) => `/api/v1/invoices/${invoiceId}/pdf`,

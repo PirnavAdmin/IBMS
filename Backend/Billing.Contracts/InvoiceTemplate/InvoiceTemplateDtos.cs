@@ -39,6 +39,9 @@ public class BrandingConfigDto
     public string FontFamily { get; set; } = "Segoe UI";
     public int LogoWidthMm { get; set; } = 40;
     public int LogoHeightMm { get; set; } = 20;
+    public string? AuthorizedSignatureUrl { get; set; }
+    public string? AuthorizedSignatureName { get; set; }
+    public bool ShowAuthorizedSignature { get; set; } = true;
 }
 
 public class CompanyDetailsConfigDto
@@ -75,6 +78,9 @@ public class LayoutConfigDto
     public bool ShowLogo { get; set; } = true;
     public bool ShowHeader { get; set; } = true;
     public bool ShowFooter { get; set; } = true;
+    public string HeaderLayout { get; set; } = "split";
+    public bool ShowCompanyTaxId { get; set; } = true;
+    public bool ShowBankDetails { get; set; } = true;
     public bool ShowTaxBreakdown { get; set; } = true;
     public bool ShowPaymentInstructions { get; set; } = true;
     public bool ShowTermsAndConditions { get; set; } = true;
@@ -169,6 +175,7 @@ public class InvoiceTemplateDto
     public TemplateStyle Style { get; set; }
     public TemplateStatus Status { get; set; }
     public bool IsDefault { get; set; }
+    public bool IsProtectedDefault { get; set; }
     public int CurrentVersionNumber { get; set; }
     public string Version => $"v{CurrentVersionNumber}";
     public int VersionNumber => CurrentVersionNumber;
@@ -282,6 +289,8 @@ public class TemplatePreviewRequest
     public PaymentInstructionsConfigDto PaymentInstructions { get; set; } = new();
     public TermsConfigDto Terms { get; set; } = new();
     public InvoiceSnapshotDto? CustomSampleData { get; set; }
+    public string DocumentType { get; set; } = "Invoice";
+    public int? QuotationId { get; set; }
 
     // Direct flat properties matching frontend config
     public string? Name { get; set; }
@@ -292,6 +301,8 @@ public class TemplatePreviewRequest
     public string? Registration { get => CompanyDetails.Registration; set => CompanyDetails.Registration = value; }
     public string? Primary { get => Branding.Primary; set => Branding.Primary = value; }
     public string? Secondary { get => Branding.Secondary; set => Branding.Secondary = value; }
+    public string? Accent { get => Branding.AccentColor; set => Branding.AccentColor = value ?? "#f1f5f9"; }
+    public string? FontFamily { get => Branding.FontFamily; set => Branding.FontFamily = value ?? "Segoe UI"; }
     public string? Header { get => Terms.Header; set => Terms.Header = value; }
     public string? Footer { get => Terms.Footer; set => Terms.Footer = value; }
     public string? Payment { get => PaymentInstructions.Payment; set => PaymentInstructions.Payment = value; }
@@ -469,6 +480,31 @@ public class UpdateCompanyBrandingRequest
 {
     public BrandingConfigDto? Branding { get; set; }
     public CompanyDetailsConfigDto? CompanyDetails { get; set; }
+}
+
+public class TenantTemplateSelectionsDto
+{
+    public int? InvoiceTemplateId { get; set; }
+    public string? InvoiceTemplateName { get; set; }
+    public bool InvoiceUseProtectedDefault { get; set; } = true;
+    public int? ProtectedDefaultTemplateId { get; set; }
+    public string? ProtectedDefaultTemplateName { get; set; }
+    public InvoiceTemplateDto? InvoiceSelectedTemplate { get; set; }
+
+    public int? QuotationTemplateId { get; set; }
+    public string? QuotationTemplateName { get; set; }
+    public bool QuotationUsesDefault { get; set; } = true;
+    public InvoiceTemplateDto? QuotationSelectedTemplate { get; set; }
+}
+
+public class SelectDocumentTemplateRequest
+{
+    [Required]
+    public string DocumentType { get; set; } = "Invoice";
+
+    public int? TemplateId { get; set; }
+
+    public bool ResetToDefault { get; set; }
 }
 
 #endregion

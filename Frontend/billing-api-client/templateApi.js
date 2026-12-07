@@ -110,7 +110,7 @@ export const templateApi = {
   },
 
   /**
-   * Upload logo image (PNG/JPEG/WebP, max 2MB).
+   * Upload logo image (PNG/JPEG/WebP/SVG, max 2MB).
    */
   uploadLogo: async (file) => {
     const formData = new FormData();
@@ -118,7 +118,9 @@ export const templateApi = {
     // types because platforms can provide JPEG files as .jfif or extensionless.
     const extension = file.type === 'image/png' ? '.png'
       : ['image/jpeg', 'image/pjpeg'].includes(file.type) || /\.jfif$/i.test(file.name) ? '.jpg'
-      : /\.(png|jpe?g|webp)$/i.exec(file.name)?.[0];
+      : file.type === 'image/webp' ? '.webp'
+      : file.type === 'image/svg+xml' ? '.svg'
+      : /\.(png|jpe?g|webp|svg)$/i.exec(file.name)?.[0];
     const uploadName = extension ? `${file.name.replace(/\.[^.]*$/, '')}${extension}` : file.name;
     formData.append('file', file, uploadName);
     const res = await apiClient.post(API_ENDPOINTS.TEMPLATES.LOGO_UPLOAD, formData, {
@@ -126,6 +128,22 @@ export const templateApi = {
       // FormData as multipart and supplies the matching boundary.
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return unwrap(res);
+  },
+
+  /**
+   * Fetch independent active template selections for Invoice and Quotation.
+   */
+  getSelections: async () => {
+    const res = await apiClient.get(API_ENDPOINTS.TEMPLATES.SELECTIONS);
+    return unwrap(res);
+  },
+
+  /**
+   * Select a template (or reset to default) independently for Invoice or Quotation.
+   */
+  selectDocumentTemplate: async (data) => {
+    const res = await apiClient.put(API_ENDPOINTS.TEMPLATES.SELECTIONS, data);
     return unwrap(res);
   },
 

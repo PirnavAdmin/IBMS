@@ -1,4 +1,5 @@
 using Billing.Application.Interfaces;
+using Billing.Contracts.InvoiceTemplate;
 using Billing.Domain.Entities;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -44,6 +45,171 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
         });
 
         return document.GeneratePdf();
+    }
+
+    public byte[] GenerateQuotationPdf(Quotation quotation, Tenant? tenant, TemplateVersionDto? templateVersion)
+    {
+        ArgumentNullException.ThrowIfNull(quotation);
+
+        if (templateVersion == null)
+        {
+            return GenerateQuotationPdf(quotation, tenant);
+        }
+
+        var effectiveTemplate = CloneWithTenantFallback(templateVersion, tenant);
+        var snapshot = BuildQuotationSnapshot(quotation, effectiveTemplate);
+
+        var document = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                QuestPdfCustomizableRenderer.ComposePage(page, snapshot, effectiveTemplate);
+            });
+        });
+
+        return document.GeneratePdf();
+    }
+
+    private static TemplateVersionDto CloneWithTenantFallback(TemplateVersionDto source, Tenant? tenant)
+    {
+        var company = source.CompanyDetails ?? new CompanyDetailsConfigDto();
+        var mergedCompany = new CompanyDetailsConfigDto
+        {
+            CompanyName = !string.IsNullOrWhiteSpace(company.CompanyName) ? company.CompanyName : (tenant?.Name ?? "Your Company Name"),
+            LegalName = company.LegalName,
+            TaxId = !string.IsNullOrWhiteSpace(company.TaxId ?? company.RegistrationNumber) ? (company.TaxId ?? company.RegistrationNumber) : tenant?.TaxId,
+            RegistrationNumber = company.RegistrationNumber,
+            Email = !string.IsNullOrWhiteSpace(company.Email) ? company.Email : tenant?.CompanyEmail,
+            Phone = !string.IsNullOrWhiteSpace(company.Phone) ? company.Phone : tenant?.Phone,
+            Website = company.Website,
+            AddressLine1 = !string.IsNullOrWhiteSpace(company.AddressLine1) ? company.AddressLine1 : tenant?.Address,
+            AddressLine2 = company.AddressLine2,
+            City = company.City,
+            State = company.State,
+            PostalCode = company.PostalCode,
+            Country = company.Country
+        };
+
+        return new TemplateVersionDto
+        {
+            Id = source.Id,
+            TemplateId = source.TemplateId,
+            IsCurrent = source.IsCurrent,
+            VersionNumber = source.VersionNumber,
+            Status = source.Status,
+            VersionDescription = source.VersionDescription,
+            Branding = source.Branding ?? new BrandingConfigDto(),
+            CompanyDetails = mergedCompany,
+            Layout = source.Layout ?? new LayoutConfigDto(),
+            PaymentInstructions = source.PaymentInstructions ?? new PaymentInstructionsConfigDto(),
+            Terms = source.Terms ?? new TermsConfigDto(),
+            CreatedAtUtc = source.CreatedAtUtc,
+            CreatedBy = source.CreatedBy
+        };
+    }
+
+    private static InvoiceSnapshotDto BuildQuotationSnapshot(Quotation quotation, TemplateVersionDto template)
+    {
+        var customer = quotation.Customer;
+        var currency = !string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : (template.Layout.CurrencyCode ?? "INR");
+        var symbol = currency switch { "USD" => "$", "EUR" => "€", "GBP" => "£", _ => "₹" };
+
+        var billingAddress = string.Join(", ", new[]
+        {
+            customer?.Address,
+            customer?.City,
+            customer?.State,
+            customer?.PostalCode,
+            customer?.Country
+        }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
+
+        var items = (quotation.Items ?? Array.Empty<QuotationItem>())
+            .OrderBy(i => i.Id)
+            .Select(i => new InvoiceItemSnapshotDto
+            {
+                ItemId = i.Id,
+                ItemName = !string.IsNullOrWhiteSpace(i.Product?.Name) ? i.Product.Name : (!string.IsNullOrWhiteSpace(i.Description) ? i.Description : "Quotation Item"),
+                Description = i.Description ?? i.Product?.Description,
+                HsnSacCode = i.HSNSAC,
+                Quantity = i.Quantity,
+                Unit = i.Product?.Unit ?? "Unit",
+                UnitPrice = i.UnitPrice,
+                DiscountType = i.DiscountType,
+                DiscountRate = i.DiscountRate,
+                DiscountAmount = i.DiscountAmount,
+                TaxType = i.TaxType,
+                TaxRatePercent = i.TaxRate ?? 0m,
+                TaxAmount = i.TaxAmount,
+                LineTotal = i.TotalAmount
+            })
+            .ToList();
+
+        var breakdowns = new List<TaxBreakdownSnapshotDto>();
+        if (quotation.TaxAmount > 0m)
+        {
+            var rated = items.Where(i => i.TaxRatePercent > 0m && i.TaxAmount > 0m).ToList();
+            if (rated.Count > 0)
+            {
+                foreach (var grp in rated.GroupBy(i => i.TaxRatePercent))
+                {
+                    var groupTax = grp.Sum(x => x.TaxAmount);
+                    var groupTaxable = Math.Round(Math.Max(0m, grp.Sum(x => x.LineTotal - x.TaxAmount)), 2, MidpointRounding.AwayFromZero);
+                    var halfRate = grp.Key / 2m;
+                    var cgst = Math.Round(groupTax / 2m, 2, MidpointRounding.AwayFromZero);
+                    var sgst = groupTax - cgst;
+                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = cgst });
+                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = sgst });
+                }
+            }
+            else
+            {
+                var taxable = Math.Max(0m, quotation.Subtotal - quotation.DiscountAmount);
+                var cgst = Math.Round(quotation.TaxAmount / 2m, 2, MidpointRounding.AwayFromZero);
+                var sgst = quotation.TaxAmount - cgst;
+                breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = 0m, TaxableAmount = taxable, TaxAmount = cgst });
+                breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = 0m, TaxableAmount = taxable, TaxAmount = sgst });
+            }
+        }
+
+        return new InvoiceSnapshotDto
+        {
+            InvoiceId = quotation.Id,
+            InvoiceNumber = quotation.QuoteNumber,
+            TenantId = quotation.TenantId,
+            DocumentType = "Quotation",
+            IncludePayOnlineLink = false,
+            IssueDate = quotation.QuotationDate,
+            DueDate = quotation.ValidUntil > DateTime.MinValue ? quotation.ValidUntil : quotation.QuotationDate.AddDays(15),
+            Status = quotation.Status.ToString(),
+            Currency = currency,
+            CurrencySymbol = symbol,
+            Reference = quotation.Reference,
+            Notes = quotation.Notes,
+            TermsAndConditions = quotation.TermsAndConditions,
+            Customer = new CustomerSnapshotDto
+            {
+                CustomerId = quotation.CustomerId,
+                CustomerName = !string.IsNullOrWhiteSpace(customer?.CompanyName) ? customer.CompanyName : (customer?.Name ?? "Valued Customer"),
+                CustomerCode = customer?.CustomerCode,
+                Email = customer?.Email,
+                Phone = customer?.Phone,
+                TaxId = customer?.TaxId,
+                BillingAddress = string.IsNullOrWhiteSpace(billingAddress) ? null : billingAddress,
+                ShippingAddress = string.IsNullOrWhiteSpace(billingAddress) ? null : billingAddress
+            },
+            Items = items,
+            Subtotal = quotation.Subtotal,
+            TotalDiscount = quotation.DiscountAmount,
+            TotalTax = quotation.TaxAmount,
+            TotalAdditionalCharges = quotation.ChargesAmount,
+            GrandTotal = quotation.TotalAmount,
+            AmountPaid = 0m,
+            BalanceDue = quotation.TotalAmount,
+            TaxBreakdowns = breakdowns,
+            AdditionalCharges = quotation.ChargesAmount > 0m
+                ? new List<ChargeSnapshotDto> { new() { ChargeName = "Additional Charges", Amount = quotation.ChargesAmount } }
+                : new List<ChargeSnapshotDto>()
+        };
     }
 
     private static void ApplyPageSetup(PageDescriptor page)

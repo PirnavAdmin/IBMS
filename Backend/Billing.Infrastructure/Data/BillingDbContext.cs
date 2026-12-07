@@ -91,6 +91,7 @@ public class BillingDbContext : DbContext
     public DbSet<PlatformSetting> PlatformSettings { get; set; }
     public DbSet<PaymentGatewaySetting> PaymentGatewaySettings { get; set; }
     public DbSet<TenantEmailSetting> TenantEmailSettings { get; set; }
+    public DbSet<TenantDocumentPreference> TenantDocumentPreferences { get; set; }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -615,6 +616,9 @@ public class BillingDbContext : DbContext
             entity.Property(q => q.TotalAmount).HasPrecision(18, 2);
             entity.Property(q => q.PublicActionToken).HasMaxLength(64);
             entity.Property(q => q.CustomerDecision).HasMaxLength(32);
+            entity.Property(q => q.TemplateId);
+            entity.Property(q => q.TemplateVersionId);
+            entity.Property(q => q.TemplateConfigJson);
             entity.HasIndex(q => new { q.TenantId, q.PublicActionToken });
             entity.Property(q => q.RowVersion).IsRowVersion();
 
@@ -1122,8 +1126,6 @@ public class BillingDbContext : DbContext
             entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
-
-
         modelBuilder.Entity<PaymentGatewaySetting>(entity =>
         {
             entity.ToTable("paymentgatewaysettings");
@@ -1161,6 +1163,16 @@ public class BillingDbContext : DbContext
             entity.Property(e => e.LastTestStatus).HasMaxLength(64);
             entity.Property(e => e.LastTestError).HasMaxLength(2048);
             entity.Property(e => e.UpdatedBy).HasMaxLength(128);
+            entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TenantDocumentPreference>(entity =>
+        {
+            entity.ToTable("tenantdocumentpreferences");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.TenantId).IsUnique();
+            entity.Property(e => e.InvoiceUseProtectedDefault).HasDefaultValue(true);
+            entity.Property(e => e.UpdatedBy).HasMaxLength(200);
             entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 

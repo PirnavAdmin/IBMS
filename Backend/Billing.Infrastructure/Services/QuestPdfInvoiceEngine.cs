@@ -42,7 +42,11 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
         {
             container.Page(page =>
             {
-                if (design == "Corner")
+                if (QuestPdfCustomizableRenderer.ShouldUseCustomizableRenderer(snapshot, template))
+                {
+                    QuestPdfCustomizableRenderer.ComposePage(page, snapshot, template);
+                }
+                else if (design == "Corner")
                 {
                     ComposeCornerDocument(page, snapshot, template);
                 }
@@ -68,6 +72,10 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
         ArgumentNullException.ThrowIfNull(request);
 
         var sampleSnapshot = request.CustomSampleData ?? CreateDefaultSampleSnapshot(request);
+        if (!string.IsNullOrWhiteSpace(request.DocumentType))
+        {
+            sampleSnapshot.DocumentType = request.DocumentType;
+        }
         var mockTemplate = new TemplateVersionDto
         {
             VersionNumber = 1,
@@ -1092,14 +1100,17 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
     {
         var symbol = request.Layout.CurrencySymbol ?? "₹";
         var currency = request.Layout.CurrencyCode ?? "INR";
+        var isQuotation = string.Equals(request.DocumentType, "Quotation", StringComparison.OrdinalIgnoreCase);
 
         return new InvoiceSnapshotDto
         {
             InvoiceId = 999,
-            InvoiceNumber = "INV-SAMPLE-001",
+            InvoiceNumber = isQuotation ? "QT-SAMPLE-001" : "INV-SAMPLE-001",
+            DocumentType = isQuotation ? "Quotation" : "Invoice",
             IssueDate = DateTime.Today,
             DueDate = DateTime.Today.AddDays(15),
-            Status = "Issued",
+            Status = isQuotation ? "Sent" : "Issued",
+            IncludePayOnlineLink = !isQuotation,
             Currency = currency,
             CurrencySymbol = symbol,
             Customer = new CustomerSnapshotDto
