@@ -15,7 +15,7 @@ import { PaymentReversalContent } from '../src/pages/Payments/PaymentReversal';
 import { PaymentState } from '../src/pages/Payments/PaymentShared';
 import { paymentService, paymentQuery, mapPayment, mapBalance, createPaymentDto, createAttemptManager, createSubmissionGuard, invalidatePaymentData, paymentError, paymentPermissions, money, displayDate, methodLabel, RECORD_PAYMENT_METHODS, CARD_PROVIDER_OPTIONS, methodFields } from '../src/pages/Payments/paymentService';
 import { INDIAN_NETBANKING_BANKS, filterIndianBankOptions } from '../src/constants/indianBanks';
-import { paymentSchema, reversalSchema } from '../src/pages/Payments/paymentValidation';
+import { paymentSchema, reversalSchema, validatePayment } from '../src/pages/Payments/paymentValidation';
 import { connectionErrorMessage } from '../src/utils/errorPresentation';
 import { localCalendarDate } from '../src/utils/localDate';
 import { buildPaymentListReport, buildPaymentReceiptReport, getPaymentReportRows, printPaymentDocument } from '../src/pages/Payments/paymentReports';
@@ -199,13 +199,19 @@ test('Submission guard excludes overlapping operations and releases after failur
  const submit=async()=>{if(!guard.acquire())return;try{calls++;await pending;}finally{guard.release();}};
  const first=submit();await submit();assert.equal(calls,1);finish();await first;assert.equal(guard.acquire(),true);assert.equal(guard.acquire(),false);guard.release();assert.equal(guard.acquire(),true);guard.release();
 });
-test('Validation covers amount, method details, dates and reversal limits',()=>{
+test('Validation covers amount, method details, dates and reversal limits',async()=>{
  for(const amount of ['',0,-1,'bad',Infinity,1.001,1.00000001,80.25000001,1000000001])assert.throws(()=>paymentSchema.validateSyncAt('amount',{amount}), `Invalid amount accepted: ${amount}`);
  assert.equal(paymentSchema.validateSyncAt('amount',{amount:'12.50'}),12.5);
  for (const amount of ['0.01', '1.13', '2.51', '80.25']) assert.equal(paymentSchema.validateSyncAt('amount', {amount}), Number(amount));
+ const earlierDateResult = await validatePayment(paymentSchema, { ...form, date: '2026-12-02' }, { invoiceDate: '2026-12-03' });
+ assert.match(earlierDateResult.errors.date || '', /cannot be earlier than the Invoice Date/i);
+ const sameDateResult = await validatePayment(paymentSchema, { ...form, date: '2026-12-03' }, { invoiceDate: '2026-12-03' });
+ assert.deepEqual(sameDateResult.errors, {});
  for(const method of ['BankTransfer','InternetBanking','UPI','Card','Cheque','Gateway','Custom','Unsupported'])assert.throws(()=>paymentSchema.validateSync({...form,method}));
  for(const [method,patch] of [['BankTransfer',{reference:'R'}],['InternetBanking',{reference:'NB_HDFC_1',bankName:'HDFC Bank'}],['UPI',{reference:'R'}],['Card',{reference:'R',providerName:'Credit Card'}],['Card',{reference:'R',providerName:'Debit Card'}],['Cheque',{chequeNumber:'C'}]])assert.doesNotThrow(()=>paymentSchema.validateSync({...form,method,...patch}));
  assert.throws(()=>paymentSchema.validateSync({...form,method:'Card',reference:'R',providerName:'OtherProvider'}));
+ for(const badBank of ['canara bank 123^%$#*$', 'HDFC@Bank!', 'SBI<script>'])assert.throws(()=>paymentSchema.validateSync({...form,method:'BankTransfer',reference:'REF-1',bankName:badBank}), `Invalid bankName accepted: ${badBank}`);
+ for(const goodBank of ['Jammu & Kashmir Bank', 'Shamrao Vithal Co-operative Bank (SVC Bank)', 'Canara Bank 123'])assert.doesNotThrow(()=>paymentSchema.validateSync({...form,method:'BankTransfer',reference:'REF-1',bankName:goodBank}));
  assert.deepEqual(RECORD_PAYMENT_METHODS,['Cash','BankTransfer','InternetBanking','UPI','Card','Cheque']);
  assert.deepEqual(CARD_PROVIDER_OPTIONS,['Credit Card','Debit Card']);
  assert.deepEqual(methodFields.BankTransfer,['reference','bankName']);

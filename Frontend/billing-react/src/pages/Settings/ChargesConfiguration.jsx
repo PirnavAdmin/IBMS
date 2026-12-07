@@ -54,10 +54,15 @@ export function ChargesConfiguration() {
     });
   };
   const submit = async () => {
-    const nextErrors = validateCharge(form); setErrors(nextErrors); if (Object.keys(nextErrors).length || requestLock.current) return;
+    const nextErrors = validateCharge(form, charges); setErrors(nextErrors); if (Object.keys(nextErrors).length || requestLock.current) return;
     requestLock.current = true; setBusy(true); setApiError('');
     try { const result = dialog === 'new' ? await phase5Api.createCharge(form) : await phase5Api.updateCharge(form); rememberCharge(result); closeEditor(); setToast(dialog === 'new' ? `${result.name} added.` : `${result.name} updated.`); await load(); }
-    catch (error) { setApiError(error.message); }
+    catch (error) {
+      if (/already exists|CHARGE_CODE_EXISTS/i.test(error.message || '')) {
+        setErrors((current) => ({ ...current, code: 'Charge Code already exists. Please enter a unique Charge Code.' }));
+      }
+      setApiError(error.message);
+    }
     finally { requestLock.current = false; setBusy(false); }
   };
   const changeStatus = async () => {
@@ -80,15 +85,15 @@ export function ChargesConfiguration() {
       <DialogContent dividers className="settings-charge-dialog-content">
         <fieldset disabled={busy} className="settings-charge-fieldset">
           <div className="settings-dialog-form settings-charge-form">
-            <TextField autoFocus required label="Charge Name" value={form.name} onChange={(e) => update('name', e.target.value)} error={Boolean(errors.name)} helperText={errors.name} />
+            <TextField autoFocus required label="Charge Name" value={form.name} onChange={(e) => update('name', e.target.value)} error={Boolean(errors.name)} helperText={errors.name} inputProps={{ maxLength: 128 }} />
             <TextField required label="Charge Code" value={form.code} onChange={(e) => update('code', e.target.value)} error={Boolean(errors.code)} helperText={errors.code} inputProps={{ maxLength: 64 }} />
             <div className="settings-select-field"><label htmlFor="charge-type">Charge Type *</label><Select id="charge-type" inputProps={{ "aria-label": "Charge Type" }} value={form.type} onChange={(e) => update('type', e.target.value)} error={Boolean(errors.type)}>{chargeTypes.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}</Select>{errors.type && <span className="settings-field-error">{errors.type}</span>}</div>
             <div className="settings-select-field"><label htmlFor="calculation-type">Calculation Type *</label><Select id="calculation-type" inputProps={{ "aria-label": "Calculation Type" }} value={form.calculationType} onChange={(e) => update('calculationType', e.target.value)}>{['Fixed', 'Percentage'].map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}</Select></div>
-            <div className="settings-select-field settings-charge-value-field"><label htmlFor="charge-value">Value {form.calculationType === 'Percentage' ? '(%)' : '(amount)'} *</label><TextField id="charge-value" required type="number" placeholder={form.calculationType === 'Percentage' ? 'Enter percentage' : 'Enter amount'} value={form.value} onChange={(e) => update('value', e.target.value)} error={Boolean(errors.value)} helperText={errors.value} inputProps={{ min: 0, max: form.calculationType === 'Percentage' ? 100 : undefined, step: 'any' }} /></div>
+            <div className="settings-select-field settings-charge-value-field"><label htmlFor="charge-value">Value {form.calculationType === 'Percentage' ? '(%)' : '(amount)'} *</label><TextField id="charge-value" required type="number" placeholder={form.calculationType === 'Percentage' ? 'Enter percentage' : 'Enter amount'} value={form.value} onChange={(e) => update('value', e.target.value)} error={Boolean(errors.value)} helperText={errors.value} inputProps={{ min: 0.01, max: form.calculationType === 'Percentage' ? 100 : undefined, step: 'any' }} /></div>
             <div className="settings-select-field"><label htmlFor="charge-status">Status *</label><Select id="charge-status" inputProps={{ "aria-label": "Status" }} value={form.status} onChange={(e) => update('status', e.target.value)} error={Boolean(errors.status)}>{!validStatus(form.status) && <MenuItem disabled value={form.status}>Unknown ({form.status || 'empty'})</MenuItem>}<MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></Select>{errors.status && <span className="settings-field-error">{errors.status}</span>}</div>
             <div className="settings-charge-taxable"><div><strong>Taxable charge</strong><small>Apply the configured invoice tax to this charge.</small></div><FormControlLabel control={<Switch checked={form.taxable} onChange={(e) => update('taxable', e.target.checked)} inputProps={{ 'aria-label': 'Taxable charge' }} />} label={form.taxable ? 'On' : 'Off'} /></div>
             {!validStatus(form.status) && <Alert className="settings-form-span" severity="warning">This record has an unsupported backend status. Select Active or Inactive before saving.</Alert>}
-            <TextField className="settings-form-span settings-charge-description" label="Description" multiline minRows={3} value={form.description} onChange={(e) => update('description', e.target.value)} error={Boolean(errors.description)} helperText={errors.description} />
+            <TextField className="settings-form-span settings-charge-description" label="Description" multiline minRows={3} value={form.description} onChange={(e) => update('description', e.target.value)} error={Boolean(errors.description)} helperText={errors.description} inputProps={{ maxLength: 500 }} />
           </div>
         </fieldset>
         {apiError && <Alert severity="error" sx={{ mt: 2 }}>{apiError}</Alert>}

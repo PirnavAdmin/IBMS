@@ -347,6 +347,7 @@ export const Register = () => {
                     required
                     placeholder="Your company name"
                     disabled={isSubmitting || registering || isSuccess}
+                    inputProps={{ maxLength: 150 }}
                     {...register('companyName')}
                     error={Boolean(errors.companyName)}
                     helperText={errors.companyName?.message}

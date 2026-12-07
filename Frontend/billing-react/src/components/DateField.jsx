@@ -21,6 +21,7 @@ export function DateField({
   inputProps = {},
   InputProps = {},
   InputLabelProps = {},
+  pickerMin,
   ...rest
 }) {
   const toDisplay = (iso) => {
@@ -75,7 +76,7 @@ export function DateField({
   const isoValue = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 
   return (
-    <ThemedDatePicker className={className} label={label} value={isoValue} onChange={onChange} disabled={disabled} required={required} min={inputProps.min} max={inputProps.max} renderTrigger={({ open, toggle }) => (
+    <ThemedDatePicker className={className} label={label} value={isoValue} onChange={onChange} disabled={disabled} required={required} min={pickerMin ?? inputProps.min} max={inputProps.max} renderTrigger={({ open, toggle }) => (
       <TextField
         {...rest}
         fullWidth={fullWidth}

@@ -118,11 +118,14 @@ export function validateUserEmail(value) {
   return '';
 }
 
+export const COMPANY_NAME_REGEX = /^[\p{L}\p{M}0-9\s\-'.,()&]+$/u;
+
 export const registrationSchema = yup.object({
   fullName: yup.string().trim().required('Full name is required').min(2, 'Name must be at least 2 characters')
     .matches(/^[\p{L}\p{M}][\p{L}\p{M}\s.'\u2019\u02bc\p{Pd}]*$/u, { message: 'Use letters, spaces, hyphens or apostrophes for your name', excludeEmptyString: true })
     .test('name-repetition', 'Full Name contains invalid repeated characters', value => !hasExcessiveNameRepetition(value)),
-  companyName: yup.string().trim().required('Company name is required').min(2, 'Company name must be at least 2 characters').max(150, 'Company name cannot exceed 150 characters'),
+  companyName: yup.string().trim().required('Company name is required').min(2, 'Company name must be at least 2 characters').max(150, 'Company name cannot exceed 150 characters')
+    .matches(COMPANY_NAME_REGEX, { message: 'Company Name can only contain letters, numbers, spaces, hyphens, apostrophes, periods, commas, parentheses, and ampersands.', excludeEmptyString: true }),
   email: workEmailSchema(),
   password: yup.string().required('Password is required')
     .min(8, 'Use 8 or more characters with letters and numbers')
