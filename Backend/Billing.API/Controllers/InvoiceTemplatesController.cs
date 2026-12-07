@@ -281,8 +281,18 @@ public class InvoiceTemplatesController : ControllerBase
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
 
-        var pdfBytes = await _templateService.GeneratePreviewPdfAsync(request, tenantId.Value, ct);
-        return File(pdfBytes, "application/pdf", "Invoice_Preview.pdf");
+        try
+        {
+            var pdfBytes = await _templateService.GeneratePreviewPdfAsync(request, tenantId.Value, ct);
+            var prefix = string.Equals(request?.DocumentType, "Quotation", StringComparison.OrdinalIgnoreCase)
+                ? "Quotation_Preview.pdf"
+                : "Invoice_Preview.pdf";
+            return File(pdfBytes, "application/pdf", prefix);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<object>.Fail(ex.Message));
+        }
     }
 
     /// <summary>
@@ -314,7 +324,7 @@ public class InvoiceTemplatesController : ControllerBase
     }
 
     /// <summary>
-    /// Uploads a branding logo image (PNG, JPEG, WebP, max 2MB) for invoice templates and company branding.
+    /// Uploads a branding logo image (PNG, JPEG, WebP, SVG, max 2MB) for templates and company branding.
     /// </summary>
     [HttpPost("logo-upload")]
     [HttpPost("/api/v1/company/logo-upload")]
@@ -334,20 +344,24 @@ public class InvoiceTemplatesController : ControllerBase
         if (file.Length > 2 * 1024 * 1024)
             return BadRequest(ApiResponse<LogoUploadResponse>.Fail("Image size exceeds the 2 MB limit."));
 
-        var allowedExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp" };
+        var allowedExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp", ".svg" };
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!allowedExtensions.Contains(extension))
-            return BadRequest(ApiResponse<LogoUploadResponse>.Fail("Only PNG, JPEG, and WebP image formats are supported."));
+            return BadRequest(ApiResponse<LogoUploadResponse>.Fail("Only PNG, JPEG, WebP, and SVG image formats are supported."));
 
         using var memoryStream = new MemoryStream();
         await file.CopyToAsync(memoryStream, ct);
         var bytes = memoryStream.ToArray();
+
+        if (!IsValidLogoFileContent(bytes, extension, out var validationError))
+            return BadRequest(ApiResponse<LogoUploadResponse>.Fail(validationError));
 
         var contentType = extension switch
         {
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
+            ".svg" => "image/svg+xml",
             _ => string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType
         };
 
@@ -356,11 +370,118 @@ public class InvoiceTemplatesController : ControllerBase
         var response = new LogoUploadResponse
         {
             LogoUrl = base64DataUri,
-            FileName = file.FileName,
+            FileName = Path.GetFileName(file.FileName),
             FileSizeBytes = file.Length
         };
 
         return Ok(ApiResponse<LogoUploadResponse>.Ok(response, "Logo uploaded successfully."));
+    }
+
+    private static bool IsValidLogoFileContent(byte[] bytes, string extension, out string error)
+    {
+        error = string.Empty;
+        if (bytes.Length == 0)
+        {
+            error = "Uploaded image file is empty.";
+            return false;
+        }
+
+        if (extension == ".png")
+        {
+            var sig = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+            if (bytes.Length < sig.Length || !bytes.Take(sig.Length).SequenceEqual(sig))
+            {
+                error = "Invalid PNG file signature.";
+                return false;
+            }
+            return true;
+        }
+
+        if (extension is ".jpg" or ".jpeg")
+        {
+            if (bytes.Length < 3 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF)
+            {
+                error = "Invalid JPEG file signature.";
+                return false;
+            }
+            return true;
+        }
+
+        if (extension == ".webp")
+        {
+            if (bytes.Length < 12
+                || bytes[0] != (byte)'R' || bytes[1] != (byte)'I' || bytes[2] != (byte)'F' || bytes[3] != (byte)'F'
+                || bytes[8] != (byte)'W' || bytes[9] != (byte)'E' || bytes[10] != (byte)'B' || bytes[11] != (byte)'P')
+            {
+                error = "Invalid WebP file signature.";
+                return false;
+            }
+            return true;
+        }
+
+        if (extension == ".svg")
+        {
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            if (!text.Contains("<svg", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "Invalid SVG image content.";
+                return false;
+            }
+
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"<\s*(script|foreignObject|iframe|object|embed)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(text, @"\bon[a-z]+\s*=", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                || text.Contains("javascript:", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "SVG files containing scripts, event handlers, or embedded active content are not allowed.";
+                return false;
+            }
+
+            return true;
+        }
+
+        error = "Unsupported image format.";
+        return false;
+    }
+
+    /// <summary>
+    /// Retrieves independent active template selections for Invoice and Quotation for the current tenant.
+    /// </summary>
+    [HttpGet("selections")]
+    [ProducesResponseType(typeof(ApiResponse<TenantTemplateSelectionsDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTemplateSelections(CancellationToken ct)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var selections = await _templateService.GetTemplateSelectionsAsync(tenantId.Value, ct);
+        return Ok(ApiResponse<TenantTemplateSelectionsDto>.Ok(selections, "Template selections retrieved successfully."));
+    }
+
+    /// <summary>
+    /// Selects a template (or resets to default) independently for Invoice or Quotation for the current tenant.
+    /// </summary>
+    [HttpPut("selections")]
+    [ProducesResponseType(typeof(ApiResponse<TenantTemplateSelectionsDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<TenantTemplateSelectionsDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<TenantTemplateSelectionsDto>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SelectDocumentTemplate([FromBody] SelectDocumentTemplateRequest request, CancellationToken ct)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        try
+        {
+            var selections = await _templateService.SelectTemplateForDocumentAsync(request, tenantId.Value, GetUserName(), ct);
+            return Ok(ApiResponse<TenantTemplateSelectionsDto>.Ok(selections, "Template selection updated successfully."));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<TenantTemplateSelectionsDto>.Fail(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<TenantTemplateSelectionsDto>.Fail(ex.Message));
+        }
     }
 
     /// <summary>

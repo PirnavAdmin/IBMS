@@ -655,6 +655,17 @@ public class NotificationService : INotificationService
             RetryCount = 0
         };
 
+        if (pdfBytes == null && _invoiceTemplateService != null)
+        {
+            try
+            {
+                pdfBytes = await _invoiceTemplateService.GetQuotationPdfBytesAsync(quotation, tenantId, freezeIfIssued: true);
+            }
+            catch
+            {
+            }
+        }
+
         if (pdfBytes == null && _quotationPdfEngine != null)
         {
             try

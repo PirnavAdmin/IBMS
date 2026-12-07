@@ -261,6 +261,7 @@ builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<IInvoiceCommunicationRepository, InvoiceCommunicationRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IInvoiceTemplateRepository, InvoiceTemplateRepository>();
+builder.Services.AddScoped<ITenantDocumentPreferenceRepository, TenantDocumentPreferenceRepository>();
 builder.Services.AddScoped<IInvoiceSnapshotRepository, InvoiceSnapshotRepository>();
 builder.Services.AddScoped<IGeneratedDocumentRepository, GeneratedDocumentRepository>();
 builder.Services.AddScoped<ICreditNoteRepository, CreditNoteRepository>();
