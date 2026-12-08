@@ -21,6 +21,12 @@ public class Customer
 
     public string? TaxId { get; set; }
 
+    public string? IdentityDocumentPath { get; set; }
+    public string? IdentityDocumentName { get; set; }
+    public string? IdentityDocumentContentType { get; set; }
+    public long? IdentityDocumentSizeBytes { get; set; }
+    public string? IdentityDocumentCountry { get; set; }
+
     public string? Address { get; set; }
 
     public string? City { get; set; }

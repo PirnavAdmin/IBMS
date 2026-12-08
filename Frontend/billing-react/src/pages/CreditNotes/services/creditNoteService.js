@@ -247,7 +247,7 @@ export const creditNoteService = {
         const batch = candidates.slice(offset, offset + 8);
         const summaries = await Promise.all(batch.map((invoice) => this.getInvoiceCreditableSummary(invoice.id)));
         summaries.forEach((summary, index) => {
-          if (!summary?.eligible || summary.remainingAmount <= 0) return;
+          if (!summary?.eligible || summary.remainingAmount <= 0 || summary.paid <= 0) return;
           const invoice = batch[index];
           eligibleInvoices.push({
             ...summary,

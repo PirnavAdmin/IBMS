@@ -222,6 +222,11 @@ public class BillingDbContext : DbContext
             entity.Property(c => c.CompanyName).HasMaxLength(256);
             entity.Property(c => c.CustomerType).HasMaxLength(32).HasDefaultValue("Business").IsRequired();
             entity.Property(c => c.TaxId).HasMaxLength(64);
+            entity.Property(c => c.IdentityDocumentPath).HasMaxLength(512);
+            entity.Property(c => c.IdentityDocumentName).HasMaxLength(256);
+            entity.Property(c => c.IdentityDocumentContentType).HasMaxLength(128);
+            entity.Property(c => c.IdentityDocumentSizeBytes);
+            entity.Property(c => c.IdentityDocumentCountry).HasMaxLength(128);
             entity.Property(c => c.Address).HasMaxLength(512);
             entity.Property(c => c.City).HasMaxLength(128);
             entity.Property(c => c.State).HasMaxLength(128);

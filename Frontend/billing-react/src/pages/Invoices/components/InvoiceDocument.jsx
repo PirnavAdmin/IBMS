@@ -94,10 +94,10 @@ export function InvoiceDocument({ invoice, calculation, customer }) {
       <div className="invoice-document-bottom">
         <section>
           <h3>Notes</h3>
-          <p className="invoice-preserve-text">{invoice.notes || "\u2014"}</p>
+          <p className="invoice-preserve-text">{invoice.notes || "NA"}</p>
           <h3>Terms &amp; conditions</h3>
           <p className="invoice-preserve-text">
-            {invoice.termsAndConditions || "\u2014"}
+            {invoice.termsAndConditions || "NA"}
           </p>
           {person?.paymentTerms && (
             <>

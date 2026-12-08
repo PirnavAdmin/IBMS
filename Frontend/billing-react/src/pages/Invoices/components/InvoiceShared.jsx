@@ -38,7 +38,7 @@ export function useInvoiceUser() {
 }
 export const money = (amount, currency) =>
   amount == null || !Number.isFinite(Number(amount)) || !currency
-    ? "\u2014"
+    ? "NA"
     : (() => {
         try {
           return new Intl.NumberFormat("en-IN", {
@@ -109,7 +109,7 @@ export function InvoiceValues({ values }) {
       {values.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value == null || value === "" ? "\u2014" : value}</dd>
+          <dd>{value == null || value === "" ? "NA" : value}</dd>
         </div>
       ))}
     </dl>
@@ -119,7 +119,7 @@ export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = 
   const isCalc = Boolean(calculation);
   const hasReadOnlyStyle = isCalc || readOnlyStyle;
   const activeCurrency = currency || invoice?.currency || "INR";
-  const formatSummaryAmount = value => value == null || value === "" ? "N/A" : money(value, activeCurrency);
+  const formatSummaryAmount = value => value == null || value === "" ? "NA" : money(value, activeCurrency);
   const calculatedDiscount = (Number(calculation?.totalLineDiscounts) || 0) + (Number(calculation?.invoiceDiscountAmount) || 0);
   const calculatedTaxableBase = calculation?.taxableSubtotal ?? (
     calculation?.grossSubtotal != null ? Math.max(0, Number(calculation.grossSubtotal) - calculatedDiscount) : null

@@ -20,6 +20,16 @@ export const customerApi = {
   createCustomer: async (data) => {
     try {
       const payload = createCustomerRequest(data);
+      if (data?.identityDocument) {
+        const form = new FormData();
+        form.append('customerJson', JSON.stringify(payload));
+        form.append('document', data.identityDocument, data.identityDocument.name);
+        const response = await apiClient.post(`${API_ENDPOINTS.CUSTOMERS.BASE}/with-identity-document`, form, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          maxBodyLength: 6 * 1024 * 1024,
+        });
+        return parseCustomerResponse(ensureSuccess(response));
+      }
       const response = await apiClient.post(API_ENDPOINTS.CUSTOMERS.BASE, payload);
       return parseCustomerResponse(ensureSuccess(response));
     } catch (err) {
@@ -95,6 +105,15 @@ export const customerApi = {
       return parseCustomerResponse(ensureSuccess(response));
     } catch (err) {
       throw Object.assign(new Error(parseCustomerError(err, `Failed to load details for customer with ID ${id}.`)), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  downloadIdentityDocument: async (id) => {
+    try {
+      const parsedId = requireCustomerId(id);
+      return await apiClient.get(`${API_ENDPOINTS.CUSTOMERS.BY_ID(parsedId)}/identity-document`, { responseType: 'blob' });
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to download the identity document.')), { code: err.code, status: err.response?.status ?? err.status });
     }
   },
 

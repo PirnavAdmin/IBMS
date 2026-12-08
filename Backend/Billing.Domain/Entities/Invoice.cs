@@ -175,6 +175,12 @@ public class Invoice
             return false;
         }
 
+        if (PaidAmount <= 0m)
+        {
+            reason = $"Invoice '{InvoiceNumber}' must have a recorded payment before a credit note can be applied.";
+            return false;
+        }
+
         if (GetRemainingCreditableAmount() <= 0m)
         {
             reason = $"Invoice '{InvoiceNumber}' has already been fully credited.";

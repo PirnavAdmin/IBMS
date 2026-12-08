@@ -132,6 +132,7 @@ export function InvoiceDetails() {
       row?.status,
     ) &&
     Number(row?.totalAmount) > 0 &&
+    Number(row?.paidAmount) > 0 &&
     Number(row?.creditedAmount || 0) < Number(row?.totalAmount) &&
     (user.permissions.manage || hasPermission('creditnotes.create'));
   const canDownloadPdf = row?.status !== "Draft";
@@ -381,7 +382,7 @@ export function InvoiceDetails() {
                           Customer Name
                         </span>
                         <strong className="invoice-dossier-value">
-                          {customerData?.name || "\u2014"}
+                          {customerData?.name || "NA"}
                         </strong>
                       </div>
                       <div className="invoice-dossier-field">
@@ -394,7 +395,7 @@ export function InvoiceDetails() {
                               {customerData?.taxId || customerData?.taxNumber}
                             </span>
                           ) : (
-                            "\u2014"
+                            "NA"
                           )}
                         </span>
                       </div>
@@ -403,7 +404,7 @@ export function InvoiceDetails() {
                           Email Address
                         </span>
                         <span className="invoice-dossier-value">
-                          {customerData?.email || "\u2014"}
+                          {customerData?.email || "NA"}
                         </span>
                       </div>
                       <div className="invoice-dossier-field">
@@ -411,7 +412,7 @@ export function InvoiceDetails() {
                           Phone Number
                         </span>
                         <span className="invoice-dossier-value">
-                          {customerData?.phone || "\u2014"}
+                          {customerData?.phone || "NA"}
                         </span>
                       </div>
                       <div className="invoice-dossier-field invoice-dossier-field-full">
@@ -512,7 +513,7 @@ export function InvoiceDetails() {
                           Reference / PO Number
                         </span>
                         <span className="invoice-dossier-value">
-                          {row.reference || "\u2014"}
+                          {row.reference || "NA"}
                         </span>
                       </div>
                     </div>
@@ -718,7 +719,7 @@ export function InvoiceDetails() {
                                   {item.hsnsac}
                                 </span>
                               ) : (
-                                "\u2014"
+                                "NA"
                               )}
                             </td>
                             <td className="numeric">
@@ -738,7 +739,7 @@ export function InvoiceDetails() {
                               {money(item.discountAmount, row.currency)}
                             </td>
                             <td>
-                              {item.taxType || "\u2014"}{" "}
+                              {item.taxType || "NA"}{" "}
                               {item.taxRate == null
                                 ? ""
                                 : `(${item.taxRate}%)`}
@@ -879,9 +880,9 @@ export function InvoiceDetails() {
                                   <td>
                                     {entry.methodDisplay ||
                                       entry.paymentMethod ||
-                                      "\u2014"}
+                                      "NA"}
                                   </td>
-                                  <td>{entry.reference || "\u2014"}</td>
+                                  <td>{entry.reference || "NA"}</td>
                                   <td>
                                     <InvoiceStatus status={entry.status} />
                                   </td>
@@ -1009,7 +1010,7 @@ export function InvoiceDetails() {
                                     </Link>
                                   </td>
                                   <td>{date(entry.date)}</td>
-                                  <td>{entry.reason || "\u2014"}</td>
+                                  <td>{entry.reason || "NA"}</td>
                                   <td className="numeric">
                                     {money(
                                       entry.totalAmount ?? entry.total,
@@ -1079,7 +1080,7 @@ export function InvoiceDetails() {
                         Recipient Customer
                       </span>
                       <strong className="invoice-dossier-value">
-                        {customerData?.name || "\u2014"}
+                        {customerData?.name || "NA"}
                       </strong>
                     </div>
                     <div className="invoice-dossier-field">
@@ -1123,7 +1124,7 @@ export function InvoiceDetails() {
                         Contact Phone
                       </span>
                       <span className="invoice-dossier-value">
-                        {customerData?.phone || "\u2014"}
+                        {customerData?.phone || "NA"}
                       </span>
                     </div>
                     <div className="invoice-dossier-field">
@@ -1240,7 +1241,7 @@ export function InvoiceDetails() {
                                     {entry.timestamp}
                                   </td>
                                   <td className="invoice-preserve-text invoice-audit-changes">
-                                    {entry.changes || "\u2014"}
+                                    {entry.changes || "NA"}
                                   </td>
                                 </tr>
                               ))}

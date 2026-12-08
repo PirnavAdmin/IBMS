@@ -205,8 +205,56 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         return MapToDto(template);
     }
 
+    private static readonly Regex ValidTemplateNameRegex = new(@"^[A-Za-z0-9\s\-_.()&]+$", RegexOptions.Compiled);
+    private static readonly Regex ValidCompanyNameRegex = new(@"^[\p{L}\p{M}0-9\s\-'.,()&]+$", RegexOptions.Compiled);
+    private static readonly Regex ValidCompanyAddressRegex = new(@"^[\p{L}\p{M}0-9\s,.\-/&'():]+$", RegexOptions.Compiled);
+    private static readonly Regex ValidCompanyEmailRegex = new(@"^[a-zA-Z0-9]+([._+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$", RegexOptions.Compiled);
+
+    private static void ValidateCompanyName(string? companyName)
+    {
+        var trimmed = (companyName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        if (trimmed.Length > 150)
+            throw new InvalidOperationException("Company Name cannot exceed 150 characters.");
+        if (!ValidCompanyNameRegex.IsMatch(trimmed))
+            throw new InvalidOperationException("Company Name can only contain letters, numbers, spaces, hyphens, apostrophes, periods, commas, parentheses, and ampersands.");
+    }
+
+    private static void ValidateCompanyAddress(string? address)
+    {
+        var trimmed = (address ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        if (trimmed.Length > 500)
+            throw new InvalidOperationException("Address cannot exceed 500 characters.");
+        if (!ValidCompanyAddressRegex.IsMatch(trimmed))
+            throw new InvalidOperationException("Address can only contain letters, numbers, spaces, commas, periods, hyphens, slashes, and & ' ( ) :.");
+    }
+
+    private static void ValidateCompanyEmail(string? email)
+    {
+        var trimmed = (email ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) return;
+        if (!ValidCompanyEmailRegex.IsMatch(trimmed))
+            throw new InvalidOperationException("Special characters are not allowed in the email address format.");
+    }
+
+    private static string ValidateTemplateName(string? name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new InvalidOperationException("Template name is required.");
+        if (trimmed.Length < 2)
+            throw new InvalidOperationException("Template name must contain at least 2 characters.");
+        if (trimmed.Length > 128)
+            throw new InvalidOperationException("Template name cannot exceed 128 characters.");
+        if (!ValidTemplateNameRegex.IsMatch(trimmed))
+            throw new InvalidOperationException("Template name can only contain letters, numbers, spaces, and - _ . ( ) &.");
+        return trimmed;
+    }
+
     public async Task<InvoiceTemplateDto> CreateTemplateAsync(CreateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
     {
+        var validName = ValidateTemplateName(request.Name);
         ValidateInvoiceHeader(request.Terms);
         ValidatePhoneNumber(request.CompanyDetails);
         ValidateAccountHolderName(request.PaymentInstructions);
@@ -220,7 +268,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var template = new InvoiceTemplate
         {
             TenantId = tenantId,
-            Name = request.Name.Trim(),
+            Name = validName,
             Description = request.Description,
             Style = (DomainStyle)request.Style,
             Status = request.SetAsDefault ? DomainStatus.Active : DomainStatus.Draft,
@@ -274,6 +322,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         bool validatePaymentInstructions = true,
         bool validateTerms = true)
     {
+        var validName = allowProtectedCompanySync
+            ? (request.Name ?? string.Empty).Trim()
+            : ValidateTemplateName(request.Name);
         if (validateTerms)
         {
             ValidateInvoiceHeader(request.Terms);
@@ -300,7 +351,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId, excludeId: id))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
-        template.Name = request.Name.Trim();
+        template.Name = validName;
         template.Description = request.Description;
         template.Style = (DomainStyle)request.Style;
         template.UpdatedAtUtc = DateTime.UtcNow;

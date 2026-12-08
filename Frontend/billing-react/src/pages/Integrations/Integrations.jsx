@@ -157,10 +157,10 @@ export function Integrations() {
         : !allowed ? <Alert severity="warning">Integration access requires TenantAdmin, SuperAdmin, or User permissions.</Alert>
           : <section className="integrations-panel" aria-label="Integration applications">
             <div className="integrations-toolbar">
-              <TextField size="small" type="search" label="Search applications" placeholder="Search by application name" value={search}
+              <TextField size="small" type="search" label="Search applications" inputProps={{ 'aria-label': 'Search applications' }} placeholder="Search by application name" value={search}
                 onChange={event => { setSearch(event.target.value);  }}
                 InputProps={{ startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> }} />
-              <FilterSelectField select size="small" label="Status" value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value, pageNumber: 1 }))}>
+              <FilterSelectField select size="small" label="Status" inputProps={{ 'aria-label': 'Filter applications by status' }} value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value, pageNumber: 1 }))}>
                 <MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem>
               </FilterSelectField>
               <span className="integration-result-count">{page && !list.isError ? `${page.totalCount} application${page.totalCount === 1 ? '' : 's'}` : ''}</span>

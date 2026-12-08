@@ -1,3 +1,5 @@
+import { validateUserEmail } from '../../utils/authValidation';
+import { validateCompanyAddress, validateCompanyName, validateTemplateName } from './templateValidation';
 import { useNavbarSearch } from '../../hooks/useNavbarSearch';
 import { FilterSelectField } from '../../components/FilterSelectField';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
@@ -1201,9 +1203,9 @@ export function InvoiceTemplates() {
     <section className="template-list-card" aria-labelledby="template-list-heading">
       <div className="template-section-title"><div><h2 id="template-list-heading">Templates</h2></div></div>
       <div className="template-list-filters">
-        <TextField label="Search templates" value={search} onChange={(event) => setSearch(event.target.value)} size="small" />
-        <FilterSelectField label="Status" select value={status} onChange={(event) => setStatus(event.target.value)} size="small"><MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></FilterSelectField>
-        <FilterSelectField label="Style" select value={style} onChange={(event) => setStyle(event.target.value)} size="small"><MenuItem value="">All styles</MenuItem>{STYLES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
+        <TextField label="Search templates" placeholder="Search templates" inputProps={{ 'aria-label': 'Search templates' }} value={search} onChange={(event) => setSearch(event.target.value)} size="small" />
+        <FilterSelectField label="Status" inputProps={{ 'aria-label': 'Filter templates by status' }} select value={status} onChange={(event) => setStatus(event.target.value)} size="small"><MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></FilterSelectField>
+        <FilterSelectField label="Style" inputProps={{ 'aria-label': 'Filter templates by style' }} select value={style} onChange={(event) => setStyle(event.target.value)} size="small"><MenuItem value="">All styles</MenuItem>{STYLES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
       </div>
 
       {loading ? <div className="template-empty"><CircularProgress size={24} /><span>Loading templates…</span></div> : loadError ? <DashboardErrorState title="Unable to load templates" message={loadError} onRetry={load} /> : <div className="template-table-wrap ibms-table-frame" role="region" aria-label="Scrollable invoice templates" tabIndex={0}>
@@ -1587,13 +1589,18 @@ const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Trans
       : [];
 const validateConfiguredPaymentField = (key, value, method, provider) => {
   const required = paymentFieldsForMethod(method, provider).includes(key);
+  if (key === 'upiId' && !String(value || '').trim() && !required) return '';
   if (['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key) && !required && !String(value || '').trim()) return '';
   return validatePaymentField(key, value);
 };
 const validateTemplateSubmission = (config, { requireContact = true } = {}) => {
   const errors = {};
-  if (!config.name?.trim()) errors.name = 'Template name is required.';
-  else if (config.name.trim().length < 2) errors.name = 'Template name must contain at least 2 characters.';
+  const nameError = validateTemplateName(config.name);
+  if (nameError) errors.name = nameError;
+  const companyError = validateCompanyName(config.company);
+  if (companyError) errors.company = companyError;
+  const addressError = validateCompanyAddress(config.address);
+  if (addressError) errors.address = addressError;
   ['email', 'phone', 'website'].forEach((key) => {
     const error = validateContactField(key, config[key] || '', { required: requireContact && key !== 'website' });
     if (error) errors[key] = error;
@@ -1634,9 +1641,10 @@ function colorContrast(hex) {
 
 function BasicTemplateFields({ value, onChange, errors = {} }) {
   const text = (key) => ({ value: value[key], onChange: (event) => onChange(key, event.target.value) });
+  const liveNameError = errors.name || (value.name?.trim() ? validateTemplateName(value.name) : '');
   return <>
     <div className="template-fields">
-      <TextField label="Template name" required error={Boolean(errors.name)} helperText={errors.name} {...text('name')} fullWidth />
+      <TextField label="Template name" required error={Boolean(liveNameError)} helperText={liveNameError} inputProps={{ maxLength: 128 }} {...text('name')} fullWidth />
       <TextField label="Template style" select {...text('style')} fullWidth>{STYLES.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
       <TextField
         label="Layout Design"
@@ -1678,13 +1686,16 @@ function BrandingFields({
   readOnlyProtected = false,
 }) {
   const text = (key) => ({ value: value[key] ?? '', disabled: readOnlyProtected, onChange: (event) => onChange(key, event.target.value), onBlur: () => onBlur?.(key, value[key]) });
+  const liveCompanyError = errors.company || (value.company?.trim() ? validateCompanyName(value.company) : '');
+  const liveAddressError = errors.address || (value.address?.trim() ? validateCompanyAddress(value.address) : '');
+  const liveEmailError = errors.email || (value.email?.trim() ? validateContactField('email', value.email) : '');
   return <fieldset disabled={readOnlyProtected} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <h3>Header &amp; Company Details</h3>
     <div className="template-fields">
-      <TextField label="Company or organization name" {...text('company')} fullWidth />
+      <TextField label="Company or organization name" error={Boolean(liveCompanyError)} helperText={liveCompanyError} inputProps={{ maxLength: 150 }} {...text('company')} fullWidth />
       <TextField label="GSTIN / Tax Registration Number" placeholder="e.g. 36AAAAA0000A1Z5" {...text('registration')} fullWidth />
-      <TextField label="Address" {...text('address')} multiline minRows={2} fullWidth />
-      <TextField label="Email address" type="email" required error={Boolean(errors.email)} helperText={errors.email} {...text('email')} fullWidth />
+      <TextField label="Address" error={Boolean(liveAddressError)} helperText={liveAddressError} inputProps={{ maxLength: 500 }} {...text('address')} multiline minRows={2} fullWidth />
+      <TextField label="Email address" type="email" required error={Boolean(liveEmailError)} helperText={liveEmailError} {...text('email')} fullWidth />
       <TextField label="Phone number" type="tel" required error={Boolean(errors.phone)} helperText={errors.phone} {...text('phone')} fullWidth />
       <TextField label="Website (optional)" type="url" error={Boolean(errors.website)} helperText={errors.website} {...text('website')} fullWidth />
       <FormControlLabel
@@ -1855,7 +1866,8 @@ function EditorScreen({ mode }) {
     return () => { active = false; };
   }, [edit, hasFlowConfig, templateId, loadAttempt]);
   const validate = () => {
-    const next = !config.name.trim() ? { name: 'Template name is required.' } : config.name.trim().length < 2 ? { name: 'Template name must contain at least 2 characters.' } : {};
+    const nameError = validateTemplateName(config.name);
+    const next = nameError ? { name: nameError } : {};
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -2277,7 +2289,34 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
       setApiError('The original default invoice template is protected. Choose a gallery template or click "Customize an Editable Copy" first.');
       return;
     }
-    if (!config.name.trim() || config.name.trim().length < 2) { setApiError('Template name must contain at least 2 characters.'); return; }
+    const nameError = validateTemplateName(config.name);
+    if (nameError) { setApiError(nameError); return; }
+    const companyError = validateCompanyName(config.company);
+    if (companyError) {
+      setFieldErrors((current) => ({ ...current, company: companyError }));
+      setApiError(companyError);
+      return;
+    }
+    const addressError = validateCompanyAddress(config.address);
+    if (addressError) {
+      setFieldErrors((current) => ({ ...current, address: addressError }));
+      setApiError(addressError);
+      return;
+    }
+    if (config.email?.trim()) {
+      const emailError = validateContactField('email', config.email);
+      if (emailError) {
+        setFieldErrors((current) => ({ ...current, email: emailError }));
+        setApiError(emailError);
+        return;
+      }
+    }
+    const upiError = config.upiId?.trim() ? validatePaymentField('upiId', config.upiId) : '';
+    if (upiError) {
+      setFieldErrors((current) => ({ ...current, upiId: upiError }));
+      setApiError(upiError);
+      return;
+    }
     if (!saveAsDraft) {
       const validationErrors = validateTemplateSubmission(config, { requireContact: false });
       if (Object.keys(validationErrors).length) {
