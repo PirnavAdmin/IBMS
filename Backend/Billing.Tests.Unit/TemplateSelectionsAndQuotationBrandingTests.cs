@@ -331,7 +331,7 @@ public class TemplateSelectionsAndQuotationBrandingTests
         Assert.IsType<ForbidResult>(forbidRes);
 
         // Authenticated Tenant 2
-        var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("TenantId", "2"), new Claim(ClaimTypes.Name, "AcmeAdmin") }, "mock"));
+        var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("TenantId", "2"), new Claim(ClaimTypes.Name, "AcmeAdmin"), new Claim(ClaimTypes.Role, "TenantAdmin") }, "mock"));
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = user } };
 
         // 1. Valid SVG passes
@@ -410,5 +410,98 @@ public class TemplateSelectionsAndQuotationBrandingTests
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(protectedBytes, 0, 5));
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(customBytes, 0, 5));
         Assert.NotEqual(protectedBytes.Length, customBytes.Length);
+    }
+
+    [Fact]
+    public async Task ProtectedDefault_BlocksDirectUpdateDeactivateAndDelete_WhileDuplicateCreatesEditableCopy()
+    {
+        var protectedTemplate = CreateTemplateEntity(1, 5, "Pirnav Standard Invoice", "Banner", "#6B2D0C", "#F6EBE3", "#D9A57F", usePirnavStandard: true, isDefault: false, createdBy: "SystemSeed");
+        InvoiceTemplate? addedDuplicate = null;
+
+        var mockTemplateRepo = new Mock<IInvoiceTemplateRepository>();
+        mockTemplateRepo.Setup(r => r.GetByIdAsync(1, 5, true)).ReturnsAsync(protectedTemplate);
+        mockTemplateRepo.Setup(r => r.ExistsByNameAsync(It.IsAny<string>(), 5, It.IsAny<int?>())).ReturnsAsync(false);
+        mockTemplateRepo.Setup(r => r.AddAsync(It.IsAny<InvoiceTemplate>()))
+            .Callback<InvoiceTemplate>(t => { t.Id = 99; addedDuplicate = t; })
+            .Returns(Task.CompletedTask);
+
+        var service = new InvoiceTemplateService(
+            mockTemplateRepo.Object,
+            Mock.Of<IInvoiceSnapshotRepository>(),
+            Mock.Of<IGeneratedDocumentRepository>(),
+            Mock.Of<IInvoiceRepository>(),
+            new QuestPdfInvoiceEngine(),
+            Mock.Of<IDocumentStorageService>(),
+            preferenceRepository: new InMemoryPreferenceStore(),
+            quotationPdfEngine: new QuestPdfQuotationEngine());
+
+        // Direct update, deactivate, and delete (even when IsDefault == false) must all be blocked
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateTemplateAsync(1, new UpdateTemplateRequest { Name = "Hacked Pirnav", Style = Billing.Contracts.InvoiceTemplate.TemplateStyle.Compact }, 5, "Admin"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeactivateTemplateAsync(1, 5, "Admin"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteTemplateAsync(1, 5, "Admin"));
+
+        // Duplicating the protected default creates a customizable copy with UsePirnavStandardLayout cleared
+        var copy = await service.DuplicateTemplateAsync(1, new DuplicateTemplateRequest { NewTemplateName = "Pirnav Copy" }, 5, "Admin");
+        Assert.False(copy.IsProtectedDefault);
+        Assert.NotNull(addedDuplicate);
+        Assert.NotNull(copy.ActiveVersion ?? copy.Versions.FirstOrDefault());
+        var clonedVer = copy.Versions.First();
+        Assert.False(clonedVer.Layout.UsePirnavStandardLayout);
+        Assert.Equal("GalleryStandard", clonedVer.Layout.TemplateDesign);
+    }
+
+    [Fact]
+    public async Task InactiveTemplate_CannotBeSelected_AndDeletingSelectedQuotationTemplateResetsPreference()
+    {
+        var inactiveTemplate = CreateTemplateEntity(7, 5, "Paused Design", "GalleryCompact", "#343A40", "#ECEFF1", "#4B5563");
+        inactiveTemplate.Status = DomainStatus.Inactive;
+        var activeQuoteTemplate = CreateTemplateEntity(8, 5, "Active Quote Design", "GalleryStandard", "#087E8B", "#E5F4F3", "#0F766E");
+
+        var prefStore = new InMemoryPreferenceStore();
+        await prefStore.UpsertAsync(new TenantDocumentPreference { TenantId = 5, QuotationTemplateId = 8, InvoiceUseProtectedDefault = true });
+
+        var mockTemplateRepo = new Mock<IInvoiceTemplateRepository>();
+        mockTemplateRepo.Setup(r => r.GetByIdAsync(7, 5, true)).ReturnsAsync(inactiveTemplate);
+        mockTemplateRepo.Setup(r => r.GetByIdAsync(8, 5, true)).ReturnsAsync(activeQuoteTemplate);
+        mockTemplateRepo.Setup(r => r.UpdateAsync(It.IsAny<InvoiceTemplate>())).Returns(Task.CompletedTask);
+
+        var service = new InvoiceTemplateService(
+            mockTemplateRepo.Object,
+            Mock.Of<IInvoiceSnapshotRepository>(),
+            Mock.Of<IGeneratedDocumentRepository>(),
+            Mock.Of<IInvoiceRepository>(),
+            new QuestPdfInvoiceEngine(),
+            Mock.Of<IDocumentStorageService>(),
+            preferenceRepository: prefStore,
+            quotationPdfEngine: new QuestPdfQuotationEngine());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SelectTemplateForDocumentAsync(new SelectDocumentTemplateRequest { DocumentType = "Invoice", TemplateId = 7 }, 5, "Admin"));
+
+        var deleted = await service.DeleteTemplateAsync(8, 5, "Admin");
+        Assert.True(deleted);
+        var updatedPref = await prefStore.GetByTenantIdAsync(5);
+        Assert.Null(updatedPref!.QuotationTemplateId);
+    }
+
+    [Fact]
+    public async Task Controller_EnforcesRoleAndPermissionAuthorizationForNonAdminUsers()
+    {
+        var controller = new InvoiceTemplatesController(
+            Mock.Of<IInvoiceTemplateService>(),
+            Mock.Of<IDocumentStorageService>(),
+            Mock.Of<Microsoft.Extensions.Logging.ILogger<InvoiceTemplatesController>>());
+
+        // Viewer role is denied both read and write management endpoints
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("TenantId", "2"), new Claim(ClaimTypes.Role, "Viewer") }, "mock"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = viewer } };
+        Assert.IsType<ForbidResult>(await controller.GetTemplates(new TemplateFilterRequest(), default));
+        Assert.IsType<ForbidResult>(await controller.SelectDocumentTemplate(new SelectDocumentTemplateRequest { DocumentType = "Invoice", TemplateId = 1 }, default));
+
+        // Standard User without settings.manage is denied mutations
+        var basicUser = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("TenantId", "2"), new Claim(ClaimTypes.Role, "User") }, "mock"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = basicUser } };
+        Assert.IsType<ForbidResult>(await controller.CreateTemplate(new CreateTemplateRequest { Name = "Unauthorized" }, default));
+        Assert.IsType<ForbidResult>(await controller.DeleteTemplate(1, default));
     }
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
+import { useQuery } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -25,6 +26,8 @@ import {
 import '../styles/product-form.css';
 import { useCategories } from '../services/categoryService';
 import { productService } from '../services/productService';
+import { taxService, toProductTaxCategoryOptions } from '../../../services/taxService';
+import { phase5Api } from '../../Settings/services/phase5Api';
 import { ProductSelectField } from './ProductSelect';
 import { ProductEditableSelect } from './ProductEditableSelect';
 import { getCurrencyOptions, filterCurrencyOption, getCurrencySymbol } from '../../../utils/currencies.js';
@@ -71,6 +74,27 @@ export function ProductForm({
   const [codeRevision, setCodeRevision] = useState(0);
   const categoriesQuery = useCategories();
   const categories = categoriesQuery.data || [];
+  const taxesQuery = useQuery({ queryKey: ['tax-settings'], queryFn: () => taxService.list(), retry: false });
+  const taxCategoryOptions = toProductTaxCategoryOptions(taxesQuery.data, TAX_CATEGORIES);
+  const discountConfigQuery = useQuery({
+    queryKey: ['discount-settings'],
+    queryFn: () => phase5Api.getDiscountConfiguration(),
+    retry: false,
+    staleTime: 0,
+  });
+  const discountRulesQuery = useQuery({
+    queryKey: ['discount-rules'],
+    queryFn: () => phase5Api.getDiscountRules(1, 100).then((res) => (Array.isArray(res?.items) ? res.items : [])),
+    retry: false,
+    staleTime: 0,
+  });
+  const discountConfig = discountConfigQuery.data || null;
+  const activeProductDiscountRules = (discountRulesQuery.data || []).filter((rule) => {
+    const isActive = rule && rule.isActive !== false && String(rule.status || 'Active').toLowerCase() === 'active';
+    const isPct = String(rule?.type || '').toLowerCase() === 'percentage' || rule?.type === 1;
+    const val = Number(rule?.value);
+    return isActive && isPct && Number.isFinite(val) && val >= 0 && val <= 100;
+  });
 
 
   const {
@@ -409,7 +433,7 @@ export function ProductForm({
                 Tax Category
               </label>
               <ProductEditableSelect control={control} name="taxCategory" id="productTaxCategory" label="Tax Category" editable
-                options={TAX_CATEGORIES.map(value => ({ value, label: value === 'Other' ? 'Other / type custom tax' : value }))}
+                options={taxCategoryOptions.map(value => ({ value, label: value === 'Other' ? 'Other / type custom tax' : value }))}
                 error={errors.taxCategory} disabled={isSubmitting} placeholder="Select or type a category, e.g. GST 7.5%" />
               {errors.taxCategory && <span id="productTaxCategory-err" className="product-field-error" role="alert">{errors.taxCategory.message}</span>}
             </div>
@@ -485,12 +509,44 @@ export function ProductForm({
               </div>
               <Collapse in={Boolean(discountAllowed)} timeout={reduceMotion ? 0 : 220} unmountOnExit>
               <div className="product-custom-discount">
+                {activeProductDiscountRules.length > 0 && (
+                  <div style={{ marginBottom: 10 }}>
+                    <label htmlFor="productDiscountRule" className="product-field-label">Apply Discount Rule (optional)</label>
+                    <select
+                      id="productDiscountRule"
+                      aria-label="Apply Discount Rule"
+                      className="product-input"
+                      disabled={isSubmitting}
+                      defaultValue=""
+                      onChange={(e) => {
+                        const selected = activeProductDiscountRules.find((r) => String(r.id) === String(e.target.value));
+                        if (selected) {
+                          setValue('discountPercentage', String(Number(selected.value)), { shouldValidate: true, shouldDirty: true });
+                        }
+                      }}
+                    >
+                      <option value="">Custom percentage (enter manually)</option>
+                      {activeProductDiscountRules.map((rule) => (
+                        <option key={rule.id} value={String(rule.id)}>
+                          {rule.name}{rule.code ? ` (${rule.code})` : ''} — {Number(rule.value)}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <label htmlFor="productCustomDiscount" className="product-field-label">Discount (%) <span className="product-field-required">*</span></label>
                 <input id="productCustomDiscount" type="number" min="0" max="100" step="any" inputMode="decimal"
                   className={`product-input ${discountError ? 'has-error' : ''}`} placeholder="e.g. 10"
                   disabled={isSubmitting || !discountAllowed} required aria-required="true" {...register('discountPercentage')}
                   aria-invalid={Boolean(discountError)} aria-describedby="product-discount-note product-discount-feedback" />
-                <span id="product-discount-note" className="product-switch-desc">Enter 0 if there is no discount. This percentage is saved with the product.</span>
+                <span id="product-discount-note" className="product-switch-desc">
+                  Enter 0 if there is no discount. This percentage is saved with the product.
+                  {discountConfig && discountConfig.status === 'Active' && discountConfig.allowLineLevel === false
+                    ? ' Line-level discounts are currently disabled in Discount Settings.'
+                    : discountConfig && discountConfig.enforceMaximum && discountConfig.maximumType === 'Percentage'
+                      ? ` Configured discount limit: ${discountConfig.maximumValue}%.`
+                      : ''}
+                </span>
                 <div id="product-discount-feedback" aria-live="polite">
                   {discountError ? <span className="product-field-error">{discountError}</span>
                     : discountPreview && <span className="product-discount-total"><span className="product-discount-label">Price after discount:</span><span className="product-discount-amount"><strong>{discountPreview}</strong> <span>(before tax)</span></span></span>}

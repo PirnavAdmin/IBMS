@@ -42,8 +42,7 @@ import ToggleOff from '@mui/icons-material/ToggleOff';
 import ToggleOn from '@mui/icons-material/ToggleOn';
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { invoiceApi, templateApi } from 'billing-api-client';
-import { quotationApi } from 'billing-api-client/quotationApi.js';
+import { invoiceApi, quotationApi, templateApi } from 'billing-api-client';
 import {
   PROFESSIONAL_FONTS,
   HEADER_LAYOUT_OPTIONS,
@@ -1503,17 +1502,17 @@ const SAMPLE_TEMPLATE_DESIGNS = [
   { id: 'wave-clean', name: 'Wave Clean', description: 'Corporate Wave layout with a top accent bar, bold invoice header, clean table, and prominent totals.', canDelete: true, isCustom: true, config: { ...emptyConfig, name: 'Wave Clean', style: 'Professional', company: 'Your Company Name', primary: '#137E88', secondary: '#F0F9FA', accent: '#0D9488', fontFamily: 'Segoe UI', logoPosition: 'left', templateDesign: 'WaveClean', usePirnavStandardLayout: false } },
 ];
 
-const validateContactField = (key, value) => {
+const validateContactField = (key, value, { required = true } = {}) => {
   const text = value.trim();
   if (key === 'email') {
-    if (!text) return 'Email address is required.';
+    if (!text) return required ? 'Email address is required.' : '';
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? '' : 'Enter a valid email address.';
   }
   if (key === 'phone') {
-    if (!text) return 'Phone number is required.';
+    if (!text) return required ? 'Phone number is required.' : '';
     if (!/^[\d\s()+-]+$/.test(text)) return 'Phone number can contain only digits, spaces, parentheses, hyphens, and +.';
-    const normalized = text.replace(/[\s()-]/g, '');
-    return /^(?:\+91)?[6-9]\d{9}$/.test(normalized) ? '' : 'Enter a 10-digit Indian mobile number, optionally prefixed with +91.';
+    const digitsOnly = text.replace(/\D/g, '');
+    return digitsOnly.length >= 7 && digitsOnly.length <= 15 ? '' : 'Enter a valid phone number (7 to 15 digits).';
   }
   if (key === 'website') {
     if (!text) return '';
@@ -1548,12 +1547,12 @@ const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Trans
   : method === 'UPI' ? ['upiId']
     : method === 'Credit/Debit Card' ? ['paymentProvider', ...(provider === 'Other' ? ['providerName'] : []), 'securePaymentLink', 'cardPaymentInstructions']
       : [];
-const validateTemplateSubmission = (config) => {
+const validateTemplateSubmission = (config, { requireContact = true } = {}) => {
   const errors = {};
   if (!config.name?.trim()) errors.name = 'Template name is required.';
   else if (config.name.trim().length < 2) errors.name = 'Template name must contain at least 2 characters.';
   ['email', 'phone', 'website'].forEach((key) => {
-    const error = validateContactField(key, config[key] || '');
+    const error = validateContactField(key, config[key] || '', { required: requireContact && key !== 'website' });
     if (error) errors[key] = error;
   });
   paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).forEach((key) => {
@@ -1950,9 +1949,16 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
         setActiveTemplateId(null);
         const comp = brandingData?.companyDetails || brandingData?.CompanyDetails || {};
         const brand = brandingData?.branding || brandingData?.Branding || {};
+        const baseFallbackName = targetDocType === 'Quotation' ? 'Custom Quotation Template' : 'Custom Invoice Template';
+        const usedNames = new Set(allSaved.map((t) => String(t.name || t.Name || '').trim().toLowerCase()));
+        let uniqueFallbackName = baseFallbackName;
+        let suffix = 2;
+        while (usedNames.has(uniqueFallbackName.toLowerCase())) {
+          uniqueFallbackName = `${baseFallbackName} ${suffix++}`;
+        }
         setConfig({
           ...emptyConfig,
-          name: targetDocType === 'Quotation' ? 'Custom Quotation Template' : 'Custom Invoice Template',
+          name: uniqueFallbackName,
           templateDesign: 'GalleryStandard',
           usePirnavStandardLayout: false,
           usePirnavSidebarLayout: false,
@@ -2236,13 +2242,14 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
   };
 
   const save = async ({ saveAsDraft = false, activate = true } = {}) => {
+    if (saving) return;
     if (isReadOnlyProtected) {
       setApiError('The original default invoice template is protected. Choose a gallery template or click "Customize an Editable Copy" first.');
       return;
     }
     if (!config.name.trim() || config.name.trim().length < 2) { setApiError('Template name must contain at least 2 characters.'); return; }
     if (!saveAsDraft) {
-      const validationErrors = validateTemplateSubmission(config);
+      const validationErrors = validateTemplateSubmission(config, { requireContact: false });
       if (Object.keys(validationErrors).length) {
         setFieldErrors(validationErrors);
         setApiError('Complete all required template details and branding settings before saving this template.');

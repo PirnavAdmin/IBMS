@@ -215,3 +215,50 @@ test('Category overflow retains edit routes and both status actions when opened'
     }
   } finally { await act(async () => root.unmount()); host.remove(); cache.clear(); }
 });
+
+test('ProductForm populates Tax Category options from active configured tax settings', async () => {
+  const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false } } });
+  cache.setQueryData(['categories', 'list'], [{ id: 1, name: 'Services', status: 'Active' }]);
+  cache.setQueryData(['tax-settings'], [
+    { id: 110, name: 'GST Nil', code: 'GST000', type: 'GST', rate: 0, priority: 1, status: 'Active' },
+    { id: 113, name: 'GST 40%', code: 'GST040', type: 'GST', rate: 40, priority: 4, status: 'Active' },
+    { id: 114, name: 'CGST 2.5%', code: 'CGST_2.5', type: 'CGST', rate: 2.5, priority: 5, status: 'Active' },
+    { id: 124, name: 'Custom Tax 1%', code: 'CUSTOM_1', type: 'Custom Tax', rate: 1, priority: 15, status: 'Active' },
+    { id: 125, name: 'Old Inactive 99%', code: 'OLD_99', type: 'GST', rate: 99, priority: 16, status: 'Inactive' },
+  ]);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<QueryClientProvider client={cache}><ProductForm mode="create" onSubmit={() => {}} /></QueryClientProvider>));
+    await flush();
+    const tax = host.querySelector('#productTaxCategory');
+    await act(async () => Simulate.focus(tax)); await flush();
+    await input(tax, 'GST');
+    const labels = [...document.querySelectorAll('.ant-select-item-option')].map(item => item.textContent);
+    for (const expected of ['Not Applicable', 'GST Nil', 'GST 40%', 'CGST 2.5%', 'Custom Tax 1%', 'Other / type custom tax']) {
+      assert.ok(labels.includes(expected), `Expected configured tax option ${expected} in ${JSON.stringify(labels)}`);
+    }
+    assert.ok(!labels.includes('Old Inactive 99%'), 'Inactive tax rates should not appear in ProductForm');
+  } finally { await act(async () => root.unmount()); host.remove(); cache.clear(); }
+});
+
+test('ProductForm populates configured percentage discount rules and limit guidance', async () => {
+  const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false } } });
+  cache.setQueryData(['categories', 'list'], [{ id: 1, name: 'Services', status: 'Active' }]);
+  cache.setQueryData(['discount-settings'], { status: 'Active', allowLineLevel: true, enforceMaximum: true, maximumType: 'Percentage', maximumValue: 15 });
+  cache.setQueryData(['discount-rules'], [
+    { id: 7, code: 'DIWALI20', name: 'FESTIVAL OFFER', type: 'Percentage', value: 10, status: 'Active' },
+    { id: 9, code: 'FLAT', name: 'Flat Rule', type: 'FixedAmount', value: 500, status: 'Active' },
+  ]);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<QueryClientProvider client={cache}><ProductForm mode="create" initialValues={{ discountAllowed: true, discountPercentage: 0 }} onSubmit={() => {}} /></QueryClientProvider>));
+    await flush();
+    const ruleSelect = host.querySelector('#productDiscountRule');
+    assert.ok(ruleSelect, 'Expected #productDiscountRule selector');
+    assert.match(ruleSelect.textContent, /FESTIVAL OFFER \(DIWALI20\) — 10%/);
+    assert.doesNotMatch(ruleSelect.textContent, /Flat Rule/);
+    await act(async () => Simulate.change(ruleSelect, { target: { value: '7' } })); await flush();
+    assert.equal(host.querySelector('#productCustomDiscount').value, '10');
+    assert.match(host.querySelector('#product-discount-note').textContent, /Configured discount limit: 15%/);
+  } finally { await act(async () => root.unmount()); host.remove(); cache.clear(); }
+});

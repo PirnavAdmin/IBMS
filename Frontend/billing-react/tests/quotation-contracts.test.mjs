@@ -527,3 +527,48 @@ test('saved quotation edits preserve product discount percentage and restore ext
  assert.equal(combinedInputs.find(input=>input['aria-label']==='Discount amount')?.value,'50');
  assert.match(text(combinedTree),/₹150\.00/);
 });
+
+test('QuotationForm populates tax rate options from configuredTaxes for matching taxType',async()=>{
+ const nodes=[];
+ const imports={
+  '../../../context/FormDraftContext':{
+   useFormDraft:()=>({clear:()=>{}}),
+   useDraftState:(_key,field,init)=>{
+    if(field==='form')return[{customerId:'',quotationDate:'2026-12-01',validUntil:'2026-12-31',reference:'',items:[{id:'line-1',productId:'1',quantity:1,unitPrice:100,taxType:'GST',taxRate:5}],invoiceDiscount:{type:'percentage',value:0},charges:[],notes:'',termsAndConditions:''},()=>{}];
+    if(field==='taxRows')return[[{id:'tx-1',itemId:'line-1',taxType:'CGST',taxRate:'',customTax:false}],()=>{}];
+    return[typeof init==='function'?init():init,()=>{}];
+   },
+  },
+  '../../../hooks/useExclusiveDropdown':{useExclusiveDropdown:()=>{}},
+  '@mui/icons-material/Add':{default:'Add'},
+  '@mui/icons-material/ArrowBack':{default:'ArrowBack'},
+  '@mui/icons-material/DeleteOutline':{default:'DeleteOutline'},
+  '@mui/icons-material/MoreVert':{default:'MoreVert'},
+  '../utils/quotationCalculations':{applyAdditionalDiscounts:x=>x,applyAdditionalTaxes:x=>x,currency:String,lineTotals:()=>({total:0}),quotationTotals:()=>({subtotal:0,discountAmount:0,taxableAmount:0,taxAmount:0,chargesAmount:0,totalAmount:0})},
+  '../utils/quotationValidation':{validateQuotation:()=>({})},
+  './SearchablePicker':{SearchablePicker:props=>({type:'SearchablePicker',props})},
+  './ThemedSelect':{ThemedSelect:props=>({type:'ThemedSelect',props})},
+  './ThemedDatePicker':{ThemedDatePicker:()=>null},
+ };
+ const {QuotationForm}=await load('../src/pages/Quotations/components/QuotationForm.jsx',imports);
+ const configuredTaxes=[
+  {type:'GST',rate:0},{type:'GST',rate:40},
+  {type:'CGST',rate:2.5},{type:'CGST',rate:9},{type:'CGST',rate:20},
+ ];
+ const tree=QuotationForm({configuredTaxes});
+ const walk=n=>{if(!n||typeof n!=='object')return;if(n.props?.label==='Tax rate'&&n.props?.options)nodes.push(n.props.options);[n.props?.children].flat(Infinity).forEach(walk);};
+ walk(tree);
+ assert.equal(nodes.length,1);
+ assert.equal(JSON.stringify(nodes[0].map(o=>o.label)),JSON.stringify(['Select rate','2.5%','9%','20%','Customize tax']));
+});
+
+test('quotationDiscountSelection applies configured percentage and capped fixed discount rules',async()=>{
+ const {quotationDiscountSelection}=await load('../src/pages/Quotations/components/QuotationForm.jsx');
+ const rules=[
+  {id:7,name:'FESTIVAL OFFER',type:'Percentage',value:10,status:'Active'},
+  {id:9,name:'Mega Cap',type:'FixedAmount',value:5000,maxDiscountAmount:210,status:'Active'},
+ ];
+ assert.equal(JSON.stringify(quotationDiscountSelection(rules,'7')),JSON.stringify({rulePreset:'7',configuredDiscountRuleId:7,discountType:'percentage',discountValue:'10'}));
+ assert.equal(JSON.stringify(quotationDiscountSelection(rules,'9')),JSON.stringify({rulePreset:'9',configuredDiscountRuleId:9,discountType:'fixed',discountValue:'210'}));
+ assert.equal(JSON.stringify(quotationDiscountSelection(rules,'custom')),JSON.stringify({rulePreset:'custom',configuredDiscountRuleId:undefined}));
+});

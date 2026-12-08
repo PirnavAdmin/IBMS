@@ -786,22 +786,39 @@ test('BrandingSettings activates the updated template version when Save branding
   let updatedPayload = null;
   let activatedArgs = null;
 
+  const origGetSelections = templateApi.getSelections;
+  const origSelectDocument = templateApi.selectDocumentTemplate;
+
+  templateApi.getSelections = async () => ({
+    invoiceTemplateId: 25,
+    invoiceUseProtectedDefault: false,
+    quotationTemplateId: null,
+    quotationUsesDefault: true,
+  });
+  templateApi.selectDocumentTemplate = async () => ({
+    invoiceTemplateId: 25,
+    invoiceUseProtectedDefault: false,
+    quotationTemplateId: null,
+    quotationUsesDefault: true,
+  });
   templateApi.getCompanyBranding = async () => ({
-    templateId: 16,
-    templateName: 'Pirnav Standard Invoice',
+    templateId: 25,
+    templateName: 'Custom Modern Brand',
     style: 'Professional',
   });
   templateApi.get = async () => ({
-    id: 16,
-    name: 'Pirnav Standard Invoice',
+    id: 25,
+    name: 'Custom Modern Brand',
     style: 'Professional',
     status: 2,
+    isProtectedDefault: false,
+    createdBy: 'TenantAdmin',
     activeVersion: {
       id: 146,
       versionNumber: 24,
       branding: { logoUrl: '', logoName: '', logoPosition: 'right', logoWidth: 96, primaryColor: '#70472f', secondaryColor: '#e9dfd5' },
       companyDetails: { companyName: 'Pirnav', addressLine1: 'Hyderabad', email: 'pradeep@pirnav.com', phone: '+91 8121076485', website: 'https://www.pirnav.com/' },
-      layout: { usePirnavStandardLayout: true, showLogo: true },
+      layout: { templateDesign: 'GalleryStandard', usePirnavStandardLayout: false, showLogo: true },
       paymentInstructions: {},
       terms: {},
     },
@@ -839,7 +856,7 @@ test('BrandingSettings activates the updated template version when Save branding
     ));
     await act(async () => new Promise((r) => setTimeout(r, 40)));
 
-    const fileInput = host.querySelector('input[type="file"][aria-label="Choose an image for sample preview"]');
+    const fileInput = host.querySelector('input[type="file"][aria-label="Upload company logo"]');
     assert.ok(fileInput, 'Logo upload input must exist in BrandingSettings');
     await act(async () => {
       Simulate.change(fileInput, {
@@ -848,8 +865,8 @@ test('BrandingSettings activates the updated template version when Save branding
       await new Promise((r) => setTimeout(r, 30));
     });
 
-    const saveBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Save branding'));
-    assert.ok(saveBtn, 'Save branding button must exist');
+    const saveBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Save Changes'));
+    assert.ok(saveBtn, 'Save Changes button must exist');
     await act(async () => {
       saveBtn.click();
       await new Promise((r) => setTimeout(r, 40));
@@ -857,9 +874,11 @@ test('BrandingSettings activates the updated template version when Save branding
 
     assert.equal(updatedPayload.branding.logoUrl, 'data:image/png;base64,dXBkYXRlZGxvZ28=');
     assert.equal(updatedPayload.layout.showLogo, true);
-    assert.deepEqual(activatedArgs, { id: 16, version: 25 });
+    assert.deepEqual(activatedArgs, { id: 25, version: 25 });
   } finally {
     globalThis.FileReader = origFileReader;
+    templateApi.getSelections = origGetSelections;
+    templateApi.selectDocumentTemplate = origSelectDocument;
     templateApi.getCompanyBranding = origGetBranding;
     templateApi.get = origGet;
     templateApi.uploadLogo = origUploadLogo;

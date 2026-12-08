@@ -68,10 +68,27 @@ const loadTenantProfile = async () => {
   return Object.fromEntries(Object.keys(userProfile).map(key=>[key,userProfile[key]||templateProfile[key]||'']));
 };
 const message = e => e.response?.status === 401 ? 'Please sign in to load quotations.' : e.response?.status === 403 ? 'Your account does not have access to these quotations.' : e.message;
+const normalizeConfiguredTaxes = response => {
+  const payload = response?.data ?? response;
+  const raw = Array.isArray(payload) ? payload : (payload?.taxRates ?? payload?.TaxRates ?? []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(r => r && r.isActive !== false && String(r.status ?? 'Active').toLowerCase() === 'active' && !r.isCompound && (!r.applicationLevel || ['Item', 'Both'].includes(r.applicationLevel)))
+    .map(r => {
+      const rawType = r.taxType ?? r.type ?? '';
+      return {
+        ...r,
+        type: rawType === 'Custom' ? 'Custom Tax' : rawType,
+        taxType: rawType === 'Custom' ? 'Custom Tax' : rawType,
+        rate: Number(r.rate ?? 0),
+      };
+    });
+};
+
 export function QuotationManagement() {
   const location=useLocation();
   const [tenantProfile,setTenantProfile]=useState(()=>tenantProfileFrom(authApi.getCurrentUser()||{}));
-  const [quotes,setQuotes]=useState([]), [customers,setCustomers]=useState([]), [products,setProducts]=useState([]), [configuredCharges,setConfiguredCharges]=useState([]);
+  const [quotes,setQuotes]=useState([]), [customers,setCustomers]=useState([]), [products,setProducts]=useState([]), [configuredCharges,setConfiguredCharges]=useState([]), [configuredTaxes,setConfiguredTaxes]=useState([]), [configuredDiscounts,setConfiguredDiscounts]=useState([]), [discountConfiguration,setDiscountConfiguration]=useState(null);
   const [screen,setScreen]=useState('list'), [current,setCurrent]=useState(null), [dialog,setDialog]=useState(null);
   const [loading,setLoading]=useState(true), [busy,setBusy]=useState(false), [error,setError]=useState(''), [notice,setNotice]=useState('');
   const [listFailed,setListFailed]=useState(false);
@@ -105,15 +122,24 @@ export function QuotationManagement() {
       fetchAllPages(async params=>unwrap(await apiClient.get('/api/v1/products',{params}))),
       loadTenantProfile(),
       phase5Api.getCharges(),
+      apiClient.get('/api/v1/settings/taxes', { params: { status: 'Active' } }),
+      typeof phase5Api.getDiscountRules === 'function' ? phase5Api.getDiscountRules(1, 100) : Promise.resolve(null),
+      typeof phase5Api.getDiscountConfiguration === 'function' ? phase5Api.getDiscountConfiguration() : Promise.resolve(null),
     ]);
     if(version!==generation.current)return;
     try {
-      const [q,c,p,profile,charges]=results; setListFailed(q.status==='rejected');
+      const [q,c,p,profile,charges,taxesRes,discountRulesRes,discountConfigRes]=results; setListFailed(q.status==='rejected');
       if(q.status==='fulfilled')setQuotes(q.value.map(normalizeQuotation));
       if(c.status==='fulfilled')setCustomers(c.value.map(parseCustomerResponse).filter(Boolean).map(row=>({...row,id:String(row.id),code:row.customerCode,mobile:row.phone,billingAddress:address(row.billingAddress),shippingAddress:address(row.shippingAddress),taxInfo:row.taxId||''})));
       if(p.status==='fulfilled')setProducts(p.value.filter(row=>row.isActive!==false&&row.status!=='Inactive').map(normalizeQuotationProduct));
       if(profile.status==='fulfilled')setTenantProfile(profile.value);
       if(charges.status==='fulfilled')setConfiguredCharges(charges.value.filter(charge=>charge.status==='Active'));
+      if(taxesRes.status==='fulfilled')setConfiguredTaxes(normalizeConfiguredTaxes(taxesRes.value));
+      if(discountRulesRes.status==='fulfilled' && discountRulesRes.value) {
+        const items = Array.isArray(discountRulesRes.value) ? discountRulesRes.value : (discountRulesRes.value?.items || []);
+        setConfiguredDiscounts(items.filter(r => r && r.isActive !== false && String(r.status ?? 'Active').toLowerCase() === 'active'));
+      }
+      if(discountConfigRes.status==='fulfilled' && discountConfigRes.value) setDiscountConfiguration(discountConfigRes.value);
       const failures=[...new Set(results.filter(r=>r.status==='rejected').map(r=>message(r.reason)))];
       setError(failures.join(' '));
     }catch(e){setListFailed(true);setError(message(e));}finally{setLoading(false);}
@@ -168,8 +194,19 @@ export function QuotationManagement() {
   };
   const refreshConfiguredCharges=async()=>{
     try{
-      const charges=await phase5Api.getCharges();
+      const [charges, taxesRes, discountRulesRes, discountConfigRes] = await Promise.all([
+        phase5Api.getCharges(),
+        apiClient.get('/api/v1/settings/taxes', { params: { status: 'Active' } }).catch(() => null),
+        typeof phase5Api.getDiscountRules === 'function' ? phase5Api.getDiscountRules(1, 100).catch(() => null) : Promise.resolve(null),
+        typeof phase5Api.getDiscountConfiguration === 'function' ? phase5Api.getDiscountConfiguration().catch(() => null) : Promise.resolve(null),
+      ]);
       setConfiguredCharges(charges.filter(charge=>String(charge.status).toLowerCase()==='active'));
+      if (taxesRes) setConfiguredTaxes(normalizeConfiguredTaxes(taxesRes));
+      if (discountRulesRes) {
+        const items = Array.isArray(discountRulesRes) ? discountRulesRes : (discountRulesRes?.items || []);
+        setConfiguredDiscounts(items.filter(r => r && r.isActive !== false && String(r.status ?? 'Active').toLowerCase() === 'active'));
+      }
+      if (discountConfigRes) setDiscountConfiguration(discountConfigRes);
     }catch(e){
       setError(`Configured charges could not be loaded. ${message(e)}`);
     }
@@ -217,7 +254,7 @@ export function QuotationManagement() {
     {error&&!listFailed&&<Alert severity="error" action={<button disabled={loading||busy} onClick={retry}>Retry</button>}>{error}</Alert>}
     <fieldset ref={screenRoot} hidden={loading} disabled={busy||loading} style={{border:0,padding:0,margin:0,minWidth:0}} aria-busy={busy||loading}>
       {screen==='create'||screen==='edit'
-        ?<QuotationForm key={current?.id||'new'} initial={screen==='edit'?enrich(current):newQuotation()} customers={customers.filter(c=>c.isActive!==false||c.id===current?.customerId)} products={products} configuredCharges={configuredCharges} onSave={save} onCancel={cancelEdit} onBack={()=>setScreen('list')} onNotice={setNotice}/>
+        ?<QuotationForm key={current?.id||'new'} initial={screen==='edit'?enrich(current):newQuotation()} customers={customers.filter(c=>c.isActive!==false||c.id===current?.customerId)} products={products} configuredCharges={configuredCharges} configuredTaxes={configuredTaxes} configuredDiscounts={configuredDiscounts} discountConfiguration={discountConfiguration} onSave={save} onCancel={cancelEdit} onBack={()=>setScreen('list')} onNotice={setNotice}/>
         :screen==='details'&&current
           ?<QuotationDetails quotation={enrich(current)} tenantProfile={tenantProfile} onBack={()=>setScreen('list')} onEdit={q=>open('edit',q)} onAction={action}/>
           :<QuotationList initialViewState={listViewState.current} onViewStateChange={value=>{listViewState.current=value;}} quotations={quotes.map(enrich)} customers={customers} loading={loading} loadFailed={listFailed} error={error} onRetry={load} onCreate={()=>run(async()=>{await refreshConfiguredCharges();setCurrent(null);setScreen('create');})} onView={q=>open('details',q)} onEdit={q=>open('edit',q)} onAction={action}/>}
