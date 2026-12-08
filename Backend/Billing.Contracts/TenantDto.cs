@@ -9,6 +9,7 @@ public class TenantDto
     public string? Phone { get; set; }
     public string? TaxId { get; set; }
     public string? Address { get; set; }
+    public string BaseCurrencyCode { get; set; } = "INR";
     public bool IsActive { get; set; }
     public DateTime CreatedAtUtc { get; set; }
 }

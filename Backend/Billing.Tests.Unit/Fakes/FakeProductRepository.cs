@@ -137,6 +137,17 @@ public class FakeProductRepository : IProductRepository
         return Task.FromResult((items, total));
     }
 
+    private int _nextPlanId = 1;
+
+    private void AssignPlanIds(Product product)
+    {
+        foreach (var plan in product.PricingPlans)
+        {
+            if (plan.Id == 0) plan.Id = _nextPlanId++;
+            plan.ServiceId = product.Id;
+        }
+    }
+
     public Task<Product> AddAsync(Product product)
     {
         if (product.Id == 0)
@@ -144,12 +155,14 @@ public class FakeProductRepository : IProductRepository
             product.Id = Products.Count > 0 ? Products.Max(p => p.Id) + 1 : 1;
         }
 
+        AssignPlanIds(product);
         Products.Add(product);
         return Task.FromResult(product);
     }
 
     public Task<Product> UpdateAsync(Product product)
     {
+        AssignPlanIds(product);
         var idx = Products.FindIndex(p => p.Id == product.Id);
         if (idx >= 0)
         {

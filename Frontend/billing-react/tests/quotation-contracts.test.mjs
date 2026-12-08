@@ -572,3 +572,156 @@ test('quotationDiscountSelection applies configured percentage and capped fixed 
  assert.equal(JSON.stringify(quotationDiscountSelection(rules,'9')),JSON.stringify({rulePreset:'9',configuredDiscountRuleId:9,discountType:'fixed',discountValue:'210'}));
  assert.equal(JSON.stringify(quotationDiscountSelection(rules,'custom')),JSON.stringify({rulePreset:'custom',configuredDiscountRuleId:undefined}));
 });
+
+test('QuotationForm omits static customer help line and clears Quotation Currency when customer is deselected',async()=>{
+ const source=await readFile(new URL('../src/pages/Quotations/components/QuotationForm.jsx',import.meta.url),'utf8');
+ const {code}=await transform(source,{loader:'jsx',format:'cjs'});
+ let draftState;
+ let calls=0;
+ const states=[];
+ const setters=[];
+ const react={
+  createElement:(type,props,...children)=>({type,props:{...props,children}}),
+  useState:initial=>{const idx=calls++;if(!(idx in states))states[idx]=typeof initial==='function'?initial():initial;const set=v=>{states[idx]=typeof v==='function'?v(states[idx]):v;};setters[idx]=set;return[states[idx],set];},
+  useMemo:factory=>factory(),
+  useEffect:()=>{},
+  useRef:initial=>({current:initial}),
+ };
+ const module={exports:{}};
+ const imports={
+  react,
+  '../../../context/FormDraftContext':{
+   useFormDraft:()=>({clear:()=>{}}),
+   useDraftState:(_key,slot,initial)=>{
+    if(slot==='form'){
+     if(draftState===undefined)draftState=typeof initial==='function'?initial():initial;
+     return[draftState,v=>{draftState=typeof v==='function'?v(draftState):v;}];
+    }
+    return[typeof initial==='function'?initial():initial,()=>{}];
+   },
+  },
+  '../../../hooks/useExclusiveDropdown':{useExclusiveDropdown:()=>{}},
+  '@mui/icons-material/Add':{default:'Add'},
+  '@mui/icons-material/ArrowBack':{default:'ArrowBack'},
+  '@mui/icons-material/DeleteOutline':{default:'DeleteOutline'},
+  '@mui/icons-material/MoreVert':{default:'MoreVert'},
+  '../utils/quotationCalculations':{applyAdditionalDiscounts:x=>x,applyAdditionalTaxes:x=>x,convertMoneyValue:v=>v,currency:String,currencySymbol:()=>'₹',lineTotals:()=>({total:0}),quotationTotals:()=>({subtotal:0,discountAmount:0,taxableAmount:0,taxAmount:0,chargesAmount:0,totalAmount:0})},
+  '../../../services/currencyService':{currencyService:{getCompanySettings:async()=>({baseCurrencyCode:'INR'}),getCustomerCurrency:async()=>({preferredCurrencyCode:'USD',companyBaseCurrencyCode:'INR',currentExchangeRate:0.010774})}},
+  '../../../utils/currencies':{CURRENCY_OPTIONS:[{value:'INR',label:'INR (₹)',searchText:'INR'},{value:'USD',label:'USD ($)',searchText:'USD'}]},
+  '../utils/quotationValidation':{validateQuotation:()=>({})},
+  './SearchablePicker':{SearchablePicker:props=>({type:'SearchablePicker',props})},
+  './ThemedSelect':{ThemedSelect:props=>({type:'ThemedSelect',props})},
+  './ThemedDatePicker':{ThemedDatePicker:()=>null},
+ };
+ vm.runInNewContext(code,{module,exports:module.exports,React:react,require:id=>imports[id]||new Proxy({},{get:(_,key)=>key})});
+ const {QuotationForm}=module.exports;
+ const customers=[{id:'26',name:'Andrew Flintoff',code:'CUST-026',currency:'USD'}];
+ const renderForm=()=>{calls=0;return QuotationForm({customers,initial:{customerId:'26',currencyCode:'USD',customer:customers[0]}});};
+ let tree=renderForm();
+ assert.doesNotMatch(text(tree),/Required\. Select a customer from the search results\./);
+ const pickers=[];
+ const findPickers=n=>{if(!n||typeof n!=='object')return;if(n.props?.ariaLabel)pickers.push(n.props);[n.props?.children].flat(Infinity).forEach(findPickers);};
+ findPickers(tree);
+ const custPicker=pickers.find(p=>p.ariaLabel==='Customer');
+ const currPicker=pickers.find(p=>p.ariaLabel==='Quotation Currency');
+ assert.equal(custPicker.value,'26');
+ assert.equal(currPicker.value,'USD');
+
+ await custPicker.onChange('');
+ assert.equal(draftState.customerId,'');
+ assert.equal(draftState.currencyCode,'');
+
+ pickers.length=0;
+ tree=renderForm();
+ findPickers(tree);
+ assert.equal(pickers.find(p=>p.ariaLabel==='Quotation Currency').value,'');
+});
+
+test('QuotationForm displays available service billing plans, fetches plan price, supports Custom days/price, and serializes plan details',async()=>{
+ const source=await readFile(new URL('../src/pages/Quotations/components/QuotationForm.jsx',import.meta.url),'utf8');
+ const {code}=await transform(source,{loader:'jsx',format:'cjs'});
+ let draftState;
+ let calls=0;
+ const states=[];
+ const react={
+  createElement:(type,props,...children)=>({type,props:{...props,children}}),
+  useState:initial=>{const idx=calls++;if(!(idx in states))states[idx]=typeof initial==='function'?initial():initial;return[states[idx],v=>{states[idx]=typeof v==='function'?v(states[idx]):v;}];},
+  useMemo:factory=>factory(),
+  useEffect:()=>{},
+  useRef:initial=>({current:initial}),
+ };
+ const module={exports:{}};
+ const imports={
+  react,
+  '../../../context/FormDraftContext':{
+   useFormDraft:()=>({clear:()=>{}}),
+   useDraftState:(_key,slot,initial)=>{
+    if(slot==='form'){
+     if(draftState===undefined)draftState=typeof initial==='function'?initial():initial;
+     return[draftState,v=>{draftState=typeof v==='function'?v(draftState):v;}];
+    }
+    return[typeof initial==='function'?initial():initial,()=>{}];
+   },
+  },
+  '../../../hooks/useExclusiveDropdown':{useExclusiveDropdown:()=>{}},
+  '@mui/icons-material/Add':{default:'Add'},
+  '@mui/icons-material/ArrowBack':{default:'ArrowBack'},
+  '@mui/icons-material/DeleteOutline':{default:'DeleteOutline'},
+  '@mui/icons-material/MoreVert':{default:'MoreVert'},
+  '../utils/quotationCalculations':{applyAdditionalDiscounts:x=>x,applyAdditionalTaxes:x=>x,convertMoneyValue:v=>v,currency:v=>`₹${Number(v||0).toFixed(2)}`,currencySymbol:()=>'₹',lineTotals:item=>({total:(Number(item.quantity||0)*Number(item.unitPrice||0))}),quotationTotals},
+  '../../../services/currencyService':{currencyService:{getCompanySettings:async()=>({baseCurrencyCode:'INR'})}},
+  '../../../utils/currencies':{CURRENCY_OPTIONS:[{value:'INR',label:'INR (₹)',searchText:'INR'}]},
+  '../utils/quotationValidation':{validateQuotation},
+  './SearchablePicker':{SearchablePicker:props=>({type:'SearchablePicker',props})},
+  './ThemedSelect':{ThemedSelect:props=>({type:'ThemedSelect',props})},
+  './ThemedDatePicker':{ThemedDatePicker:()=>null},
+ };
+ vm.runInNewContext(code,{module,exports:module.exports,React:react,require:id=>imports[id]||new Proxy({},{get:(_,key)=>key})});
+ const {QuotationForm}=module.exports;
+ const products=[
+  {
+   id:'55',name:'Managed Hosting',description:'Managed Cloud Hosting',code:'SRV-55',type:'Service',price:500,taxCategory:'GST',taxRate:18,
+   pricingPlans:[
+    {id:101,billingCycle:'Weekly',price:500,currencyCode:'INR',status:'Active'},
+    {id:102,billingCycle:'Monthly',price:1800,currencyCode:'INR',status:'Active'},
+    {id:103,billingCycle:'Quarterly',price:0,currencyCode:'INR',status:'Inactive'},
+    {id:104,billingCycle:'Yearly',price:18000,currencyCode:'INR',status:'Active'},
+   ],
+  },
+ ];
+ const renderForm=()=>{calls=0;return QuotationForm({customers:[{id:'1',name:'Acme',code:'C-1'}],products,initial:{customerId:'1',currencyCode:'INR'}});};
+ const findByAttr=(node,attr,val)=>{const hits=[];const walk=n=>{if(!n||typeof n!=='object')return;if(n.props?.[attr]===val)hits.push(n);[n.props?.children].flat(Infinity).forEach(walk);};walk(node);return hits;};
+
+ let tree=renderForm();
+ const prodPicker=findByAttr(tree,'ariaLabel','Product or service')[0].props;
+ prodPicker.onChange('55');
+ assert.equal(draftState.items[0].billingCycle,'Weekly');
+ assert.equal(draftState.items[0].servicePlanId,101);
+ assert.equal(draftState.items[0].unitPrice,500);
+
+ tree=renderForm();
+ const planSelect=findByAttr(tree,'aria-label','Billing plan for item 1')[0];
+ const optionValues=planSelect.props.children.flat(Infinity).filter(Boolean).map(o=>o.props.value);
+ assert.deepEqual(optionValues,['Weekly','Monthly','Yearly','Custom']);
+
+ // Switch to Yearly
+ planSelect.props.onChange({target:{value:'Yearly'}});
+ assert.equal(draftState.items[0].billingCycle,'Yearly');
+ assert.equal(draftState.items[0].servicePlanId,104);
+ assert.equal(draftState.items[0].unitPrice,18000);
+
+ // Switch to quotation-only Custom and set 45 days + custom price 7500
+ planSelect.props.onChange({target:{value:'Custom'}});
+ assert.equal(draftState.items[0].billingCycle,'Custom');
+ assert.equal(draftState.items[0].servicePlanId,null);
+ tree=renderForm();
+ const daysInput=findByAttr(tree,'aria-label','Custom duration in days for item 1')[0];
+ const priceInput=findByAttr(tree,'aria-label','Custom price for item 1')[0];
+ daysInput.props.onChange({target:{value:'45'}});
+ priceInput.props.onChange({target:{value:'7500'}});
+
+ const payload=quotationPayload({...draftState,items:draftState.items});
+ assert.equal(payload.items[0].billingCycle,'Custom');
+ assert.equal(payload.items[0].customDurationDays,45);
+ assert.equal(payload.items[0].unitPrice,7500);
+});

@@ -858,7 +858,10 @@ export function InvoiceForm() {
                       <em>Select Currency</em>
                     </MenuItem>
                   )}
-                  {selectedCurrencies.map((c) => (
+                  {(form.currency && !selectedCurrencies.includes(form.currency)
+                    ? [form.currency, ...selectedCurrencies]
+                    : selectedCurrencies
+                  ).map((c) => (
                     <MenuItem key={c} value={c}>
                       {c}
                     </MenuItem>

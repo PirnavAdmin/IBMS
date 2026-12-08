@@ -374,8 +374,15 @@ public class PaymentsController : ControllerBase
     {
         var targetTenant = tenantId ?? GetTenantId() ?? 1;
         if (_gatewayService == null) return NotFound();
-        var qrBytes = await _gatewayService.GenerateInvoiceQrCodeAsync(targetTenant, invoiceId);
-        return File(qrBytes, "image/png");
+        try
+        {
+            var qrBytes = await _gatewayService.GenerateInvoiceQrCodeAsync(targetTenant, invoiceId);
+            return File(qrBytes, "image/png");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Fail(ex.Message, errorCode: "UNSUPPORTED_CURRENCY_FOR_METHOD"));
+        }
     }
 
     [HttpGet("gateway/invoice-status/{invoiceId:int}")]

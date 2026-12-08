@@ -1,4 +1,5 @@
 using Billing.Application.Interfaces;
+using Billing.Application.Services;
 using Billing.Contracts.InvoiceTemplate;
 using Billing.Domain.Entities;
 using QuestPDF.Fluent;
@@ -111,8 +112,11 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
     private static InvoiceSnapshotDto BuildQuotationSnapshot(Quotation quotation, TemplateVersionDto template)
     {
         var customer = quotation.Customer;
-        var currency = !string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : (template.Layout.CurrencyCode ?? "INR");
-        var symbol = currency switch { "USD" => "$", "EUR" => "€", "GBP" => "£", _ => "₹" };
+        var currency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : (!string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : (template.Layout.CurrencyCode ?? "INR"));
+        var symbol = CurrencyCatalog.GetSymbol(currency);
+        var baseCurrency = !string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) ? quotation.BaseCurrencyCode.Trim().ToUpperInvariant() : "INR";
 
         var billingAddress = string.Join(", ", new[]
         {
@@ -129,10 +133,22 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
             {
                 ItemId = i.Id,
                 ItemName = !string.IsNullOrWhiteSpace(i.Product?.Name) ? i.Product.Name : (!string.IsNullOrWhiteSpace(i.Description) ? i.Description : "Quotation Item"),
-                Description = i.Description ?? i.Product?.Description,
+                Description = string.IsNullOrWhiteSpace(i.BillingCycle)
+                    ? (i.Description ?? i.Product?.Description)
+                    : string.Join(" — ", new[]
+                    {
+                        i.Description ?? i.Product?.Description,
+                        string.Equals(i.BillingCycle, "Custom", StringComparison.OrdinalIgnoreCase)
+                            ? $"Custom Plan ({i.CustomDurationDays ?? 0} days)"
+                            : $"{(string.Equals(i.BillingCycle, "HalfYearly", StringComparison.OrdinalIgnoreCase) ? "Half-Yearly" : i.BillingCycle)} Plan"
+                    }.Where(s => !string.IsNullOrWhiteSpace(s))),
                 HsnSacCode = i.HSNSAC,
                 Quantity = i.Quantity,
-                Unit = i.Product?.Unit ?? "Unit",
+                Unit = !string.IsNullOrWhiteSpace(i.BillingCycle)
+                    ? (string.Equals(i.BillingCycle, "Custom", StringComparison.OrdinalIgnoreCase)
+                        ? $"{i.CustomDurationDays ?? 0}d"
+                        : (string.Equals(i.BillingCycle, "HalfYearly", StringComparison.OrdinalIgnoreCase) ? "Half-Yearly" : i.BillingCycle))
+                    : (i.Product?.Unit ?? "Unit"),
                 UnitPrice = i.UnitPrice,
                 DiscountType = i.DiscountType,
                 DiscountRate = i.DiscountRate,
@@ -183,6 +199,15 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
             Status = quotation.Status.ToString(),
             Currency = currency,
             CurrencySymbol = symbol,
+            BaseCurrencyCode = baseCurrency,
+            ExchangeRate = quotation.ExchangeRate > 0m ? quotation.ExchangeRate : 1m,
+            OriginalSubtotal = quotation.OriginalSubtotal > 0m ? quotation.OriginalSubtotal : quotation.Subtotal,
+            OriginalTotalDiscount = quotation.OriginalDiscountAmount,
+            OriginalTotalTax = quotation.OriginalTaxAmount,
+            OriginalTotalAdditionalCharges = quotation.OriginalChargesAmount,
+            OriginalGrandTotal = quotation.OriginalTotalAmount > 0m ? quotation.OriginalTotalAmount : quotation.TotalAmount,
+            ExchangeRateProvider = quotation.ExchangeRateProvider,
+            ExchangeRateTimestamp = quotation.ExchangeRateTimestamp,
             Reference = quotation.Reference,
             Notes = quotation.Notes,
             TermsAndConditions = quotation.TermsAndConditions,
@@ -348,6 +373,13 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
         var customerPhone = !string.IsNullOrWhiteSpace(customer?.Phone) ? customer.Phone : "—";
         var customerEmail = !string.IsNullOrWhiteSpace(customer?.Email) ? customer.Email : "—";
 
+        var currencyCode = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : (!string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : "INR");
+        var currencySymbol = CurrencyCatalog.GetSymbol(currencyCode);
+        var decFmt = $"N{CurrencyCatalog.GetDecimalPlaces(currencyCode)}";
+        var baseCurrency = !string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) ? quotation.BaseCurrencyCode.Trim().ToUpperInvariant() : "INR";
+
         content.Column(col =>
         {
             // Bill To Box (Matching Image 2 clean card design)
@@ -400,10 +432,10 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
                     h.Cell().Element(HeaderStyle).AlignCenter().Text("No.");
                     h.Cell().Element(HeaderStyle).Text("Item Description");
                     h.Cell().Element(HeaderStyle).AlignCenter().Text("Qty");
-                    h.Cell().Element(HeaderStyle).AlignRight().Text("Unit Price (Rs)");
-                    h.Cell().Element(HeaderStyle).AlignRight().Text("Discount (Rs)");
+                    h.Cell().Element(HeaderStyle).AlignRight().Text($"Unit Price ({currencySymbol})");
+                    h.Cell().Element(HeaderStyle).AlignRight().Text($"Discount ({currencySymbol})");
                     h.Cell().Element(HeaderStyle).AlignCenter().Text("Tax (%)");
-                    h.Cell().Element(HeaderStyle).AlignRight().Text("Amount (Rs)");
+                    h.Cell().Element(HeaderStyle).AlignRight().Text($"Amount ({currencySymbol})");
                 });
 
                 var index = 1;
@@ -423,11 +455,11 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
                         }
                     });
                     table.Cell().Element(c => RowStyle(c, rowBg)).AlignCenter().Text(item.Quantity.ToString("0.####"));
-                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.UnitPrice.ToString("N2"));
-                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.DiscountAmount.ToString("N2"));
+                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.UnitPrice.ToString(decFmt));
+                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.DiscountAmount.ToString(decFmt));
                     var taxLabel = item.TaxRate.HasValue && item.TaxRate.Value > 0 ? $"{item.TaxRate.Value:0.#}%" : (string.IsNullOrWhiteSpace(item.TaxType) ? "0%" : item.TaxType);
                     table.Cell().Element(c => RowStyle(c, rowBg)).AlignCenter().Text(taxLabel);
-                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.TotalAmount.ToString("N2")).Bold();
+                    table.Cell().Element(c => RowStyle(c, rowBg)).AlignRight().Text(item.TotalAmount.ToString(decFmt)).Bold();
 
                     index++;
                 }
@@ -445,28 +477,39 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
             {
                 var taxable = Math.Max(0, quotation.Subtotal - quotation.DiscountAmount);
 
-                SummaryRow(summary, "Sub Total", quotation.Subtotal.ToString("N2"));
-                SummaryRow(summary, "Total Discount", quotation.DiscountAmount.ToString("N2"));
-                SummaryRow(summary, "Taxable Amount", taxable.ToString("N2"));
-                SummaryRow(summary, "Tax (GST)", quotation.TaxAmount.ToString("N2"));
+                SummaryRow(summary, "Sub Total", $"{currencySymbol} {quotation.Subtotal.ToString(decFmt)}");
+                SummaryRow(summary, "Total Discount", $"{currencySymbol} {quotation.DiscountAmount.ToString(decFmt)}");
+                SummaryRow(summary, "Taxable Amount", $"{currencySymbol} {taxable.ToString(decFmt)}");
+                SummaryRow(summary, "Tax (GST)", $"{currencySymbol} {quotation.TaxAmount.ToString(decFmt)}");
 
                 if (quotation.ChargesAmount > 0)
                 {
-                    SummaryRow(summary, "Additional Charges", quotation.ChargesAmount.ToString("N2"));
+                    SummaryRow(summary, "Additional Charges", $"{currencySymbol} {quotation.ChargesAmount.ToString(decFmt)}");
                 }
 
                 // Grand Total
                 summary.Item().Background(SampleBeige).BorderTop(1).BorderBottom(1).BorderColor(TerracottaOrange).PaddingVertical(4).PaddingHorizontal(8).Row(r =>
                 {
-                    r.RelativeItem().Text("Total Payable").FontSize(9.5f).Bold().FontColor(PrimaryBrown);
-                    r.ConstantItem(110).AlignRight().Text($"Rs {quotation.TotalAmount:N2}").FontSize(11f).Bold().FontColor(PrimaryBrown);
+                    r.RelativeItem().Text($"Total Payable ({currencyCode})").FontSize(9.5f).Bold().FontColor(PrimaryBrown);
+                    r.ConstantItem(110).AlignRight().Text($"{currencySymbol} {quotation.TotalAmount.ToString(decFmt)}").FontSize(11f).Bold().FontColor(PrimaryBrown);
                 });
+
+                if (!string.Equals(baseCurrency, currencyCode, StringComparison.OrdinalIgnoreCase) && quotation.ExchangeRate > 0m)
+                {
+                    SummaryRow(summary, $"Rate (1 {baseCurrency})", $"{quotation.ExchangeRate:0.######} {currencyCode}");
+                    if (quotation.OriginalTotalAmount > 0m)
+                    {
+                        var baseSym = CurrencyCatalog.GetSymbol(baseCurrency);
+                        var baseFmt = $"N{CurrencyCatalog.GetDecimalPlaces(baseCurrency)}";
+                        SummaryRow(summary, $"Base ({baseCurrency})", $"{baseSym} {quotation.OriginalTotalAmount.ToString(baseFmt)}");
+                    }
+                }
 
                 // Amount in Words
                 summary.Item().Padding(6).Column(w =>
                 {
                     w.Item().Text("Amount in Words:").FontSize(7.5f).Bold().FontColor(PrimaryBrown);
-                    w.Item().Text(FormatAmountInWords(quotation.TotalAmount)).FontSize(7.5f).Italic().FontColor(DarkTextColor);
+                    w.Item().Text(FormatAmountInWords(quotation.TotalAmount, currencyCode)).FontSize(7.5f).Italic().FontColor(DarkTextColor);
                 });
             });
 
@@ -542,7 +585,7 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
         col.Item().PaddingVertical(2).PaddingHorizontal(8).Row(r =>
         {
             r.RelativeItem().Text(label).FontSize(8f).FontColor(MutedTextColor);
-            r.ConstantItem(90).AlignRight().Text($"Rs {value}").FontSize(8f).FontColor(DarkTextColor);
+            r.ConstantItem(100).AlignRight().Text(value).FontSize(8f).FontColor(DarkTextColor);
         });
     }
 
@@ -587,10 +630,19 @@ public class QuestPdfQuotationEngine : IQuotationPdfEngine
         return sb.ToString();
     }
 
-    private static string FormatAmountInWords(decimal amount)
+    private static string FormatAmountInWords(decimal amount, string currencyCode = "INR")
     {
-        var rounded = Math.Max(0, decimal.ToInt64(decimal.Truncate(amount)));
-        return $"Rupees {IndianNumberWords(rounded)} Only";
+        var decimals = CurrencyCatalog.GetDecimalPlaces(currencyCode);
+        var normalized = Math.Round(Math.Max(0m, amount), decimals, MidpointRounding.AwayFromZero);
+        var whole = decimal.ToInt64(decimal.Truncate(normalized));
+        var scale = decimals == 0 ? 1m : (decimals == 3 ? 1000m : 100m);
+        var fraction = decimals == 0 ? 0 : decimal.ToInt64(decimal.Round((normalized - whole) * scale, 0, MidpointRounding.AwayFromZero));
+        var isInr = string.Equals(currencyCode, "INR", StringComparison.OrdinalIgnoreCase);
+        var prefix = isInr ? "Rupees" : currencyCode;
+        var fractionLabel = isInr ? "Paise" : (decimals == 3 ? "Fils" : "Cents");
+        return fraction > 0
+            ? $"{prefix} {IndianNumberWords(whole)} and {IndianNumberWords(fraction)} {fractionLabel} Only"
+            : $"{prefix} {IndianNumberWords(whole)} Only";
     }
 
     private static string IndianNumberWords(long value)

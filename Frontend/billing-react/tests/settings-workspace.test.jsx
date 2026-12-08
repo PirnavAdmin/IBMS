@@ -65,6 +65,7 @@ test('SettingsWorkspace renders all tabs including Profile Settings', async () =
     for (const label of tabs) {
       assert.ok(renderedTabs.includes(label), `Tab ${label} should be present in ${renderedTabs.join(', ')}`);
     }
+    assert.ok(!renderedTabs.includes('Currency & FX'), 'Currency & FX tab must not be shown');
 
     const profileTab = [...v.host.querySelectorAll('[role="tab"]')].find(t => t.textContent.trim() === 'Profile Settings');
     assert.ok(profileTab, 'Profile Settings tab must exist');
@@ -1094,6 +1095,111 @@ test('BrandingSettings activates the updated template version when Save branding
     templateApi.activate = origActivate;
     await act(async () => root.unmount());
     host.remove();
+    localStorage.clear();
+  }
+});
+
+test('ProfileSettings Reset Default buttons reset only target branding without triggering profile validation and persist across reload', async () => {
+  localStorage.setItem('billing_auth_user', JSON.stringify({
+    userId: 99,
+    name: 'Acme Admin new',
+    email: 'admin@acme.com',
+    role: 'TenantAdmin',
+    tenantName: 'Acme Technologies',
+    tenantId: 12,
+  }));
+
+  let serverBranding = {
+    sidebarLogoUrl: 'data:image/png;base64,c2lkZWJhcg==',
+    sidebarLogoName: 'pirnav.png',
+    portalLogoUrl: 'data:image/png;base64,cG9ydGFs',
+    portalLogoName: 'portal-custom.png',
+    appBrandName: 'IBMSMS',
+    appBrandSubtitle: 'INVOICE BILLING MANAGEMENT SYSTEM',
+  };
+  const updateCalls = [];
+  let profilePostCalls = 0;
+
+  const origGetBranding = templateApi.getCompanyBranding;
+  const origUpdateBranding = templateApi.updateCompanyBranding;
+  const origApiPost = apiClient.post;
+
+  templateApi.getCompanyBranding = async () => ({
+    templateId: 1,
+    templateName: 'Pirnav Standard Invoice',
+    branding: { ...serverBranding },
+    companyDetails: { companyName: 'Pirnav Software Solutions Pvt. Ltd.', phone: '+91 8121076485' },
+  });
+  templateApi.updateCompanyBranding = async (payload) => {
+    updateCalls.push(payload);
+    serverBranding = { ...serverBranding, ...(payload?.branding || {}) };
+    return {
+      templateId: 1,
+      templateName: 'Pirnav Standard Invoice',
+      branding: { ...serverBranding },
+      companyDetails: { companyName: 'Pirnav Software Solutions Pvt. Ltd.', phone: '+91 8121076485' },
+    };
+  };
+  apiClient.post = async () => {
+    profilePostCalls++;
+    return { success: true };
+  };
+
+  let mounted = await mount(<ProfileSettings />);
+  try {
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+
+    const resetButtons = () => [...mounted.host.querySelectorAll('button')].filter(
+      (b) => b.textContent.trim() === 'Reset Default'
+    );
+    const initialButtons = resetButtons();
+    assert.equal(initialButtons.length, 3, 'Expected Sidebar Logo, Portal Logo, and Brand Name Reset Default buttons');
+    for (const btn of initialButtons) {
+      assert.equal(btn.getAttribute('type'), 'button', 'Reset Default button must explicitly use type="button"');
+    }
+
+    // 1. Click Sidebar Logo Reset Default
+    await act(async () => {
+      initialButtons[0].click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.deepEqual(updateCalls[0], { branding: { sidebarLogoUrl: '', sidebarLogoName: '' } });
+    assert.doesNotMatch(mounted.host.textContent, /10-digit Indian mobile number/);
+    assert.match(mounted.host.textContent, /Sidebar & navigation logo reset to default IBMS crest\./);
+    assert.equal(profilePostCalls, 0);
+
+    // 2. Click Portal Logo Reset Default
+    await act(async () => {
+      resetButtons()[0].click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.deepEqual(updateCalls[1], { branding: { portalLogoUrl: '', portalLogoName: '' } });
+    assert.doesNotMatch(mounted.host.textContent, /10-digit Indian mobile number/);
+    assert.match(mounted.host.textContent, /Full portal brand logo reset to default IBMS emblem\./);
+
+    // 3. Click Application & Sidebar Brand Name Reset Default
+    await act(async () => {
+      resetButtons()[0].click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.deepEqual(updateCalls[2], { branding: { appBrandName: '', appBrandSubtitle: '' } });
+    assert.doesNotMatch(mounted.host.textContent, /10-digit Indian mobile number/);
+    assert.match(mounted.host.textContent, /Application brand name reset to default IBMS naming\./);
+
+    // 4. Simulate page refresh / remount and verify default sidebar logo & reset values persist from backend
+    await mounted.close();
+    mounted = await mount(<ProfileSettings />);
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+
+    assert.equal(resetButtons().length, 0, 'All Reset Default buttons should remain hidden after refresh');
+    assert.equal(serverBranding.sidebarLogoUrl, '');
+    assert.equal(mounted.host.querySelector('[data-testid="active-brand-name"]')?.textContent.trim(), 'IBMS');
+    assert.equal(profilePostCalls, 0);
+  } finally {
+    templateApi.getCompanyBranding = origGetBranding;
+    templateApi.updateCompanyBranding = origUpdateBranding;
+    apiClient.post = origApiPost;
+    await mounted.close();
     localStorage.clear();
   }
 });

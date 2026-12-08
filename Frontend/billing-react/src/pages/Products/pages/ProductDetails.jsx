@@ -32,10 +32,18 @@ export function ProductDetails() {
   const categories = useCategories();
   const product = query.data;
   const categoryName = categories.data?.find(category => String(category.id) === String(product?.categoryId))?.name || product?.category;
+  const planSummary = product?.type === 'Service' && Array.isArray(product?.pricingPlans) && product.pricingPlans.length > 0
+    ? product.pricingPlans
+        .filter((p) => Number(p.price) > 0)
+        .map((p) => `${p.billingCycle === 'HalfYearly' ? 'Half-Yearly' : p.billingCycle}: ${p.currencyCode || product.currency || 'INR'} ${Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+        .join(' | ')
+    : null;
   const fields = product ? [
     ['Product Code', product.productCode, QrCode2Outlined], ['Product Name', product.name, Inventory2Outlined], ['Type', product.type, SellOutlined],
     ['Category', categoryName || (product.categoryId ? `Category ${product.categoryId}` : 'Not assigned'), CategoryOutlined],
-    ['Unit', product.unit, StraightenOutlined], ['Unit Price', `${product.currency || 'INR'} ${Number(product.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, AttachMoneyOutlined],
+    ...(product.type === 'Service'
+      ? [['Billing Plans', planSummary || 'No active plans configured', AttachMoneyOutlined]]
+      : [['Unit', product.unit, StraightenOutlined], ['Unit Price', `${product.currency || 'INR'} ${Number(product.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, AttachMoneyOutlined]]),
     ['Tax Category', product.taxCategory, PercentOutlined], ['HSN / SAC Code', product.hsnSac, NumbersOutlined],
     ['Discount (%)', product.discountPercentage === '' ? 'Not set' : `${product.discountPercentage}%`, PercentOutlined],
     ['Discount Allowed', product.discountAllowed ? 'Yes' : 'No', CheckCircleOutline],

@@ -30,5 +30,19 @@ public class QuotationItem
 
     public decimal TotalAmount { get; set; }
 
+    public decimal OriginalUnitPrice { get; set; }
+
+    public decimal OriginalDiscountAmount { get; set; }
+
+    public decimal OriginalTaxAmount { get; set; }
+
+    public decimal OriginalTotalAmount { get; set; }
+
     public string? HSNSAC { get; set; }
+
+    public string? BillingCycle { get; set; }
+
+    public int? ServicePlanId { get; set; }
+
+    public int? CustomDurationDays { get; set; }
 }

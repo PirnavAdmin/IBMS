@@ -17,7 +17,8 @@ import {
   isDuplicatePhoneNumber,
 } from '../validation/customerValidation';
 import { useRegionalSettings } from '../../../services/regionalSettingsService';
-import { isCurrencyEnabled } from '../../../utils/currencies';
+import { currencyService } from '../../../services/currencyService';
+import { CURRENCY_OPTIONS, isCurrencyEnabled } from '../../../utils/currencies';
 import PersonOutline from '@mui/icons-material/PersonOutline';
 import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import BusinessOutlined from '@mui/icons-material/BusinessOutlined';
@@ -258,6 +259,20 @@ export const CustomerForm = ({
   // Sequential code auto-generation for create mode (CUST-001, CUST-002, etc.)
   useEffect(() => {
     let isMounted = true;
+    if (mode === 'create' && !getValues('currency')) {
+      currencyService
+        .getCompanySettings()
+        .then((cfg) => {
+          if (isMounted && !getValues('currency')) {
+            setValue('currency', cfg?.baseCurrencyCode || 'INR', { shouldValidate: true, shouldDirty: false });
+          }
+        })
+        .catch(() => {
+          if (isMounted && !getValues('currency')) {
+            setValue('currency', 'INR', { shouldValidate: true, shouldDirty: false });
+          }
+        });
+    }
     if (mode === 'create') {
       const activeCode = getValues('customerCode');
       if (!initialValues?.customerCode && (!activeCode || activeCode.trim() === '')) {
@@ -361,7 +376,7 @@ export const CustomerForm = ({
   // "For which countries I have selected, those countries should be visible."
   const activeCountriesList = selectedCountries.length > 0 ? selectedCountries : availableCountries;
 
-  // Currency options (from selected countries)
+  // Currency options (regional selections prioritized, followed by all supported international currencies)
   const activeCurrenciesList = [];
   const seenCurrencies = new Set();
   for (const c of activeCountriesList) {
@@ -372,6 +387,12 @@ export const CustomerForm = ({
         label: `${c.currency} (${c.currencySymbol || c.currency})`,
         searchText: `${c.currency} ${c.name} ${c.currencySymbol || ''}`,
       });
+    }
+  }
+  for (const opt of CURRENCY_OPTIONS) {
+    if (isCurrencyEnabled(opt.value) && !seenCurrencies.has(opt.value)) {
+      seenCurrencies.add(opt.value);
+      activeCurrenciesList.push(opt);
     }
   }
   const activeFormCurrency = watch('currency');
@@ -874,12 +895,12 @@ export const CustomerForm = ({
                   </div>
 
                   <div className="cust-field">
-                    <label htmlFor="customer-currency">Currency <span className="cust-required">*</span></label>
+                    <label htmlFor="customer-currency">Preferred Currency <span className="cust-required">*</span></label>
                     <CustomerSelectField
                       control={control}
                       name="currency"
                       id="customer-currency"
-                      ariaLabel="Currency"
+                      ariaLabel="Preferred Currency"
                       searchable
                       required
                       invalid={Boolean(errors.currency)}

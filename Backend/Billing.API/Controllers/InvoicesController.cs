@@ -147,6 +147,16 @@ public class InvoicesController : ControllerBase
         return Ok(ApiResponse<Invoice>.Ok(invoice));
     }
 
+    [HttpGet("{id:int}/currency-details")]
+    public async Task<IActionResult> GetInvoiceCurrencyDetails(int id)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var result = await _invoiceService.GetCurrencyDetailsAsync(id, tenantId.Value);
+        return result.Success ? Ok(result) : NotFound(result);
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

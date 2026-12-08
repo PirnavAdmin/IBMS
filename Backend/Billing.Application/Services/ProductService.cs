@@ -98,6 +98,12 @@ public class ProductService : IProductService
             RowVersion = DateTime.UtcNow
         };
 
+        if (IsServiceType(product.Type))
+        {
+            var taxRates = _taxRepository != null ? await _taxRepository.GetRatesAsync(tenantId, status: "Active") : null;
+            SyncServicePricingPlans(product, request.PricingPlans, request.WeeklyPrice, request.MonthlyPrice, request.QuarterlyPrice, request.HalfYearlyPrice, request.YearlyPrice, taxRates);
+        }
+
         var created = await _productRepository.AddAsync(product);
         if (created.ProductCategory == null && resolvedCategory != null)
         {
@@ -203,6 +209,16 @@ public class ProductService : IProductService
         product.Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim();
         product.UpdatedAtUtc = DateTime.UtcNow;
         product.RowVersion = DateTime.UtcNow;
+
+        if (IsServiceType(product.Type))
+        {
+            var taxRates = _taxRepository != null ? await _taxRepository.GetRatesAsync(product.TenantId, status: "Active") : null;
+            SyncServicePricingPlans(product, request.PricingPlans, request.WeeklyPrice, request.MonthlyPrice, request.QuarterlyPrice, request.HalfYearlyPrice, request.YearlyPrice, taxRates);
+        }
+        else
+        {
+            product.PricingPlans.Clear();
+        }
 
         var updated = await _productRepository.UpdateAsync(product);
         if (updated.ProductCategory == null && resolvedCategory != null)
@@ -429,6 +445,17 @@ public class ProductService : IProductService
             }
         }
 
+        ValidateServicePlanInputs(
+            request.Type,
+            request.Currency,
+            request.PricingPlans,
+            request.WeeklyPrice,
+            request.MonthlyPrice,
+            request.QuarterlyPrice,
+            request.HalfYearlyPrice,
+            request.YearlyPrice,
+            errors);
+
         return errors;
     }
 
@@ -476,6 +503,17 @@ public class ProductService : IProductService
                 errors.Add("Product code must be 2 to 64 alphanumeric characters (hyphens and underscores allowed).");
             }
         }
+
+        ValidateServicePlanInputs(
+            request.Type,
+            request.Currency,
+            request.PricingPlans,
+            request.WeeklyPrice,
+            request.MonthlyPrice,
+            request.QuarterlyPrice,
+            request.HalfYearlyPrice,
+            request.YearlyPrice,
+            errors);
 
         return errors;
     }
@@ -554,37 +592,7 @@ public class ProductService : IProductService
         else
         {
             var safeCat = categoryTrimmed ?? string.Empty;
-            TaxRate? matchedRate = null;
-            decimal parsedPercent = -1m;
-            var match = Regex.Match(safeCat, @"(\d+(?:\.\d+)?)");
-            if (match.Success && decimal.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-            {
-                parsedPercent = parsed;
-            }
-
-            if (rates != null && rates.Count > 0)
-            {
-                // Prefer exact match by rate percentage if category contains a numeric rate like "18%" or "5%"
-                if (parsedPercent >= 0)
-                {
-                    matchedRate = rates.FirstOrDefault(r => r.Rate == parsedPercent)
-                               ?? rates.FirstOrDefault(r => string.Equals(r.Name, safeCat, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Code, safeCat, StringComparison.OrdinalIgnoreCase));
-                }
-                else
-                {
-                    matchedRate = rates.FirstOrDefault(r =>
-                        string.Equals(r.Name, safeCat, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(r.Code, safeCat, StringComparison.OrdinalIgnoreCase));
-                }
-
-                if (matchedRate == null)
-                {
-                    var cleanCat = new string(safeCat.Where(char.IsLetterOrDigit).ToArray());
-                    matchedRate = rates.FirstOrDefault(r =>
-                        string.Equals(new string(r.Name.Where(char.IsLetterOrDigit).ToArray()), cleanCat, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(new string(r.Code.Where(char.IsLetterOrDigit).ToArray()), cleanCat, StringComparison.OrdinalIgnoreCase));
-                }
-            }
+            var matchedRate = ResolveMatchedTaxRate(safeCat, rates, out var parsedPercent);
 
             if (matchedRate != null)
             {
@@ -616,6 +624,25 @@ public class ProductService : IProductService
                 finalUnitPrice = Math.Round(netUnitPrice + taxAmount, 2, MidpointRounding.AwayFromZero);
             }
         }
+
+        var orderedPlans = (p.PricingPlans ?? Enumerable.Empty<ServicePricingPlan>())
+            .OrderBy(sp => GetPlanOrder(sp.BillingCycle))
+            .ThenBy(sp => sp.Id)
+            .Select(sp => new ServicePricingPlanDto
+            {
+                Id = sp.Id,
+                ServiceId = sp.ServiceId,
+                BillingCycle = sp.BillingCycle,
+                Price = sp.Price,
+                CurrencyCode = sp.CurrencyCode,
+                TaxRateId = sp.TaxRateId,
+                TaxCategory = sp.TaxCategory,
+                Status = sp.Status
+            })
+            .ToList();
+
+        decimal? GetCyclePrice(string cycle) =>
+            orderedPlans.FirstOrDefault(sp => string.Equals(sp.BillingCycle, cycle, StringComparison.OrdinalIgnoreCase))?.Price;
 
         return new ProductDto
         {
@@ -649,7 +676,251 @@ public class ProductService : IProductService
             UpdatedAtUtc = p.UpdatedAtUtc,
             RowVersion = Convert.ToBase64String(BitConverter.GetBytes(p.RowVersion.Ticks)),
             DefaultTaxAmount = taxAmount,
-            DefaultFinalPrice = finalUnitPrice
+            DefaultFinalPrice = finalUnitPrice,
+            PricingPlans = orderedPlans,
+            WeeklyPrice = GetCyclePrice("Weekly"),
+            MonthlyPrice = GetCyclePrice("Monthly"),
+            QuarterlyPrice = GetCyclePrice("Quarterly"),
+            HalfYearlyPrice = GetCyclePrice("HalfYearly"),
+            YearlyPrice = GetCyclePrice("Yearly")
         };
+    }
+
+    private static readonly string[] ServiceCycleOrder = ["Weekly", "Monthly", "Quarterly", "HalfYearly", "Yearly"];
+
+    private static bool IsServiceType(string? type) =>
+        string.Equals(type?.Trim(), "Service", StringComparison.OrdinalIgnoreCase);
+
+    private static int GetPlanOrder(string? cycle)
+    {
+        var idx = Array.FindIndex(ServiceCycleOrder, c => string.Equals(c, cycle, StringComparison.OrdinalIgnoreCase));
+        return idx >= 0 ? idx : int.MaxValue;
+    }
+
+    private static string? NormalizeBillingCycle(string? cycle)
+    {
+        var normalized = (cycle ?? string.Empty).Trim().Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+        return normalized.ToLowerInvariant() switch
+        {
+            "weekly" => "Weekly",
+            "monthly" => "Monthly",
+            "quarterly" => "Quarterly",
+            "halfyearly" => "HalfYearly",
+            "yearly" => "Yearly",
+            _ => null
+        };
+    }
+
+    private static TaxRate? ResolveMatchedTaxRate(string? taxCategory, List<TaxRate>? rates, out decimal parsedPercent)
+    {
+        parsedPercent = -1m;
+        var safeCat = taxCategory?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(safeCat)) return null;
+
+        var match = Regex.Match(safeCat, @"(\d+(?:\.\d+)?)");
+        if (match.Success && decimal.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            parsedPercent = parsed;
+        }
+
+        if (rates == null || rates.Count == 0) return null;
+
+        var targetPercent = parsedPercent;
+        TaxRate? matchedRate;
+        if (targetPercent >= 0)
+        {
+            matchedRate = rates.FirstOrDefault(r => r.Rate == targetPercent)
+                       ?? rates.FirstOrDefault(r => string.Equals(r.Name, safeCat, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Code, safeCat, StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            matchedRate = rates.FirstOrDefault(r =>
+                string.Equals(r.Name, safeCat, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(r.Code, safeCat, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (matchedRate == null)
+        {
+            var cleanCat = new string(safeCat.Where(char.IsLetterOrDigit).ToArray());
+            matchedRate = rates.FirstOrDefault(r =>
+                string.Equals(new string(r.Name.Where(char.IsLetterOrDigit).ToArray()), cleanCat, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(new string(r.Code.Where(char.IsLetterOrDigit).ToArray()), cleanCat, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return matchedRate;
+    }
+
+    private static void ValidateServicePlanInputs(
+        string? type,
+        string? defaultCurrency,
+        List<ServicePricingPlanRequest>? pricingPlans,
+        decimal? weeklyPrice,
+        decimal? monthlyPrice,
+        decimal? quarterlyPrice,
+        decimal? halfYearlyPrice,
+        decimal? yearlyPrice,
+        List<string> errors)
+    {
+        if (!IsServiceType(type)) return;
+
+        var cycleFields = new (string Label, decimal? Value)[]
+        {
+            ("Weekly price", weeklyPrice),
+            ("Monthly price", monthlyPrice),
+            ("Quarterly price", quarterlyPrice),
+            ("Half-yearly price", halfYearlyPrice),
+            ("Yearly price", yearlyPrice)
+        };
+
+        foreach (var (label, value) in cycleFields)
+        {
+            if (value.HasValue && (value.Value < 0m || value.Value > 999999999.99m))
+            {
+                errors.Add($"{label} must be a non-negative number.");
+            }
+        }
+
+        if (pricingPlans == null) return;
+
+        var fallbackCurrency = string.IsNullOrWhiteSpace(defaultCurrency) ? "INR" : defaultCurrency.Trim().ToUpperInvariant();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var plan in pricingPlans)
+        {
+            if (plan == null) continue;
+
+            var cycle = NormalizeBillingCycle(plan.BillingCycle);
+            if (cycle == null)
+            {
+                errors.Add($"Unsupported billing cycle '{plan.BillingCycle}'. Allowed cycles: Weekly, Monthly, Quarterly, HalfYearly, Yearly.");
+                continue;
+            }
+
+            if (plan.Price.HasValue && (plan.Price.Value < 0m || plan.Price.Value > 999999999.99m))
+            {
+                errors.Add($"{cycle} price must be a non-negative number.");
+            }
+
+            var planCurrency = string.IsNullOrWhiteSpace(plan.CurrencyCode) ? fallbackCurrency : plan.CurrencyCode.Trim().ToUpperInvariant();
+            var dedupeKey = $"{cycle}|{planCurrency}";
+            if (!seen.Add(dedupeKey))
+            {
+                errors.Add($"Duplicate billing cycle '{cycle}' for currency '{planCurrency}'.");
+            }
+        }
+    }
+
+    private static void SyncServicePricingPlans(
+        Product product,
+        List<ServicePricingPlanRequest>? pricingPlans,
+        decimal? weeklyPrice,
+        decimal? monthlyPrice,
+        decimal? quarterlyPrice,
+        decimal? halfYearlyPrice,
+        decimal? yearlyPrice,
+        List<TaxRate>? activeTaxRates)
+    {
+        var defaultCurrency = string.IsNullOrWhiteSpace(product.Currency) ? "INR" : product.Currency.Trim().ToUpperInvariant();
+        var incoming = new List<(string Cycle, decimal Price, string Currency, int? TaxRateId, string? TaxCategory, string Status)>();
+
+        if (pricingPlans != null)
+        {
+            foreach (var req in pricingPlans)
+            {
+                if (req == null || !req.Price.HasValue) continue;
+                var cycle = NormalizeBillingCycle(req.BillingCycle);
+                if (cycle == null) continue;
+
+                var price = Math.Round(req.Price.Value, 2, MidpointRounding.AwayFromZero);
+                var currency = string.IsNullOrWhiteSpace(req.CurrencyCode) ? defaultCurrency : req.CurrencyCode.Trim().ToUpperInvariant();
+                var taxCategory = string.IsNullOrWhiteSpace(req.TaxCategory) ? product.TaxCategory : req.TaxCategory.Trim();
+                var matchedTax = req.TaxRateId.HasValue ? null : ResolveMatchedTaxRate(taxCategory, activeTaxRates, out _);
+                var status = !string.IsNullOrWhiteSpace(req.Status)
+                    ? req.Status.Trim()
+                    : (price > 0m ? "Active" : "Inactive");
+
+                incoming.Add((cycle, price, currency, req.TaxRateId ?? matchedTax?.Id, taxCategory, status));
+            }
+        }
+
+        // Merge any direct cycle price properties if not already present in pricingPlans
+        var directCycles = new (string Cycle, decimal? Price)[]
+        {
+            ("Weekly", weeklyPrice),
+            ("Monthly", monthlyPrice),
+            ("Quarterly", quarterlyPrice),
+            ("HalfYearly", halfYearlyPrice),
+            ("Yearly", yearlyPrice)
+        };
+
+        var anyDirectProvided = directCycles.Any(x => x.Price.HasValue);
+        if (anyDirectProvided)
+        {
+            var defaultMatchedTax = ResolveMatchedTaxRate(product.TaxCategory, activeTaxRates, out _);
+            foreach (var (cycle, priceOpt) in directCycles)
+            {
+                if (!priceOpt.HasValue) continue;
+                if (incoming.Any(x => string.Equals(x.Cycle, cycle, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Currency, defaultCurrency, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                var price = Math.Round(priceOpt.Value, 2, MidpointRounding.AwayFromZero);
+                incoming.Add((cycle, price, defaultCurrency, defaultMatchedTax?.Id, product.TaxCategory, price > 0m ? "Active" : "Inactive"));
+            }
+        }
+
+        // If neither pricingPlans nor individual cycle fields were provided, leave existing plans/price intact (backward compatibility)
+        if (pricingPlans == null && !anyDirectProvided) return;
+
+        var incomingKeys = new HashSet<string>(
+            incoming.Select(x => $"{x.Cycle}|{x.Currency}"),
+            StringComparer.OrdinalIgnoreCase);
+
+        var existingList = product.PricingPlans.ToList();
+        foreach (var existing in existingList)
+        {
+            if (!incomingKeys.Contains($"{existing.BillingCycle}|{existing.CurrencyCode}"))
+            {
+                product.PricingPlans.Remove(existing);
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var item in incoming)
+        {
+            var existing = product.PricingPlans.FirstOrDefault(sp =>
+                string.Equals(sp.BillingCycle, item.Cycle, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(sp.CurrencyCode, item.Currency, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                existing.Price = item.Price;
+                existing.TaxRateId = item.TaxRateId;
+                existing.TaxCategory = item.TaxCategory;
+                existing.Status = item.Status;
+                existing.UpdatedAtUtc = now;
+            }
+            else
+            {
+                product.PricingPlans.Add(new ServicePricingPlan
+                {
+                    TenantId = product.TenantId,
+                    ServiceId = product.Id,
+                    BillingCycle = item.Cycle,
+                    Price = item.Price,
+                    CurrencyCode = item.Currency,
+                    TaxRateId = item.TaxRateId,
+                    TaxCategory = item.TaxCategory,
+                    Status = item.Status,
+                    CreatedAtUtc = now
+                });
+            }
+        }
+
+        var representative = product.PricingPlans
+            .Where(sp => string.Equals(sp.Status, "Active", StringComparison.OrdinalIgnoreCase) && sp.Price > 0m)
+            .OrderBy(sp => GetPlanOrder(sp.BillingCycle))
+            .FirstOrDefault();
+
+        product.Price = representative?.Price ?? 0.00m;
     }
 }

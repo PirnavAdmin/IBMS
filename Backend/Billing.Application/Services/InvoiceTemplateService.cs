@@ -263,15 +263,33 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     public Task<InvoiceTemplateDto> UpdateTemplateAsync(int id, UpdateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
         => UpdateTemplateCoreAsync(id, request, tenantId, user, allowProtectedCompanySync: false, ct);
 
-    private async Task<InvoiceTemplateDto> UpdateTemplateCoreAsync(int id, UpdateTemplateRequest request, int tenantId, string user, bool allowProtectedCompanySync, CancellationToken ct = default)
+    private async Task<InvoiceTemplateDto> UpdateTemplateCoreAsync(
+        int id,
+        UpdateTemplateRequest request,
+        int tenantId,
+        string user,
+        bool allowProtectedCompanySync,
+        CancellationToken ct = default,
+        bool validateCompanyDetails = true,
+        bool validatePaymentInstructions = true,
+        bool validateTerms = true)
     {
-        ValidateInvoiceHeader(request.Terms);
-        ValidatePhoneNumber(request.CompanyDetails);
-        ValidateAccountHolderName(request.PaymentInstructions);
-        ValidateBankName(request.PaymentInstructions);
-        ValidateIfscCode(request.PaymentInstructions);
-        ValidateBranchName(request.PaymentInstructions);
-        ValidateNetBankingBanks(request.PaymentInstructions);
+        if (validateTerms)
+        {
+            ValidateInvoiceHeader(request.Terms);
+        }
+        if (validateCompanyDetails)
+        {
+            ValidatePhoneNumber(request.CompanyDetails);
+        }
+        if (validatePaymentInstructions)
+        {
+            ValidateAccountHolderName(request.PaymentInstructions);
+            ValidateBankName(request.PaymentInstructions);
+            ValidateIfscCode(request.PaymentInstructions);
+            ValidateBranchName(request.PaymentInstructions);
+            ValidateNetBankingBanks(request.PaymentInstructions);
+        }
         var template = await _templateRepository.GetByIdAsync(id, tenantId, includeVersions: true);
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
@@ -1053,22 +1071,25 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 LogoName = incoming.LogoUrl == null ? existingBranding.LogoName : incoming.LogoName,
                 SidebarLogoUrl = incoming.SidebarLogoUrl == null
                     ? existingBranding.SidebarLogoUrl
-                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? null : incoming.SidebarLogoUrl),
+                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? string.Empty : incoming.SidebarLogoUrl),
+
                 SidebarLogoName = incoming.SidebarLogoUrl == null
                     ? existingBranding.SidebarLogoName
-                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? null : incoming.SidebarLogoName),
+                    : (string.IsNullOrWhiteSpace(incoming.SidebarLogoUrl) ? string.Empty : incoming.SidebarLogoName),
                 PortalLogoUrl = incoming.PortalLogoUrl == null
                     ? existingBranding.PortalLogoUrl
-                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? null : incoming.PortalLogoUrl),
+                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? string.Empty : incoming.PortalLogoUrl),
+
                 PortalLogoName = incoming.PortalLogoUrl == null
                     ? existingBranding.PortalLogoName
-                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? null : incoming.PortalLogoName),
+                    : (string.IsNullOrWhiteSpace(incoming.PortalLogoUrl) ? string.Empty : incoming.PortalLogoName),
                 AppBrandName = incoming.AppBrandName == null
                     ? existingBranding.AppBrandName
-                    : (string.IsNullOrWhiteSpace(incoming.AppBrandName) ? null : incoming.AppBrandName.Trim()),
+                    : (string.IsNullOrWhiteSpace(incoming.AppBrandName) ? string.Empty : incoming.AppBrandName.Trim()),
+
                 AppBrandSubtitle = incoming.AppBrandSubtitle == null
                     ? existingBranding.AppBrandSubtitle
-                    : (string.IsNullOrWhiteSpace(incoming.AppBrandSubtitle) ? null : incoming.AppBrandSubtitle.Trim()),
+                    : (string.IsNullOrWhiteSpace(incoming.AppBrandSubtitle) ? string.Empty : incoming.AppBrandSubtitle.Trim()),
                 LogoPosition = isInvoiceLogoUpdate && !string.IsNullOrWhiteSpace(incoming.LogoPosition) ? incoming.LogoPosition : existingBranding.LogoPosition,
                 LogoWidth = isInvoiceLogoUpdate && incoming.LogoWidth > 0 ? incoming.LogoWidth : existingBranding.LogoWidth,
                 PrimaryColor = !string.IsNullOrWhiteSpace(incoming.PrimaryColor) ? incoming.PrimaryColor : existingBranding.PrimaryColor,
@@ -1098,7 +1119,16 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             Sections = activeVersion.Layout?.Sections ?? new Dictionary<string, bool>()
         };
 
-        var updated = await UpdateTemplateCoreAsync(dto.Id, updateRequest, tenantId, user, allowProtectedCompanySync: true, ct);
+        var updated = await UpdateTemplateCoreAsync(
+            dto.Id,
+            updateRequest,
+            tenantId,
+            user,
+            allowProtectedCompanySync: true,
+            ct,
+            validateCompanyDetails: request.CompanyDetails != null,
+            validatePaymentInstructions: false,
+            validateTerms: false);
 
         var newestVersion = updated.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
         if (newestVersion != null && !newestVersion.IsCurrent)
@@ -1438,7 +1468,13 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var customer = invoice.Customer ?? sourceQuotation?.Customer;
         var currency = !string.IsNullOrWhiteSpace(invoice.Currency)
             ? invoice.GetCurrency()
-            : (!string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : "INR");
+            : (!string.IsNullOrWhiteSpace(sourceQuotation?.CurrencyCode)
+                ? sourceQuotation.CurrencyCode.Trim().ToUpperInvariant()
+                : (!string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : "INR"));
+        var baseCurrency = !string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode)
+            ? invoice.BaseCurrencyCode.Trim().ToUpperInvariant()
+            : (!string.IsNullOrWhiteSpace(sourceQuotation?.BaseCurrencyCode) ? sourceQuotation.BaseCurrencyCode.Trim().ToUpperInvariant() : "INR");
+        var exchangeRate = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : (sourceQuotation?.ExchangeRate > 0m ? sourceQuotation.ExchangeRate : 1m);
         var billingAddress = FormatCustomerBillingAddress(customer);
 
         var orderedItems = (invoice.Items?.Count > 0
@@ -1488,7 +1524,16 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             DueDate = invoice.DueDate ?? invoice.InvoiceDate.AddDays(30),
             Status = invoice.Status,
             Currency = currency,
-            CurrencySymbol = currency switch { "USD" => "$", "EUR" => "€", "GBP" => "£", _ => "₹" },
+            CurrencySymbol = CurrencyCatalog.GetSymbol(currency),
+            BaseCurrencyCode = baseCurrency,
+            ExchangeRate = exchangeRate,
+            OriginalSubtotal = invoice.OriginalSubtotal > 0m ? invoice.OriginalSubtotal : sourceQuotation?.OriginalSubtotal,
+            OriginalTotalDiscount = invoice.OriginalDiscountAmount > 0m ? invoice.OriginalDiscountAmount : sourceQuotation?.OriginalDiscountAmount,
+            OriginalTotalTax = invoice.OriginalTaxAmount > 0m ? invoice.OriginalTaxAmount : sourceQuotation?.OriginalTaxAmount,
+            OriginalTotalAdditionalCharges = invoice.OriginalChargesAmount > 0m ? invoice.OriginalChargesAmount : sourceQuotation?.OriginalChargesAmount,
+            OriginalGrandTotal = invoice.OriginalTotalAmount > 0m ? invoice.OriginalTotalAmount : sourceQuotation?.OriginalTotalAmount,
+            ExchangeRateProvider = invoice.ExchangeRateProvider ?? sourceQuotation?.ExchangeRateProvider,
+            ExchangeRateTimestamp = invoice.ExchangeRateTimestamp ?? sourceQuotation?.ExchangeRateTimestamp,
             Reference = !string.IsNullOrWhiteSpace(invoice.Reference) ? invoice.Reference : sourceQuotation?.QuoteNumber,
             Notes = !string.IsNullOrWhiteSpace(invoice.Notes) ? invoice.Notes : sourceQuotation?.Notes,
             TermsAndConditions = !string.IsNullOrWhiteSpace(invoice.TermsAndConditions) ? invoice.TermsAndConditions : sourceQuotation?.TermsAndConditions,

@@ -980,4 +980,156 @@ public class InvoiceTemplateTests
         Assert.Equal("ACME", publicBranding.AppBrandName);
         Assert.Equal("ACME BILLING SUITE", publicBranding.AppBrandSubtitle);
     }
+
+    [Fact]
+    public async Task UpdateCompanyBrandingAsync_ResetsSidebarPortalAndBrandName_WithoutTriggeringMobileValidation_WhenCompanyPhoneHasSpaces()
+    {
+        var template = new InvoiceTemplate
+        {
+            Id = 6,
+            TenantId = 3,
+            Name = "Pirnav Standard Invoice",
+            Style = DomainStyle.Professional,
+            Status = DomainStatus.Active,
+            IsDefault = true,
+            CurrentVersionNumber = 1,
+            ActiveVersionId = 60,
+            Versions = new List<TemplateVersion>
+            {
+                new()
+                {
+                    Id = 60,
+                    TemplateId = 6,
+                    TenantId = 3,
+                    VersionNumber = 1,
+                    Status = DomainStatus.Active,
+                    BrandingJson = "{\"LogoUrl\":\"/template-assets/pirnav.png\",\"LogoName\":\"pirnav.png\",\"SidebarLogoUrl\":\"data:image/png;base64,c2lkZWJhcg==\",\"SidebarLogoName\":\"pirnav.png\",\"PortalLogoUrl\":\"data:image/png;base64,cG9ydGFs\",\"PortalLogoName\":\"portal.png\",\"AppBrandName\":\"IBMSMS\",\"AppBrandSubtitle\":\"INVOICE BILLING MANAGEMENT SYSTEM\"}",
+                    CompanyDetailsJson = "{\"CompanyName\":\"Pirnav Software Solutions Pvt. Ltd.\",\"Email\":\"info@pirnav.com\",\"Phone\":\"+91 8121076485\",\"Country\":\"India\"}",
+                    LayoutJson = "{\"UsePirnavStandardLayout\":true,\"ShowLogo\":true}",
+                    PaymentInstructionsJson = "{}",
+                    TermsJson = "{}"
+                }
+            }
+        };
+
+        _mockTemplateRepo.Setup(r => r.GetDefaultTemplateAsync(3)).ReturnsAsync(template);
+        _mockTemplateRepo.Setup(r => r.GetPagedListAsync(3, null, null, null, 1, 10))
+            .ReturnsAsync((new List<InvoiceTemplate> { template }, 1));
+        _mockTemplateRepo.Setup(r => r.GetByIdAsync(6, 3, true)).ReturnsAsync(template);
+        _mockTemplateRepo.Setup(r => r.ExistsByNameAsync(It.IsAny<string>(), 3, 6)).ReturnsAsync(false);
+        var nextVersionId = 61;
+        _mockTemplateRepo.Setup(r => r.AddVersionAsync(It.IsAny<TemplateVersion>()))
+            .Callback<TemplateVersion>(v => { v.Id = nextVersionId++; })
+            .Returns(Task.CompletedTask);
+        _mockTemplateRepo.Setup(r => r.UpdateVersionAsync(It.IsAny<TemplateVersion>())).Returns(Task.CompletedTask);
+        _mockTemplateRepo.Setup(r => r.UpdateAsync(template)).Returns(Task.CompletedTask);
+
+        var service = new InvoiceTemplateService(
+            _mockTemplateRepo.Object,
+            _mockSnapshotRepo.Object,
+            _mockDocumentRepo.Object,
+            _mockInvoiceRepo.Object,
+            _pdfEngine,
+            _mockStorage.Object);
+
+        // 1. Reset Sidebar & Navigation Logo only
+        var afterSidebarReset = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            Branding = new BrandingConfigDto
+            {
+                SidebarLogoUrl = string.Empty,
+                SidebarLogoName = string.Empty
+            }
+        }, tenantId: 3, user: "AcmeAdmin");
+
+        Assert.Equal(string.Empty, afterSidebarReset.Branding.SidebarLogoUrl);
+        Assert.Equal(string.Empty, afterSidebarReset.Branding.SidebarLogoName);
+        Assert.Equal("data:image/png;base64,cG9ydGFs", afterSidebarReset.Branding.PortalLogoUrl);
+        Assert.Equal("IBMSMS", afterSidebarReset.Branding.AppBrandName);
+        Assert.Equal("+91 8121076485", afterSidebarReset.CompanyDetails.Phone);
+        Assert.Equal("/template-assets/pirnav.png", afterSidebarReset.Branding.LogoUrl);
+
+        // Reload check returns persisted empty sidebar logo
+        var reloaded = await service.GetCompanyBrandingAsync(3);
+        Assert.Equal(string.Empty, reloaded.Branding.SidebarLogoUrl);
+        Assert.Equal(string.Empty, reloaded.Branding.SidebarLogoName);
+
+        // 2. Reset Portal Logo only
+        var afterPortalReset = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            Branding = new BrandingConfigDto
+            {
+                PortalLogoUrl = string.Empty,
+                PortalLogoName = string.Empty
+            }
+        }, tenantId: 3, user: "AcmeAdmin");
+        Assert.Equal(string.Empty, afterPortalReset.Branding.PortalLogoUrl);
+        Assert.Equal("IBMSMS", afterPortalReset.Branding.AppBrandName);
+
+        // 3. Reset Application & Sidebar Brand Name only
+        var afterBrandReset = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            Branding = new BrandingConfigDto
+            {
+                AppBrandName = string.Empty,
+                AppBrandSubtitle = string.Empty
+            }
+        }, tenantId: 3, user: "AcmeAdmin");
+        Assert.Equal(string.Empty, afterBrandReset.Branding.AppBrandName);
+        Assert.Equal(string.Empty, afterBrandReset.Branding.AppBrandSubtitle);
+        Assert.Equal("+91 8121076485", afterBrandReset.CompanyDetails.Phone);
+    }
+
+    [Fact]
+    public async Task UpdateCompanyBrandingAsync_StillValidatesMobileNumber_WhenCompanyDetailsAreSubmitted()
+    {
+        var template = new InvoiceTemplate
+        {
+            Id = 7,
+            TenantId = 4,
+            Name = "Pirnav Standard Invoice",
+            Style = DomainStyle.Professional,
+            Status = DomainStatus.Active,
+            IsDefault = true,
+            CurrentVersionNumber = 1,
+            ActiveVersionId = 70,
+            Versions = new List<TemplateVersion>
+            {
+                new()
+                {
+                    Id = 70,
+                    TemplateId = 7,
+                    TenantId = 4,
+                    VersionNumber = 1,
+                    Status = DomainStatus.Active,
+                    BrandingJson = "{}",
+                    CompanyDetailsJson = "{\"CompanyName\":\"Acme\",\"Phone\":\"9876543210\"}",
+                    LayoutJson = "{}",
+                    PaymentInstructionsJson = "{}",
+                    TermsJson = "{}"
+                }
+            }
+        };
+
+        _mockTemplateRepo.Setup(r => r.GetDefaultTemplateAsync(4)).ReturnsAsync(template);
+
+        var service = new InvoiceTemplateService(
+            _mockTemplateRepo.Object,
+            _mockSnapshotRepo.Object,
+            _mockDocumentRepo.Object,
+            _mockInvoiceRepo.Object,
+            _pdfEngine,
+            _mockStorage.Object);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            CompanyDetails = new CompanyDetailsConfigDto
+            {
+                CompanyName = "Acme",
+                Phone = "12345"
+            }
+        }, tenantId: 4, user: "AcmeAdmin"));
+
+        Assert.Equal("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.", ex.Message);
+    }
 }

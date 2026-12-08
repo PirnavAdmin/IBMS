@@ -1,5 +1,6 @@
 using System.Text;
 using Billing.Application.Common;
+using Billing.Application.Services;
 using Billing.Contracts.InvoiceTemplate;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -554,28 +555,37 @@ internal static class QuestPdfCustomizableRenderer
             {
                 right.Item().Background(Color.FromHex(secondaryHex)).Border(0.6f).BorderColor(Color.FromHex("#E5E7EB")).CornerRadius(4).Padding(8).Column(tot =>
                 {
-                    TotalRow(tot, "Subtotal", FormatMoney(snapshot.Subtotal, snapshot.CurrencySymbol));
+                    TotalRow(tot, "Subtotal", FormatMoney(snapshot.Subtotal, snapshot.CurrencySymbol, snapshot.Currency));
                     if (snapshot.TotalDiscount > 0)
-                        TotalRow(tot, "Discount", $"-{FormatMoney(snapshot.TotalDiscount, snapshot.CurrencySymbol)}", "#DC2626");
+                        TotalRow(tot, "Discount", $"-{FormatMoney(snapshot.TotalDiscount, snapshot.CurrencySymbol, snapshot.Currency)}", "#DC2626");
 
                     if (template.Layout.ShowTaxBreakdown && snapshot.TaxBreakdowns.Count > 0)
                     {
                         foreach (var tax in snapshot.TaxBreakdowns)
-                            TotalRow(tot, $"{tax.TaxName} ({tax.RatePercent:0.##}%)", FormatMoney(tax.TaxAmount, snapshot.CurrencySymbol));
+                            TotalRow(tot, $"{tax.TaxName} ({tax.RatePercent:0.##}%)", FormatMoney(tax.TaxAmount, snapshot.CurrencySymbol, snapshot.Currency));
                     }
                     else if (snapshot.TotalTax > 0)
                     {
-                        TotalRow(tot, "Tax", FormatMoney(snapshot.TotalTax, snapshot.CurrencySymbol));
+                        TotalRow(tot, "Tax", FormatMoney(snapshot.TotalTax, snapshot.CurrencySymbol, snapshot.Currency));
                     }
 
                     foreach (var charge in snapshot.AdditionalCharges)
-                        TotalRow(tot, charge.ChargeName, FormatMoney(charge.Amount, snapshot.CurrencySymbol));
+                        TotalRow(tot, charge.ChargeName, FormatMoney(charge.Amount, snapshot.CurrencySymbol, snapshot.Currency));
 
                     tot.Item().PaddingTop(4).Background(Color.FromHex(primaryHex)).CornerRadius(3).PaddingVertical(5).PaddingHorizontal(7).Row(r =>
                     {
                         r.RelativeItem().Text(isQuotation ? "Total Payable" : "Grand Total").FontSize(9.5f).Bold().FontColor(Colors.White);
-                        r.ConstantItem(92).AlignRight().Text(FormatMoney(snapshot.GrandTotal, snapshot.CurrencySymbol)).FontSize(10f).Bold().FontColor(Colors.White);
+                        r.ConstantItem(92).AlignRight().Text(FormatMoney(snapshot.GrandTotal, snapshot.CurrencySymbol, snapshot.Currency)).FontSize(10f).Bold().FontColor(Colors.White);
                     });
+
+                    if (!string.Equals(snapshot.BaseCurrencyCode, snapshot.Currency, StringComparison.OrdinalIgnoreCase) && snapshot.ExchangeRate > 0m)
+                    {
+                        TotalRow(tot, $"Rate (1 {snapshot.BaseCurrencyCode})", $"{snapshot.ExchangeRate:0.######} {snapshot.Currency}");
+                        if (snapshot.OriginalGrandTotal.HasValue && snapshot.OriginalGrandTotal.Value > 0m)
+                        {
+                            TotalRow(tot, $"Base ({snapshot.BaseCurrencyCode})", FormatMoney(snapshot.OriginalGrandTotal.Value, CurrencyCatalog.GetSymbol(snapshot.BaseCurrencyCode), snapshot.BaseCurrencyCode));
+                        }
+                    }
 
                     if (!isQuotation && (snapshot.AmountPaid > 0 || snapshot.BalanceDue != snapshot.GrandTotal))
                     {
@@ -734,18 +744,24 @@ internal static class QuestPdfCustomizableRenderer
         return string.Join(" | ", items);
     }
 
-    private static string FormatMoney(decimal amount, string symbol) => $"{symbol} {amount:N2}";
+    private static string FormatMoney(decimal amount, string symbol, string currency = "INR")
+    {
+        var decimals = CurrencyCatalog.GetDecimalPlaces(currency);
+        return $"{symbol} {amount.ToString($"N{decimals}")}";
+    }
 
     private static string FormatAmountInWords(decimal amount, string currency)
     {
-        var normalized = Math.Round(Math.Max(0m, amount), 2, MidpointRounding.AwayFromZero);
+        var decimals = CurrencyCatalog.GetDecimalPlaces(currency);
+        var normalized = Math.Round(Math.Max(0m, amount), decimals, MidpointRounding.AwayFromZero);
         var whole = decimal.ToInt64(decimal.Truncate(normalized));
-        var fraction = decimal.ToInt64(decimal.Round((normalized - whole) * 100m, 0, MidpointRounding.AwayFromZero));
-        if (fraction >= 100) { whole += 1; fraction -= 100; }
+        var scale = decimals == 0 ? 1m : (decimals == 3 ? 1000m : 100m);
+        var fraction = decimals == 0 ? 0 : decimal.ToInt64(decimal.Round((normalized - whole) * scale, 0, MidpointRounding.AwayFromZero));
+        if (decimals > 0 && fraction >= (long)scale) { whole += 1; fraction -= (long)scale; }
 
         var isInr = string.Equals(currency, "INR", StringComparison.OrdinalIgnoreCase);
         var prefix = isInr ? "Rupees" : currency;
-        var fractionLabel = isInr ? "Paise" : "Cents";
+        var fractionLabel = isInr ? "Paise" : (decimals == 3 ? "Fils" : "Cents");
 
         return fraction > 0
             ? $"{prefix} {IndianNumberWords(whole)} and {IndianNumberWords(fraction)} {fractionLabel} Only"

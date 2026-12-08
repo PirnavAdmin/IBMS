@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
+using Billing.Contracts.Currency;
 using Billing.Contracts.Financial;
 using Billing.Contracts.Numbering;
 using Billing.Domain.Entities;
@@ -22,6 +23,8 @@ public class InvoiceService : IInvoiceService
     private readonly INotificationLogRepository? _notificationLogRepository;
     private readonly INotificationService? _notificationService;
     private readonly IQuotationRepository? _quotationRepository;
+    private readonly ICurrencyService? _currencyService;
+    private readonly ICustomerRepository? _customerRepository;
 
     public InvoiceService(
         IInvoiceRepository invoiceRepository,
@@ -35,7 +38,9 @@ public class InvoiceService : IInvoiceService
         IOutboxService? outboxService = null,
         INotificationLogRepository? notificationLogRepository = null,
         INotificationService? notificationService = null,
-        IQuotationRepository? quotationRepository = null)
+        IQuotationRepository? quotationRepository = null,
+        ICurrencyService? currencyService = null,
+        ICustomerRepository? customerRepository = null)
     {
         _invoiceRepository = invoiceRepository;
         _numberGenerationService = numberGenerationService;
@@ -49,6 +54,47 @@ public class InvoiceService : IInvoiceService
         _notificationLogRepository = notificationLogRepository;
         _notificationService = notificationService;
         _quotationRepository = quotationRepository;
+        _currencyService = currencyService;
+        _customerRepository = customerRepository;
+    }
+
+    public async Task<ApiResponse<DocumentCurrencyDetailsDto>> GetCurrencyDetailsAsync(int id, int tenantId)
+    {
+        if (tenantId <= 0)
+            return ApiResponse<DocumentCurrencyDetailsDto>.Fail("Invalid tenant identifier.");
+
+        var invoice = await _invoiceRepository.GetByIdAsync(id, tenantId);
+        if (invoice == null)
+            return ApiResponse<DocumentCurrencyDetailsDto>.Fail("Invoice not found.");
+
+        var currency = invoice.GetCurrency();
+        var baseCurrency = string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode) ? "INR" : invoice.BaseCurrencyCode.Trim().ToUpperInvariant();
+        var rate = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
+
+        return ApiResponse<DocumentCurrencyDetailsDto>.Ok(new DocumentCurrencyDetailsDto
+        {
+            DocumentId = invoice.Id,
+            DocumentType = "Invoice",
+            DocumentNumber = invoice.InvoiceNumber,
+            BaseCurrencyCode = baseCurrency,
+            CurrencyCode = currency,
+            CurrencySymbol = CurrencyCatalog.GetSymbol(currency),
+            DecimalPlaces = CurrencyCatalog.GetDecimalPlaces(currency),
+            ExchangeRate = rate,
+            OriginalSubtotal = invoice.OriginalSubtotal > 0m || string.Equals(baseCurrency, currency, StringComparison.OrdinalIgnoreCase) ? invoice.OriginalSubtotal : invoice.Subtotal,
+            ConvertedSubtotal = invoice.ConvertedSubtotal > 0m ? invoice.ConvertedSubtotal : invoice.Subtotal,
+            OriginalDiscountAmount = invoice.OriginalDiscountAmount,
+            ConvertedDiscountAmount = invoice.ConvertedDiscountAmount > 0m ? invoice.ConvertedDiscountAmount : invoice.DiscountAmount,
+            OriginalTaxAmount = invoice.OriginalTaxAmount,
+            ConvertedTaxAmount = invoice.ConvertedTaxAmount > 0m ? invoice.ConvertedTaxAmount : invoice.TaxAmount,
+            OriginalChargesAmount = invoice.OriginalChargesAmount,
+            ConvertedChargesAmount = invoice.ConvertedChargesAmount > 0m ? invoice.ConvertedChargesAmount : invoice.ChargesAmount,
+            OriginalGrandTotal = invoice.OriginalTotalAmount > 0m || string.Equals(baseCurrency, currency, StringComparison.OrdinalIgnoreCase) ? invoice.OriginalTotalAmount : invoice.TotalAmount,
+            ConvertedGrandTotal = invoice.ConvertedTotalAmount > 0m ? invoice.ConvertedTotalAmount : invoice.TotalAmount,
+            ExchangeRateProvider = invoice.ExchangeRateProvider,
+            ExchangeRateTimestamp = invoice.ExchangeRateTimestamp,
+            IsRateFrozen = !string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase) || invoice.QuotationId.HasValue
+        });
     }
 
     private async Task RecalculateInvoiceTotalsAsync(Invoice invoice, int tenantId)
@@ -84,15 +130,51 @@ public class InvoiceService : IInvoiceService
         if (calcResponse.Success && calcResponse.Data != null)
         {
             var calc = calcResponse.Data;
-            invoice.Subtotal = calc.GrossSubtotal;
-            invoice.DiscountAmount = calc.TotalLineDiscounts + calc.InvoiceDiscountAmount;
-            invoice.TaxAmount = calc.TotalTaxes;
-            invoice.ChargesAmount = calc.ChargesTotal + calc.TaxOnChargesTotal;
+            var currencyCode = invoice.GetCurrency();
+            var baseCurrency = string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode) ? "INR" : invoice.BaseCurrencyCode.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode))
+            {
+                invoice.BaseCurrencyCode = _currencyService != null
+                    ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+                    : "INR";
+                baseCurrency = invoice.BaseCurrencyCode;
+            }
 
-            // Keep exact 2-decimal paise/cents precision instead of whole-rupee rounding
-            var exactTotal = Math.Round(calc.GrandTotal, 2, MidpointRounding.AwayFromZero);
+            invoice.Subtotal = CurrencyCatalog.Round(calc.GrossSubtotal, currencyCode);
+            invoice.DiscountAmount = CurrencyCatalog.Round(calc.TotalLineDiscounts + calc.InvoiceDiscountAmount, currencyCode);
+            invoice.TaxAmount = CurrencyCatalog.Round(calc.TotalTaxes, currencyCode);
+            invoice.ChargesAmount = CurrencyCatalog.Round(calc.ChargesTotal + calc.TaxOnChargesTotal, currencyCode);
+
+            var exactTotal = CurrencyCatalog.Round(calc.GrandTotal, currencyCode);
             invoice.RoundingAmount = 0m;
             invoice.TotalAmount = exactTotal;
+
+            invoice.ConvertedSubtotal = invoice.Subtotal;
+            invoice.ConvertedDiscountAmount = invoice.DiscountAmount;
+            invoice.ConvertedTaxAmount = invoice.TaxAmount;
+            invoice.ConvertedChargesAmount = invoice.ChargesAmount;
+            invoice.ConvertedTotalAmount = invoice.TotalAmount;
+
+            if (invoice.ExchangeRate <= 0m) invoice.ExchangeRate = 1m;
+            if (string.Equals(baseCurrency, currencyCode, StringComparison.OrdinalIgnoreCase))
+            {
+                invoice.ExchangeRate = 1m;
+                invoice.ExchangeRateProvider ??= "Identity";
+                invoice.ExchangeRateTimestamp ??= DateTime.UtcNow;
+                invoice.OriginalSubtotal = invoice.Subtotal;
+                invoice.OriginalDiscountAmount = invoice.DiscountAmount;
+                invoice.OriginalTaxAmount = invoice.TaxAmount;
+                invoice.OriginalChargesAmount = invoice.ChargesAmount;
+                invoice.OriginalTotalAmount = invoice.TotalAmount;
+            }
+            else if (invoice.OriginalTotalAmount == 0m && invoice.ExchangeRate > 0m)
+            {
+                invoice.OriginalSubtotal = CurrencyCatalog.Round(invoice.Subtotal / invoice.ExchangeRate, baseCurrency);
+                invoice.OriginalDiscountAmount = CurrencyCatalog.Round(invoice.DiscountAmount / invoice.ExchangeRate, baseCurrency);
+                invoice.OriginalTaxAmount = CurrencyCatalog.Round(invoice.TaxAmount / invoice.ExchangeRate, baseCurrency);
+                invoice.OriginalChargesAmount = CurrencyCatalog.Round(invoice.ChargesAmount / invoice.ExchangeRate, baseCurrency);
+                invoice.OriginalTotalAmount = CurrencyCatalog.Round(invoice.TotalAmount / invoice.ExchangeRate, baseCurrency);
+            }
 
             if (invoice.Status == "Draft")
             {
@@ -105,9 +187,23 @@ public class InvoiceService : IInvoiceService
                 if (i < calc.Items.Count)
                 {
                     var calcItem = calc.Items[i];
-                    item.DiscountAmount = calcItem.DiscountAmount;
-                    item.TaxAmount = calcItem.TaxAmount;
-                    item.TotalAmount = calcItem.LineTotal;
+                    item.DiscountAmount = CurrencyCatalog.Round(calcItem.DiscountAmount, currencyCode);
+                    item.TaxAmount = CurrencyCatalog.Round(calcItem.TaxAmount, currencyCode);
+                    item.TotalAmount = CurrencyCatalog.Round(calcItem.LineTotal, currencyCode);
+                    if (string.Equals(baseCurrency, currencyCode, StringComparison.OrdinalIgnoreCase))
+                    {
+                        item.OriginalUnitPrice = item.UnitPrice;
+                        item.OriginalDiscountAmount = item.DiscountAmount;
+                        item.OriginalTaxAmount = item.TaxAmount;
+                        item.OriginalTotalAmount = item.TotalAmount;
+                    }
+                    else if (item.OriginalTotalAmount == 0m && invoice.ExchangeRate > 0m)
+                    {
+                        item.OriginalUnitPrice = CurrencyCatalog.Round(item.UnitPrice / invoice.ExchangeRate, baseCurrency);
+                        item.OriginalDiscountAmount = CurrencyCatalog.Round(item.DiscountAmount / invoice.ExchangeRate, baseCurrency);
+                        item.OriginalTaxAmount = CurrencyCatalog.Round(item.TaxAmount / invoice.ExchangeRate, baseCurrency);
+                        item.OriginalTotalAmount = CurrencyCatalog.Round(item.TotalAmount / invoice.ExchangeRate, baseCurrency);
+                    }
                 }
             }
         }
@@ -168,7 +264,56 @@ public class InvoiceService : IInvoiceService
             item.SortOrder = order++;
         }
 
-        await RecalculateInvoiceTotalsAsync(invoice, tenantId);
+        if (invoice.QuotationId.HasValue)
+        {
+            await HydrateInvoiceFromLinkedQuotationAsync(invoice, tenantId);
+        }
+        else if (string.IsNullOrWhiteSpace(invoice.Currency))
+        {
+            var baseCurrency = _currencyService != null
+                ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+                : "INR";
+
+            var customer = invoice.Customer ?? (_customerRepository != null && invoice.CustomerId > 0
+                ? await _customerRepository.GetByIdAsync(invoice.CustomerId, tenantId)
+                : null);
+
+            invoice.Currency = !string.IsNullOrWhiteSpace(customer?.Currency)
+                ? customer.Currency.Trim().ToUpperInvariant()
+                : baseCurrency;
+            invoice.BaseCurrencyCode = baseCurrency;
+        }
+
+        if (string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode))
+        {
+            invoice.BaseCurrencyCode = _currencyService != null
+                ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+                : "INR";
+        }
+
+        if (!string.Equals(invoice.BaseCurrencyCode, invoice.GetCurrency(), StringComparison.OrdinalIgnoreCase) &&
+            (invoice.ExchangeRate <= 0m || invoice.ExchangeRate == 1m) &&
+            !invoice.QuotationId.HasValue &&
+            _currencyService != null)
+        {
+            var rateResult = await _currencyService.GetExchangeRateAsync(tenantId, invoice.BaseCurrencyCode, invoice.GetCurrency());
+            if (!rateResult.Success || rateResult.Data == null || rateResult.Data.Rate <= 0m)
+            {
+                return ApiResponse<Invoice>.Fail(
+                    rateResult.Message ?? "Exchange rate unavailable",
+                    rateResult.Errors?.Count > 0 ? rateResult.Errors : new List<string> { $"Unable to resolve exchange rate for {invoice.BaseCurrencyCode} -> {invoice.GetCurrency()}." },
+                    rateResult.ErrorCode ?? "EXCHANGE_RATE_UNAVAILABLE");
+            }
+
+            invoice.ExchangeRate = rateResult.Data.Rate;
+            invoice.ExchangeRateProvider = rateResult.Data.Provider;
+            invoice.ExchangeRateTimestamp = rateResult.Data.LastUpdatedAtUtc;
+        }
+
+        if (!invoice.QuotationId.HasValue || invoice.ConvertedTotalAmount == 0m)
+        {
+            await RecalculateInvoiceTotalsAsync(invoice, tenantId);
+        }
 
         var result = await _invoiceRepository.AddAsync(invoice);
         await _auditLogRepository.AddAsync(new AuditLog { TenantId = tenantId, EntityName = "Invoice", EntityId = result.Id.ToString(), Action = "Created", UserName = userName ?? "System", Changes = "Draft invoice created.", Timestamp = DateTime.UtcNow });
@@ -252,7 +397,57 @@ public class InvoiceService : IInvoiceService
                 return ApiResponse<Invoice>.Fail("Only Draft invoices can be issued.");
             }
 
+            if (invoice.QuotationId.HasValue)
+        {
+            await HydrateInvoiceFromLinkedQuotationAsync(invoice, tenantId);
+        }
+        else if (string.IsNullOrWhiteSpace(invoice.Currency))
+        {
+            var baseCurrency = _currencyService != null
+                ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+                : "INR";
+
+            var customer = invoice.Customer ?? (_customerRepository != null && invoice.CustomerId > 0
+                ? await _customerRepository.GetByIdAsync(invoice.CustomerId, tenantId)
+                : null);
+
+            invoice.Currency = !string.IsNullOrWhiteSpace(customer?.Currency)
+                ? customer.Currency.Trim().ToUpperInvariant()
+                : baseCurrency;
+            invoice.BaseCurrencyCode = baseCurrency;
+        }
+
+        if (string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode))
+        {
+            invoice.BaseCurrencyCode = _currencyService != null
+                ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+                : "INR";
+        }
+
+        if (!string.Equals(invoice.BaseCurrencyCode, invoice.GetCurrency(), StringComparison.OrdinalIgnoreCase) &&
+            (invoice.ExchangeRate <= 0m || invoice.ExchangeRate == 1m) &&
+            !invoice.QuotationId.HasValue &&
+            _currencyService != null)
+        {
+            var rateResult = await _currencyService.GetExchangeRateAsync(tenantId, invoice.BaseCurrencyCode, invoice.GetCurrency());
+            if (!rateResult.Success || rateResult.Data == null || rateResult.Data.Rate <= 0m)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                return ApiResponse<Invoice>.Fail(
+                    rateResult.Message ?? "Exchange rate unavailable",
+                    rateResult.Errors?.Count > 0 ? rateResult.Errors : new List<string> { $"Unable to resolve exchange rate for {invoice.BaseCurrencyCode} -> {invoice.GetCurrency()}." },
+                    rateResult.ErrorCode ?? "EXCHANGE_RATE_UNAVAILABLE");
+            }
+
+            invoice.ExchangeRate = rateResult.Data.Rate;
+            invoice.ExchangeRateProvider = rateResult.Data.Provider;
+            invoice.ExchangeRateTimestamp = rateResult.Data.LastUpdatedAtUtc;
+        }
+
+        if (!invoice.QuotationId.HasValue || invoice.ConvertedTotalAmount == 0m)
+        {
             await RecalculateInvoiceTotalsAsync(invoice, tenantId);
+        }
 
             if (string.IsNullOrWhiteSpace(invoice.InvoiceNumber) || invoice.InvoiceNumber.StartsWith("DRAFT-", StringComparison.OrdinalIgnoreCase))
             {
@@ -623,10 +818,26 @@ public class InvoiceService : IInvoiceService
             changed = true;
         }
 
-        var customerCurrency = quotation.Customer?.Currency?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(invoice.Currency) && !string.IsNullOrWhiteSpace(customerCurrency))
+        var quotationCurrency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : quotation.Customer?.Currency?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(invoice.Currency) && !string.IsNullOrWhiteSpace(quotationCurrency))
         {
-            invoice.Currency = customerCurrency;
+            invoice.Currency = quotationCurrency;
+            changed = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) && invoice.BaseCurrencyCode != quotation.BaseCurrencyCode)
+        {
+            invoice.BaseCurrencyCode = quotation.BaseCurrencyCode;
+            changed = true;
+        }
+
+        if (quotation.ExchangeRate > 0m && (invoice.ExchangeRate <= 0m || invoice.ExchangeRate == 1m))
+        {
+            invoice.ExchangeRate = quotation.ExchangeRate;
+            invoice.ExchangeRateProvider = quotation.ExchangeRateProvider;
+            invoice.ExchangeRateTimestamp = quotation.ExchangeRateTimestamp;
             changed = true;
         }
 
@@ -649,10 +860,28 @@ public class InvoiceService : IInvoiceService
                     TaxRate = qItem.TaxRate,
                     TaxAmount = qItem.TaxAmount,
                     TotalAmount = qItem.TotalAmount,
+                    OriginalUnitPrice = qItem.OriginalUnitPrice,
+                    OriginalDiscountAmount = qItem.OriginalDiscountAmount,
+                    OriginalTaxAmount = qItem.OriginalTaxAmount,
+                    OriginalTotalAmount = qItem.OriginalTotalAmount,
                     HSNSAC = qItem.HSNSAC,
+                    BillingCycle = qItem.BillingCycle,
+                    ServicePlanId = qItem.ServicePlanId,
+                    CustomDurationDays = qItem.CustomDurationDays,
                     SortOrder = index++
                 });
             }
+
+            invoice.OriginalSubtotal = quotation.OriginalSubtotal;
+            invoice.ConvertedSubtotal = quotation.ConvertedSubtotal > 0m ? quotation.ConvertedSubtotal : quotation.Subtotal;
+            invoice.OriginalDiscountAmount = quotation.OriginalDiscountAmount;
+            invoice.ConvertedDiscountAmount = quotation.ConvertedDiscountAmount > 0m ? quotation.ConvertedDiscountAmount : quotation.DiscountAmount;
+            invoice.OriginalTaxAmount = quotation.OriginalTaxAmount;
+            invoice.ConvertedTaxAmount = quotation.ConvertedTaxAmount > 0m ? quotation.ConvertedTaxAmount : quotation.TaxAmount;
+            invoice.OriginalChargesAmount = quotation.OriginalChargesAmount;
+            invoice.ConvertedChargesAmount = quotation.ConvertedChargesAmount > 0m ? quotation.ConvertedChargesAmount : quotation.ChargesAmount;
+            invoice.OriginalTotalAmount = quotation.OriginalTotalAmount;
+            invoice.ConvertedTotalAmount = quotation.ConvertedTotalAmount > 0m ? quotation.ConvertedTotalAmount : quotation.TotalAmount;
 
             invoice.Subtotal = quotation.Subtotal;
             invoice.DiscountAmount = quotation.DiscountAmount;

@@ -16,7 +16,14 @@ public class Tenant
 
     public string? Address { get; set; }
 
+    public string BaseCurrencyCode { get; set; } = "INR";
+
     public string Status { get; set; } = "Active";
+
+    public string GetBaseCurrency()
+    {
+        return string.IsNullOrWhiteSpace(BaseCurrencyCode) ? "INR" : BaseCurrencyCode.Trim().ToUpperInvariant();
+    }
 
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool IsActive

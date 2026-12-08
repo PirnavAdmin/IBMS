@@ -75,6 +75,19 @@ public class QuotationsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("{id:int}/currency-details")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetQuotationCurrencyDetails([FromRoute] int id)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var result = await _quotationService.GetCurrencyDetailsAsync(id, tenantId.Value);
+        if (!result.Success) return NotFound(result);
+
+        return Ok(result);
+    }
+
     /// <summary>
     /// Download or preview official Quotation PDF document.
     /// </summary>
@@ -294,8 +307,14 @@ public class QuotationsController : ControllerBase
       <div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;text-align:left;margin-bottom:22px;'>
         <table style='width:100%;border-collapse:collapse;font-size:14px;'>
           <tr><td style='color:#64748b;padding:6px 0;'>Quote Number:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.QuoteNumber) + @"</td></tr>
-          <tr><td style='color:#64748b;padding:6px 0;'>Customer:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.CustomerName) + @"</td></tr>
-          <tr><td style='color:#64748b;padding:6px 0;'>Total Amount:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.Currency) + " " + data.TotalAmount.ToString("N2") + @"</td></tr>
+          <tr><td style='color:#64748b;padding:6px 0;'>Customer:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.CustomerName) + @"</td></tr>" +
+          (data.ValidUntil.HasValue ? $"<tr><td style='color:#64748b;padding:6px 0;'>Valid Until:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>{data.ValidUntil.Value:dd MMM yyyy}</td></tr>" : string.Empty) +
+          (!string.Equals(data.BaseCurrencyCode, data.Currency, StringComparison.OrdinalIgnoreCase) && data.ExchangeRate > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Exchange Rate:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>1 {System.Net.WebUtility.HtmlEncode(data.BaseCurrencyCode)} = {data.ExchangeRate:0.######} {System.Net.WebUtility.HtmlEncode(data.Currency)}</td></tr>" : string.Empty) +
+          (data.Subtotal > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Subtotal:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.Subtotal:N2}</td></tr>" : string.Empty) +
+          (data.DiscountAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Discount:</td><td style='color:#dc2626;text-align:right;padding:6px 0;'>-{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.DiscountAmount:N2}</td></tr>" : string.Empty) +
+          (data.TaxAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Tax:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.TaxAmount:N2}</td></tr>" : string.Empty) +
+          (data.ChargesAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Additional Charges:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.ChargesAmount:N2}</td></tr>" : string.Empty) +
+          @"<tr><td style='color:#0f172a;font-weight:700;padding:8px 0;border-top:1px solid #e2e8f0;'>Total Payable:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:8px 0;border-top:1px solid #e2e8f0;'>" + System.Net.WebUtility.HtmlEncode(data.CurrencySymbol) + data.TotalAmount.ToString("N2") + " " + System.Net.WebUtility.HtmlEncode(data.Currency) + @"</td></tr>
         </table>
       </div>
       <form id='decision-form' method='post' action='/api/v1/quotations/public/decision' style='margin:0;'>

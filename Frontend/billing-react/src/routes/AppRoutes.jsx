@@ -184,6 +184,7 @@ export const AppRoutes = () => (
       <Route path="/settings/email" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><EmailConfiguration /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/settings/countries" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><CountryConfiguration /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/settings/country" element={<Navigate to="/settings/countries" replace />} />
+      <Route path="/settings/currency" element={<Navigate to="/settings" replace />} />
       <Route path="/settings/taxes/*" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><Taxes embedded /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/taxes/*" element={<Navigate to="/settings/taxes" replace />} />
       <Route path="/settings/discounts" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><DiscountConfiguration /></SettingsWorkspace></PermissionRoute>} />
