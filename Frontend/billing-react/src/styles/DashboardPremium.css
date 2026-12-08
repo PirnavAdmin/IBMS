@@ -502,6 +502,7 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 @media (max-width: 600px) { .app-layout .premium-dashboard .premium-kpis .premium-stat { padding: 10px; min-height: 84px; } }
 
 .premium-search-results { min-width: 0; }
+.premium-search-no-matches { margin: 0 0 12px; padding: 10px 14px; border: 1px solid #e8d4be; border-radius: 10px; background: #fbf3e9; color: #674730; font-size: 14px; line-height: 1.5; }
 .premium-search-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .premium-search-heading h2 { margin: 0 0 5px; font-size: 20px; color: #35271f; }
 .premium-search-heading p { margin: 0; color: #756354; font-size: 13px; line-height: 1.5; }

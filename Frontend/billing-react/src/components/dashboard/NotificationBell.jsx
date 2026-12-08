@@ -248,7 +248,7 @@ export function NotificationBell({ user }) {
       <NotificationsOutlined aria-hidden="true" />
       {unread > 0 && <span className="notification-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </button>
-    <Popover open={open} anchorEl={trigger.current} onClose={() => setOpen(false)}
+    <Popover open={open} anchorEl={trigger.current?.closest('.bd-profile-area') || trigger.current} onClose={() => setOpen(false)}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       marginThreshold={8} PaperProps={{ className: 'notification-popover' }}>
       <section id={id} role="dialog" aria-labelledby={`${id}-title`} className="notification-panel" aria-busy={busy || list.isFetching}>

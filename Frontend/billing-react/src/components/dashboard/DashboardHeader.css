@@ -4,7 +4,12 @@
 .app-layout .bd-header .bd-icon-button { width: 40px; height: 40px; flex: 0 0 40px; padding: 0; }
 .app-layout .bd-header .bd-user-copy { justify-content: center; min-width: 0; max-width: 200px; gap: 2px; }
 .app-layout .bd-header .bd-user-copy :is(strong, span) { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.app-layout .bd-header .bd-user-copy strong { font-size: 14px; }
+.app-layout .bd-header .bd-user-copy span { font-size: 11px; }
 .app-layout .bd-header .bd-search { min-width: 0; min-height: 44px; box-sizing: border-box; }
+.app-layout.astra-layout .app-layout-main .bd-header .bd-search { border: 1px solid transparent; transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease; }
+.app-layout.astra-layout .app-layout-main .bd-header .bd-search:hover:not(:focus-within) { border-color: #d1b99f; box-shadow: 0 3px 12px #35231c20; }
+.app-layout.astra-layout .app-layout-main .bd-header .bd-search:focus-within { border-color: #986d47; outline: 2px solid #986d4740; outline-offset: 2px; box-shadow: 0 0 0 3px #986d4724; }
 .bd-account-menu.MuiPaper-root { min-width: 240px; max-width: calc(100vw - 24px); margin-top: 8px; border: 1px solid #cfbca9; border-radius: 12px; background: #fffdf9; color: #35271f; box-shadow: 0 10px 30px #35271f24; }
 .bd-account-menu .MuiMenuItem-root { min-height: 42px; gap: 4px; font-size: 14px; }
 .bd-account-menu .MuiDivider-root { margin-block: 4px; }

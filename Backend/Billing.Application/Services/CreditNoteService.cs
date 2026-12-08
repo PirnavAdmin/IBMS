@@ -730,12 +730,6 @@ public class CreditNoteService : ICreditNoteService
                 return ApiResponse<CreditNoteDetailDto>.Fail($"Credit note in '{creditNote.Status}' status cannot be approved. Only 'PendingApproval' credit notes can be approved.");
             }
 
-            if (IsSelfApprovalBlocked(creditNote.CreatedBy, userDisplayName, userRoles))
-            {
-                await _unitOfWork.RollbackTransactionAsync();
-                return ApiResponse<CreditNoteDetailDto>.Fail("Separation of duties violation: You cannot approve a credit note that you created.");
-            }
-
             var invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
             if (invoice == null)
             {
