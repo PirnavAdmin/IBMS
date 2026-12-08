@@ -4,6 +4,8 @@
   min-width: 0;
   container: integrations / inline-size;
 }
+.integrations-page .MuiInputLabel-root, .integration-dialog .MuiInputLabel-root { display: none !important; }
+.integrations-page .MuiOutlinedInput-notchedOutline legend, .integration-dialog .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
 .integrations-heading, .integrations-heading-actions, .integrations-pagination {
   display: flex;
   align-items: center;

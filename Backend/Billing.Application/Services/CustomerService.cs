@@ -134,6 +134,11 @@ public class CustomerService : ICustomerService
                   : request.CustomerType.Trim())
                 : (!string.IsNullOrWhiteSpace(request.CompanyName) ? "Business" : "Individual"),
             TaxId = string.IsNullOrWhiteSpace(request.TaxId) ? null : request.TaxId.Trim(),
+            IdentityDocumentPath = request.IdentityDocumentPath,
+            IdentityDocumentName = request.IdentityDocumentName,
+            IdentityDocumentContentType = request.IdentityDocumentContentType,
+            IdentityDocumentSizeBytes = request.IdentityDocumentSizeBytes,
+            IdentityDocumentCountry = request.IdentityDocumentCountry,
             Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
             City = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim(),
             State = string.IsNullOrWhiteSpace(request.State) ? null : request.State.Trim(),
@@ -342,6 +347,14 @@ public class CustomerService : ICustomerService
         if (request.TaxId != null)
         {
             customer.TaxId = string.IsNullOrWhiteSpace(request.TaxId) ? null : request.TaxId.Trim();
+        }
+        if (request.IdentityDocumentPath != null)
+        {
+            customer.IdentityDocumentPath = request.IdentityDocumentPath;
+            customer.IdentityDocumentName = request.IdentityDocumentName;
+            customer.IdentityDocumentContentType = request.IdentityDocumentContentType;
+            customer.IdentityDocumentSizeBytes = request.IdentityDocumentSizeBytes;
+            customer.IdentityDocumentCountry = request.IdentityDocumentCountry;
         }
 
         if (request.Address != null)
@@ -904,6 +917,11 @@ public class CustomerService : ICustomerService
             CompanyName = customer.CompanyName,
             CustomerType = customer.CustomerType ?? (!string.IsNullOrWhiteSpace(customer.CompanyName) ? "Business" : "Individual"),
             TaxId = customer.TaxId,
+            IdentityDocumentPath = customer.IdentityDocumentPath,
+            IdentityDocumentName = customer.IdentityDocumentName,
+            IdentityDocumentContentType = customer.IdentityDocumentContentType,
+            IdentityDocumentSizeBytes = customer.IdentityDocumentSizeBytes,
+            IdentityDocumentCountry = customer.IdentityDocumentCountry,
             Address = customer.Address,
             City = customer.City,
             State = customer.State,

@@ -128,6 +128,10 @@ export function mapCustomer(response) {
     email: string(row.email),
     mobile: string(row.phone),
     taxId: tax,
+    identityDocumentName: string(row.identityDocumentName),
+    identityDocumentContentType: string(row.identityDocumentContentType),
+    identityDocumentSizeBytes: amount(row.identityDocumentSizeBytes),
+    identityDocumentCountry: string(row.identityDocumentCountry),
     gstin: gst ? tax : "",
     pan: pan,
     customerType: ["individual", "business", "organization"].includes(
@@ -223,5 +227,18 @@ export function customerPayload(values, existing) {
   if (values.gstin !== undefined || values.pan !== undefined || values.taxId !== undefined)
     payload.taxId = (values.gstin || values.pan || values.taxId || null)?.trim() || null;
   else if (existing) payload.taxId = (existing.gstin || existing.pan || existing.taxId || null)?.trim() || null;
+  if (values.billingAddress) {
+    const billing = values.billingAddress;
+    const shipping = values.isShippingSameAsBilling ? billing : values.shippingAddress;
+    payload.country = billing.country || null;
+    payload.address = [billing.street, billing.addressLine2].filter(Boolean).join(', ') || null;
+    payload.city = billing.city || null;
+    payload.state = billing.state || null;
+    payload.postalCode = billing.postalCode || null;
+    payload.addresses = [
+      { addressType: 'Billing', addressLine1: billing.street || '', addressLine2: billing.addressLine2 || null, city: billing.city || '', state: billing.state || null, postalCode: billing.postalCode || null, country: billing.country || '', isDefault: true },
+      ...(shipping ? [{ addressType: 'Shipping', addressLine1: shipping.street || '', addressLine2: shipping.addressLine2 || null, city: shipping.city || '', state: shipping.state || null, postalCode: shipping.postalCode || null, country: shipping.country || '', isDefault: false }] : []),
+    ];
+  }
   return payload;
 }

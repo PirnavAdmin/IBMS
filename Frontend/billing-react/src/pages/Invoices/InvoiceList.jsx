@@ -674,7 +674,7 @@ export function InvoiceList() {
                             {identifier(invoice)}
                           </Link>
                         </td>
-                        <td>{invoice.customer?.name || "\u2014"}</td>
+                        <td>{invoice.customer?.name || "NA"}</td>
                         <td>{date(invoice.invoiceDate)}</td>
                         <td>{date(invoice.dueDate)}</td>
                         <td>{invoice.currency}</td>

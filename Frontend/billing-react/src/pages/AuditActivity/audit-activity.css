@@ -12,6 +12,9 @@
 .audit-section-heading { display:flex; align-items:center; gap:10px; margin-bottom:20px; color:var(--primary,#674730); }
 .audit-section-heading h2,.audit-results-heading h2 { margin:0; font-size:16.5px; }
 .audit-filter-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:start; }
+.audit-page .MuiInputLabel-root { position:static !important; display:block; max-width:100%; margin:0 0 5px; transform:none !important; color:var(--text-secondary,#756354); font-size:13px; line-height:1.3; pointer-events:none; }
+.audit-page .MuiOutlinedInput-notchedOutline legend { max-width:0.01px !important; }
+.audit-filter-grid > .date-range-control::before { content:'Date range'; display:block; margin:0 0 5px; color:var(--text-secondary,#756354); font-size:13px; line-height:1.3; }
 .audit-filter-grid .MuiOutlinedInput-root { min-height:40px; align-items:center; border-radius:8px; }
 .audit-filter-grid .MuiSelect-select { display:flex; align-items:center; min-height:40px; box-sizing:border-box; padding:8px 34px 8px 14px; line-height:1.3; }
 .audit-filter-grid .MuiSelect-icon { top:50%; transform:translateY(-50%); right:10px; }

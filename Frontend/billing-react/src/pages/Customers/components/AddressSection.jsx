@@ -21,6 +21,7 @@ export const AddressSection = ({
   country = '',
   values = {},
   onChange,
+  onCountryChange,
 }) => {
   const { selectedCountries, availableCountries } = useRegionalSettings();
   const [lookupState, setLookupState] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
@@ -150,6 +151,7 @@ export const AddressSection = ({
     if (setValue) {
       setValue(`${prefix}.country`, selectedCountry, { shouldValidate: true, shouldDirty: true });
     }
+    onCountryChange?.(selectedCountry);
     if (trigger) {
       trigger([`${prefix}.country`, `${prefix}.postalCode`]);
     }

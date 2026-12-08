@@ -46,10 +46,10 @@ export function ApplicationEditor({ application, busy, error, onClose, onSave })
       <DialogContent className="integration-form">
         {error && <Alert severity="error">{error}</Alert>}
         {!application && <div style={{marginBottom: 12}}><p style={{fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 6px'}}>Quick Presets for External Apps:</p><div style={{display: 'flex', gap: 6, flexWrap: 'wrap'}}>{APP_PRESETS.map(p => <Chip key={p.name} size="small" label={p.name} variant="outlined" onClick={() => { setName(p.name); setDescription(p.desc); }} clickable disabled={busy} />)}</div></div>}
-        <TextField autoFocus required fullWidth label="Application Name" value={name} disabled={busy}
+        <TextField autoFocus required fullWidth label="Application Name" placeholder="Application Name" value={name} disabled={busy}
           onChange={event => setName(event.target.value)} error={submitted && !name.trim()}
           helperText={submitted && !name.trim() ? 'Application name is required.' : undefined} />
-        <TextField fullWidth multiline minRows={3} label="Description" value={description} disabled={busy} onChange={event => setDescription(event.target.value)} />
+        <TextField fullWidth multiline minRows={3} label="Description" placeholder="Description" value={description} disabled={busy} onChange={event => setDescription(event.target.value)} />
         <fieldset className="integration-flag-fieldset"><legend>Feature Flags</legend>
           <FlagSwitches flags={flags} disabled={busy} onChange={(key, value) => setFlags(previous => ({ ...previous, [key]: value }))} />
         </fieldset>

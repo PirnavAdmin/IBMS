@@ -17,7 +17,6 @@ import {
   isDuplicatePhoneNumber,
 } from '../validation/customerValidation';
 import { useRegionalSettings } from '../../../services/regionalSettingsService';
-import { isCurrencyEnabled } from '../../../utils/currencies';
 import PersonOutline from '@mui/icons-material/PersonOutline';
 import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import BusinessOutlined from '@mui/icons-material/BusinessOutlined';
@@ -37,7 +36,9 @@ import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
 import '../styles/customer-form.css';
 
-const basicInfoValidationSchema = customerValidationSchema.pick(STEP_FIELDS[0]);
+const basicInfoValidationSchema = customerValidationSchema
+  .pick(STEP_FIELDS[0].filter((field) => !field.includes('.')))
+  .shape({ billingAddress: customerValidationSchema.fields.billingAddress.pick(['country']) });
 
 const STEPS = [
   {
@@ -127,6 +128,8 @@ export const CustomerForm = ({
   const [currentStep, setCurrentStep] = useState(0);
   const [slideDirection, setSlideDirection] = useState('forward');
   const [loadingNextCode, setLoadingNextCode] = useState(false);
+  const [identityDocument, setIdentityDocument] = useState(null);
+  const [identityDocumentError, setIdentityDocumentError] = useState('');
 
   const getInitialValues = (values) => {
     const rawTax = String(values?.taxId || values?.gstin || values?.pan || '').trim();
@@ -360,27 +363,29 @@ export const CustomerForm = ({
   // Derive options based on countries selected in Settings:
   // "For which countries I have selected, those countries should be visible."
   const activeCountriesList = selectedCountries.length > 0 ? selectedCountries : availableCountries;
-
-  // Currency options (from selected countries)
-  const activeCurrenciesList = [];
-  const seenCurrencies = new Set();
-  for (const c of activeCountriesList) {
-    if (c.currency && isCurrencyEnabled(c.currency) && !seenCurrencies.has(c.currency)) {
-      seenCurrencies.add(c.currency);
-      activeCurrenciesList.push({
-        value: c.currency,
-        label: `${c.currency} (${c.currencySymbol || c.currency})`,
-        searchText: `${c.currency} ${c.name} ${c.currencySymbol || ''}`,
-      });
-    }
-  }
-  const activeFormCurrency = watch('currency');
-  const hasActiveCurrency = !activeFormCurrency || activeCurrenciesList.some((c) => c.value === activeFormCurrency);
-  const currencyOptions = [
-    { value: '', label: 'Select Currency' },
-    ...activeCurrenciesList,
-    ...(!hasActiveCurrency && activeFormCurrency ? [{ value: activeFormCurrency, label: activeFormCurrency }] : []),
+  const activeFormCountry = watch('billingAddress.country') || '';
+  const isIndiaCustomer = activeFormCountry.trim().toLowerCase() === 'india';
+  const countryOptions = [
+    { value: '', label: 'Select Country' },
+    ...activeCountriesList.map((country) => ({ value: country.name, label: country.name, searchText: `${country.code} ${country.currency}` })),
   ];
+  const applyCountryDefaults = (countryName) => {
+    const selectedCountry = activeCountriesList.find((country) => country.name === countryName);
+    if (!selectedCountry) return;
+    setValue('currency', selectedCountry.currency || '', { shouldValidate: true, shouldDirty: true });
+    setValue('phoneCountryCode', selectedCountry.phoneCode || '', { shouldValidate: true, shouldDirty: true });
+    setValue('shippingAddress.country', selectedCountry.name, { shouldValidate: true, shouldDirty: true });
+    if (String(selectedCountry.name).toLowerCase() === 'india') {
+      setValue('taxRegistrationType', '', { shouldValidate: false, shouldDirty: true });
+    } else {
+      setValue('taxRegistrationType', 'non-gst', { shouldValidate: true, shouldDirty: true });
+      setValue('pan', '', { shouldValidate: false, shouldDirty: true });
+      setValue('gstin', '', { shouldValidate: false, shouldDirty: true });
+    }
+    setIdentityDocument(null);
+    setIdentityDocumentError('');
+    trigger(['currency', 'phone', 'phoneCountryCode', 'billingAddress.country']);
+  };
 
   // Phone Country Code options (from selected countries)
   const seenPhoneCodes = new Set();
@@ -486,6 +491,10 @@ export const CustomerForm = ({
     event?.preventDefault();
     const fieldsToValidate = getStepValidationFields(currentStep);
     const isValid = await trigger(fieldsToValidate);
+    if (isValid && mode === 'create' && currentStep === 2 && !isIndiaCustomer && !identityDocument) {
+      setIdentityDocumentError(`Upload an identity or citizenship document for ${activeFormCountry}.`);
+      return;
+    }
     if (isValid) {
       if (currentStep === 1) {
         const isDup = await checkDuplicatePhone(getValues('phone'), getValues('phoneCountryCode'));
@@ -511,6 +520,14 @@ export const CustomerForm = ({
     for (let s = currentStep; s < targetStep; s++) {
       const stepFields = getStepValidationFields(s);
       const passed = await trigger(stepFields);
+      if (passed && mode === 'create' && s === 2 && !isIndiaCustomer && !identityDocument) {
+        setIdentityDocumentError(`Upload an identity or citizenship document for ${activeFormCountry}.`);
+        allPassed = false;
+        setSlideDirection('forward');
+        setCurrentStep(s);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      }
       if (!passed) {
         allPassed = false;
         setSlideDirection(s > currentStep ? 'forward' : 'backward');
@@ -607,6 +624,7 @@ export const CustomerForm = ({
       raw: initialValues?.raw,
       shippingAddress: effectiveShipping,
       isShippingSameAsBilling: Boolean(data.isShippingSameAsBilling),
+      identityDocument: mode === 'create' ? identityDocument : null,
       rowVersion: initialValues?.rowVersion || null,
     };
 
@@ -874,22 +892,27 @@ export const CustomerForm = ({
                   </div>
 
                   <div className="cust-field">
-                    <label htmlFor="customer-currency">Currency <span className="cust-required">*</span></label>
+                    <label htmlFor="customer-country">Country <span className="cust-required">*</span></label>
                     <CustomerSelectField
                       control={control}
-                      name="currency"
-                      id="customer-currency"
-                      ariaLabel="Currency"
+                      name="billingAddress.country"
+                      id="customer-country"
+                      ariaLabel="Country"
                       searchable
                       required
-                      invalid={Boolean(errors.currency)}
-                      options={currencyOptions}
+                      invalid={Boolean(errors.billingAddress?.country)}
+                      onValueChange={applyCountryDefaults}
+                      options={countryOptions}
                     />
-                    {errors.currency && (
+                    {errors.billingAddress?.country && (
                       <span className="cust-field-error" role="alert">
-                        {errors.currency.message}
+                        {errors.billingAddress.country.message}
                       </span>
                     )}
+                  </div>
+                  <div className="cust-field">
+                    <label htmlFor="customer-currency">Currency</label>
+                    <input id="customer-currency" value={watch('currency') || 'Select a country first'} readOnly aria-label="Currency, based on selected country" />
                   </div>
                 </div>
               )}
@@ -1046,7 +1069,7 @@ export const CustomerForm = ({
 
             {/* STEP 2: Billing & Tax Information */}
             {currentStep === 2 && (
-              <div className="cust-grid cust-grid-2">
+              isIndiaCustomer ? <div className="cust-grid cust-grid-2">
                 <div className="cust-field">
                   <label htmlFor="customer-tax-type">
                     Tax Registration Status <span className="cust-required">*</span>
@@ -1165,7 +1188,30 @@ export const CustomerForm = ({
                     </span>
                   )}
                 </div>
-
+              </div> : <div className="cust-grid cust-grid-2">
+                <div className="cust-field cust-col-span-2">
+                  <label htmlFor="customer-identity-document">{activeFormCountry || 'Country'} identity / citizenship document <span className="cust-required">*</span></label>
+                  <input key={activeFormCountry} id="customer-identity-document" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-invalid={Boolean(identityDocumentError)} aria-describedby="customer-identity-document-hint" onChange={(event) => {
+                    const file = event.target.files?.[0] || null;
+                    if (file && file.size > 5 * 1024 * 1024) {
+                      setIdentityDocument(null);
+                      setIdentityDocumentError('The document must be 5 MB or smaller.');
+                      event.target.value = '';
+                      return;
+                    }
+                    if (file && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+                      setIdentityDocument(null);
+                      setIdentityDocumentError('Upload a PDF, PNG, or JPG document.');
+                      event.target.value = '';
+                      return;
+                    }
+                    setIdentityDocument(file);
+                    setIdentityDocumentError('');
+                  }} />
+                  <span id="customer-identity-document-hint" className="cust-field-hint">Upload a government-issued identity or citizenship document for {activeFormCountry}. PDF, PNG, or JPG up to 5 MB.</span>
+                  {identityDocument && <span className="cust-field-hint">Selected: {identityDocument.name}</span>}
+                  {identityDocumentError && <span className="cust-field-error" role="alert">{identityDocumentError}</span>}
+                </div>
               </div>
             )}
 
@@ -1184,6 +1230,7 @@ export const CustomerForm = ({
                     watch={watch}
                     errors={errors}
                     country={billingAddress?.country}
+                    onCountryChange={applyCountryDefaults}
                   />
                 </div>
 
@@ -1244,6 +1291,7 @@ export const CustomerForm = ({
                     </button>
                   </div>
                   <div className="cust-review-grid">
+                    <div className="cust-review-row"><span className="cust-review-label">Country</span><span className="cust-review-value">{activeFormCountry || 'â€”'}</span></div>
                     <div className="cust-review-row">
                       <span className="cust-review-label">Customer Name</span>
                       <span className="cust-review-value">{watchedValues.name || '—'}</span>
@@ -1318,7 +1366,7 @@ export const CustomerForm = ({
                     </button>
                   </div>
                   <div className="cust-review-grid">
-                    <div className="cust-review-row">
+                    {isIndiaCustomer && <div className="cust-review-row">
                       <span className="cust-review-label">Tax Status</span>
                       <span className="cust-review-value">
                         {watchedValues.taxRegistrationType === 'gst'
@@ -1327,12 +1375,12 @@ export const CustomerForm = ({
                           ? 'Non-GST / Unregistered'
                           : '—'}
                       </span>
-                    </div>
-                    <div className="cust-review-row">
+                    </div>}
+                    {isIndiaCustomer && <div className="cust-review-row">
                       <span className="cust-review-label">PAN</span>
                       <span className="cust-review-value">{watchedValues.pan || '—'}</span>
-                    </div>
-                    <div className="cust-review-row">
+                    </div>}
+                    {isIndiaCustomer && <div className="cust-review-row">
                       <span className="cust-review-label">GSTIN</span>
                       <span className="cust-review-value">
                         {watchedValues.taxRegistrationType === 'gst'
@@ -1341,7 +1389,8 @@ export const CustomerForm = ({
                           ? 'Not Applicable'
                           : '—'}
                       </span>
-                    </div>
+                    </div>}
+                    {!isIndiaCustomer && <div className="cust-review-row"><span className="cust-review-label">Identity document</span><span className="cust-review-value">{identityDocument?.name || 'Not selected'}</span></div>}
                   </div>
                 </div>
 
@@ -1499,7 +1548,9 @@ export const CustomerForm = ({
               </div>
             </div>
             <ul className="cust-quick-tips-list">
-              {(QUICK_TIPS[currentStep] || []).map((tip, idx) => (
+              {(currentStep === 2 && !isIndiaCustomer
+                ? [`Upload a government-issued identity or citizenship document for ${activeFormCountry}.`, 'Your selected country is used for billing and shipping addresses.', 'Currency and phone calling code follow the selected country.']
+                : QUICK_TIPS[currentStep] || []).map((tip, idx) => (
                 <li key={idx} className="cust-quick-tips-item">
                   <span className="cust-quick-tips-bullet" aria-hidden="true" />
                   <span>{tip}</span>

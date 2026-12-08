@@ -1,4 +1,6 @@
 .ura-page { min-height: 100%; padding: clamp(12px, 1.25vw, 20px); color: var(--text-primary, #35271f); background: var(--workspace-surface, #e4dbcf); }
+.ura-page .MuiInputLabel-root { position: static !important; display: block; max-width: 100%; margin: 0 0 5px; transform: none !important; color: var(--text-secondary, #756354); font-size: .8rem; line-height: 1.3; pointer-events: none; }
+.ura-page .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
 .ura-page-header,.ura-workspace { width: min(100%, 1600px); min-width: 0; margin-inline: auto; }
 .ura-page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .ura-page-header > div { min-width: 0; }

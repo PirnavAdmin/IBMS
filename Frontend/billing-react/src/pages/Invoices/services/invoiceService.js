@@ -218,6 +218,7 @@ export function invoiceActions(invoice, permissions = {}) {
   if (
     ["Issued", "Sent", "Overdue", "Partially Paid", "Paid"].includes(invoice.status) &&
     Number(invoice.totalAmount) > 0 &&
+    Number(invoice.paidAmount) > 0 &&
     Number(invoice.creditedAmount) < Number(invoice.totalAmount) &&
     canCreateCredit
   ) {

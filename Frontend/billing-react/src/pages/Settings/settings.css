@@ -820,6 +820,24 @@
   width: 100%;
   min-width: 0;
 }
+.settings-workspace-content .MuiInputLabel-root,
+.settings-charge-dialog .MuiInputLabel-root,
+.settings-discount-dialog .MuiInputLabel-root,
+.smtp-edit-dialog .MuiInputLabel-root {
+  position: static !important;
+  display: block;
+  max-width: 100%;
+  margin: 0 0 5px;
+  transform: none !important;
+  color: var(--text-secondary, #756354);
+  font-size: 13px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.settings-workspace-content .MuiOutlinedInput-notchedOutline legend,
+.settings-charge-dialog .MuiOutlinedInput-notchedOutline legend,
+.settings-discount-dialog .MuiOutlinedInput-notchedOutline legend,
+.smtp-edit-dialog .MuiOutlinedInput-notchedOutline legend { max-width: 0.01px !important; }
 .settings-workspace-content :is(.settings-page, .tax-settings-page, .notification-page, .notifications-page, .profile-settings-page, .country-config-page) {
   padding: 0;
   min-height: 0;

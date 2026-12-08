@@ -800,7 +800,7 @@ export function InvoiceForm() {
                   </div>
                   <div className="invoice-customer-detail-group">
                     <span className="invoice-detail-label">Commercial Currency</span>
-                    <p>{selectedCustomer.currency || form.currency || defaultCurrency || "—"}</p>
+                    <p>{selectedCustomer.currency || form.currency || defaultCurrency || "NA"}</p>
                   </div>
                 </div>
               </div>

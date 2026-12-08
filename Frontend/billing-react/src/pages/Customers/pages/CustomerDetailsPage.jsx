@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { customerApi } from 'billing-api-client';
 import { printCustomerDetails } from '../utils/customerReports';
 
 import { InactivityReason } from "../components/CustomerCardDetails";
@@ -15,6 +17,7 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
+import CloudDownloadOutlined from '@mui/icons-material/CloudDownloadOutlined';
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { useCustomer } from "../hooks/useCustomer";
 import { CustomerState, StatusBadge } from "../components/CustomerShared";
@@ -41,6 +44,7 @@ const tabs = [
 export function CustomerDetailsPage() {
   const { customerId } = useParams();
   const query = useCustomer(customerId);
+  const [documentError, setDocumentError] = useState('');
   const [params, setParams] = useSearchParams();
   const tab = tabs.find((item) => item.name.toLowerCase() === params.get("tab"))?.name || "Overview";
   const c = query.data?.customer;
@@ -55,6 +59,22 @@ export function CustomerDetailsPage() {
   };
 
   const handleTabChange = (_, nextTab) => changeTab(nextTab);
+  const downloadIdentityDocument = async () => {
+    setDocumentError('');
+    try {
+      const blob = await customerApi.downloadIdentityDocument(customerId);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = c.identityDocumentName || 'identity-document';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      setDocumentError(error.message || 'Could not download the identity document.');
+    }
+  };
 
   return (
     <main className="customer-page customer-details-view">
@@ -95,9 +115,11 @@ export function CustomerDetailsPage() {
               >
                 Edit Customer
               </Button>
+              {c.identityDocumentName && <Button variant="outlined" startIcon={<CloudDownloadOutlined />} onClick={downloadIdentityDocument}>Download {c.identityDocumentCountry || 'identity'} proof</Button>}
               <DeactivateCustomerDialog key={c.id} customer={c} />
             </div>
           </header>
+          {documentError && <p role="alert" className="customer-error-text">{documentError}</p>}
           {c.isActive === false && <InactivityReason customerId={customerId} />}
           <Tabs
             className="customer-tabs"
