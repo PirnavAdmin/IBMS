@@ -264,7 +264,7 @@ export function PaymentDetails() {
             ].filter(([, value]) => value != null && value !== ''),
           ]} />
         </div>
-        <div className="payment-summary-notes"><h3>Notes</h3><p>{p.notes || '\u2014'}</p></div>
+        <div className="payment-summary-notes"><h3>Notes</h3><p>{p.notes || 'N/A'}</p></div>
       </section>
       <section className="payment-panel payment-allocation-card" aria-labelledby="payment-allocation-title">
         <header className="payment-detail-heading"><div><h2 id="payment-allocation-title">Invoice Allocation</h2><p>Payment allocation and current invoice balances</p></div></header>

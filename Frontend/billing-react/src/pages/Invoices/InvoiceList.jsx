@@ -49,8 +49,22 @@ export const initialFilters = {
   sortBy: "InvoiceDate",
   sortOrder: "desc",
 };
-function KpiIcon({ icon }) {
-  return <span className="invoice-kpi-icon-wrap" aria-hidden="true">{icon}</span>;
+function KpiDonut({ percent = 0, icon }) {
+  const visualPercent = Math.max(0, Math.min(100, Number(percent) || 0));
+  const circumference = 119.38;
+  const strokeDashoffset = circumference - (visualPercent / 100) * circumference;
+
+  return (
+    <span className="invoice-kpi-donut-wrap" aria-hidden="true">
+      <svg className="invoice-kpi-donut-svg" viewBox="0 0 48 48" width="48" height="48">
+        <circle className="invoice-kpi-donut-track" cx="24" cy="24" r="19" />
+        <circle className="invoice-kpi-donut-progress" cx="24" cy="24" r="19"
+          strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
+          strokeOpacity={visualPercent > 0 ? 1 : 0} transform="rotate(-90 24 24)" />
+      </svg>
+      <span className="invoice-kpi-donut-icon">{icon}</span>
+    </span>
+  );
 }
 
 export function InvoiceList() {
@@ -265,10 +279,12 @@ export function InvoiceList() {
           partiallyPaidInvoiceCount: 0,
           recentlyIssuedInvoiceCount: 0,
         };
+        const totalIssuedInvoices = Number(currentGroup.issuedInvoiceCount) || 0;
         const makeCountCard = (label, count, paymentState, icon, tone) => ({
           label,
           formattedValue: String(Number(count) || 0),
           countText: `${Number(count) === 1 ? "invoice" : "invoices"}${label === "Due Date Invoices" ? " due within 7 days" : label === "Recently Issued" ? " issued in 30 days" : ""}`,
+          progress: totalIssuedInvoices > 0 ? Math.round((Number(count || 0) / totalIssuedInvoices) * 100) : 0,
           filter: { paymentState, status: "", startDate: "", endDate: "" },
           icon,
           tone,
@@ -298,6 +314,7 @@ export function InvoiceList() {
                   filter,
                   icon,
                   tone,
+                  progress,
                 }) => {
                   const isActive = filters.currency === currentGroup.currency &&
                     filters.paymentState === filter.paymentState && filters.status === filter.status &&
@@ -320,7 +337,7 @@ export function InvoiceList() {
                       }
                     >
                       <span className="invoice-kpi-label">{label}</span>
-                      <KpiIcon icon={icon} />
+                      <KpiDonut percent={progress} icon={icon} />
                       <div className="invoice-kpi-value-block">
                         <strong
                           className="invoice-kpi-value"
