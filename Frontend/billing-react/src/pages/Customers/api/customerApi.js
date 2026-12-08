@@ -60,9 +60,14 @@ export async function getCustomerDetails(id, signal) {
   );
 }
 export async function createCustomer(values) {
-  await request(() =>
-    apiClient.post(endpoint, customerPayload(values), config)
-  );
+  const payload = customerPayload(values);
+  if (values.identityDocument) {
+    const form = new FormData();
+    form.append('customerJson', JSON.stringify(payload));
+    form.append('document', values.identityDocument, values.identityDocument.name);
+    return request(() => apiClient.post(`${endpoint}/with-identity-document`, form, config));
+  }
+  return request(() => apiClient.post(endpoint, payload, config));
 }
 export async function updateCustomer(id, values, original) {
   const existing = original ?? (await getCustomerById(id));

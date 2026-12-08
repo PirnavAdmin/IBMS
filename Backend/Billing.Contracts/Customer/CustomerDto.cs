@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Billing.Contracts;
 
 public class CustomerDto
@@ -11,6 +13,12 @@ public class CustomerDto
     public string? CompanyName { get; set; }
     public string CustomerType { get; set; } = "Business";
     public string? TaxId { get; set; }
+    [JsonIgnore]
+    public string? IdentityDocumentPath { get; set; }
+    public string? IdentityDocumentName { get; set; }
+    public string? IdentityDocumentContentType { get; set; }
+    public long? IdentityDocumentSizeBytes { get; set; }
+    public string? IdentityDocumentCountry { get; set; }
     public string? Address { get; set; }
     public string? City { get; set; }
     public string? State { get; set; }

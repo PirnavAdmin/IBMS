@@ -236,7 +236,11 @@ export const customerValidationSchema = yup.object({
   pan: yup
     .string()
     .trim()
-    .required('PAN is required')
+    .when('billingAddress.country', ([country], schema) =>
+      country && String(country).trim().toLowerCase() !== 'india'
+        ? schema.notRequired().nullable()
+        : schema.required('PAN is required')
+    )
     .test('pan-format', 'Enter a valid 10-character PAN (e.g. ABCDE1234F)', (val) => {
       if (!val || val.trim() === '') return false;
       return PAN_REGEX.test(val.trim().toUpperCase());
@@ -244,7 +248,8 @@ export const customerValidationSchema = yup.object({
   gstin: yup
     .string()
     .trim()
-    .when('taxRegistrationType', ([type], schema) => {
+    .when(['taxRegistrationType', 'billingAddress.country'], ([type, country], schema) => {
+      if (country && String(country).trim().toLowerCase() !== 'india') return schema.notRequired().nullable();
       if (type === 'gst') {
         return schema
           .required('GSTIN is required for GST registered customers')
@@ -521,7 +526,7 @@ export const DEFAULT_CUSTOMER_VALUES = {
 };
 
 export const STEP_FIELDS = {
-  0: ['name', 'customerCode', 'companyName', 'customerType', 'status', 'currency'],
+  0: ['name', 'customerCode', 'companyName', 'customerType', 'status', 'currency', 'billingAddress.country'],
   1: ['email', 'phoneCountryCode', 'phone', 'website'],
   2: ['taxRegistrationType', 'pan', 'gstin', 'openingBalance'],
   3: ['billingAddress.street', 'billingAddress.city', 'billingAddress.state', 'billingAddress.postalCode', 'billingAddress.country', 'isShippingSameAsBilling'],
