@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.InvoiceTemplate;
@@ -206,6 +207,11 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
     public async Task<InvoiceTemplateDto> CreateTemplateAsync(CreateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
     {
+        ValidateInvoiceHeader(request.Terms);
+        ValidatePhoneNumber(request.CompanyDetails);
+        ValidateIfscCode(request.PaymentInstructions);
+        ValidateBranchName(request.PaymentInstructions);
+        ValidateNetBankingBanks(request.PaymentInstructions);
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
@@ -257,6 +263,11 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
     private async Task<InvoiceTemplateDto> UpdateTemplateCoreAsync(int id, UpdateTemplateRequest request, int tenantId, string user, bool allowProtectedCompanySync, CancellationToken ct = default)
     {
+        ValidateInvoiceHeader(request.Terms);
+        ValidatePhoneNumber(request.CompanyDetails);
+        ValidateIfscCode(request.PaymentInstructions);
+        ValidateBranchName(request.PaymentInstructions);
+        ValidateNetBankingBanks(request.PaymentInstructions);
         var template = await _templateRepository.GetByIdAsync(id, tenantId, includeVersions: true);
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
@@ -341,6 +352,66 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         await RecordAuditAsync(tenantId, "Template Updated", "InvoiceTemplate", template.Id.ToString(), user, request.ChangeDescription ?? $"Updated template '{template.Name}' (version v{template.Versions.Max(v => v.VersionNumber)})", ct);
 
         return MapToDto(template);
+    }
+
+    private static void ValidateIfscCode(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var ifscCode = paymentInstructions?.IfscCode?.Trim();
+        if (!string.IsNullOrEmpty(ifscCode)
+            && !Regex.IsMatch(ifscCode, "^[A-Z]{4}0[A-Z0-9]{6}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid IFSC code, for example SBIN0001234.");
+        }
+    }
+
+    private static void ValidateInvoiceHeader(TermsConfigDto? terms)
+    {
+        var header = terms?.HeaderText;
+        if (header != null
+            && (header.Length > 120 || !Regex.IsMatch(header, @"^[\p{L}\p{N}\s.,!?""'():;&+#/-]{0,120}$", RegexOptions.CultureInvariant)))
+        {
+            throw new InvalidOperationException("Header text must be 120 characters or fewer and use letters, numbers, spaces, and common punctuation only.");
+        }
+    }
+
+    private static void ValidatePhoneNumber(CompanyDetailsConfigDto? companyDetails)
+    {
+        var phone = companyDetails?.Phone?.Trim();
+        if (string.IsNullOrEmpty(phone)) return;
+
+        var normalized = phone.Replace("(", string.Empty).Replace(")", string.Empty).Replace("-", string.Empty);
+        if (!Regex.IsMatch(phone, @"^[0-9()+-]+$", RegexOptions.CultureInvariant)
+            || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
+        }
+    }
+
+    private static void ValidateBranchName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var branch = paymentInstructions?.Branch?.Trim();
+        if (!string.IsNullOrEmpty(branch)
+            && !Regex.IsMatch(branch, @"^(?=.*\p{L})[\p{L}\p{N} .,'&()/\-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid branch name using letters, numbers, spaces, and common punctuation.");
+        }
+    }
+
+    private static void ValidateNetBankingBanks(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var banks = paymentInstructions?.NetBankingBanks?.Trim();
+        if (string.IsNullOrEmpty(banks) || string.Equals(banks, "All Indian Banks", StringComparison.OrdinalIgnoreCase)) return;
+        if (banks.Length > 4000)
+        {
+            throw new InvalidOperationException("NetBanking bank names must be 4,000 characters or fewer.");
+        }
+
+        var names = banks.Split(',', StringSplitOptions.TrimEntries);
+        if (names.Any(name => string.IsNullOrWhiteSpace(name)
+            || !Regex.IsMatch(name, @"^(?=.*\p{L})[\p{L}\p{N} .&()/-]{2,100}$", RegexOptions.CultureInvariant)))
+        {
+            throw new InvalidOperationException("Enter valid bank names separated by commas. Bank names must contain letters and use supported punctuation only.");
+        }
     }
 
     public async Task<InvoiceTemplateDto> DuplicateTemplateAsync(int id, DuplicateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)

@@ -12,6 +12,8 @@ import { EmailConfiguration } from '../src/pages/Settings/EmailConfiguration';
 import { apiClient, templateApi } from 'billing-api-client';
 import { Taxes } from '../src/pages/Taxes/Taxes';
 import { DiscountConfiguration } from '../src/pages/Settings/DiscountConfiguration';
+import { DiscountRules } from '../src/pages/Settings/DiscountRules';
+import { validateDiscountRule } from '../src/pages/Settings/services/phase5Api';
 import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
 import { BrandingSettings } from '../src/pages/InvoiceTemplates/InvoiceTemplates';
 
@@ -730,6 +732,212 @@ test('DiscountConfiguration shows guidance when no custom roles have been create
     host.remove();
     localStorage.clear();
     client.clear();
+  }
+});
+
+test('DiscountConfiguration rejects excessively large Maximum Discount Value', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/settings/discounts') {
+      return { success: true, data: { id: 1, status: 'Active', maximumType: 'Fixed Amount', maximumValue: 500, discountType: 'Fixed', applicationLevel: 'Line Level', allowLineLevel: true, allowInvoiceLevel: true, enforceMaximum: true, allowManualOverride: true, requireOverrideReason: true, minimumReasonLength: 10, rowVersion: 'v1' } };
+    }
+    if (url === '/api/v1/settings/discounts/roles') return { success: true, data: [] };
+    if (url === '/api/v1/discounts/rules') return { success: true, data: { totalPages: 0, items: [] } };
+    return { success: true, data: {} };
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <FormDraftProvider>
+          <MemoryRouter initialEntries={['/settings/discounts']}>
+            <DiscountConfiguration />
+          </MemoryRouter>
+        </FormDraftProvider>
+      </QueryClientProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    const maxInput = [...host.querySelectorAll('input[type="number"]')].find((el) => el.value === '500');
+    assert.ok(maxInput);
+    assert.equal(maxInput.getAttribute('max'), '999999999.99');
+    await act(async () => {
+      setInputValue(maxInput, '21555554222');
+      Simulate.change(maxInput, { target: { value: '21555554222' } });
+    });
+    assert.match(host.textContent, /cannot exceed 999,999,999\.99/);
+    const saveBtn = [...host.querySelectorAll('button')].find((b) => /Save Changes/i.test(b.textContent));
+    assert.equal(saveBtn.disabled, true);
+  } finally {
+    apiClient.get = origGet;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    client.clear();
+  }
+});
+
+test('DiscountRules validation rejects unsupported special characters in Rule Name', () => {
+  const base = { name: 'Festival Offer 20%', code: 'FEST20', type: 'Percentage', scope: 'Invoice', value: '20', minInvoiceAmount: '', maxDiscountAmount: '', startDateUtc: '', endDateUtc: '', applicableRole: '', description: '' };
+  assert.deepEqual(validateDiscountRule(base), {});
+  const invalid = validateDiscountRule({ ...base, name: 'sdahbsda*&(**54545466' });
+  assert.match(invalid.name || '', /Rule Name can only contain letters, numbers, spaces/i);
+});
+
+test('DiscountRules Add Rule dialog restricts Rule Code input to 64 characters', async () => {
+  const origGet = apiClient.get;
+  apiClient.get = async (url) => {
+    if (url === '/api/v1/discounts/rules') return { success: true, data: { totalPages: 1, items: [] } };
+    return { success: true, data: {} };
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <FormDraftProvider>
+        <MemoryRouter initialEntries={['/settings/discounts']}>
+          <DiscountRules />
+        </MemoryRouter>
+      </FormDraftProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    const addBtn = [...host.querySelectorAll('button')].find((b) => /Add Rule/i.test(b.textContent));
+    assert.ok(addBtn);
+    await act(async () => addBtn.click());
+    const codeInput = [...document.querySelectorAll('input')].find((el) => el.getAttribute('maxlength') === '64');
+    assert.ok(codeInput);
+    const overLimit = '2'.repeat(80);
+    await act(async () => {
+      setInputValue(codeInput, overLimit);
+      Simulate.change(codeInput, { target: { value: overLimit } });
+    });
+    assert.equal(codeInput.value.length, 64);
+  } finally {
+    apiClient.get = origGet;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+  }
+});
+
+test('ChargesConfiguration rejects unsupported special characters in Charge Name', async () => {
+  const origGet = apiClient.get;
+  const origPost = apiClient.post;
+  let posted = 0;
+  apiClient.get = async () => ({ success: true, data: [] });
+  apiClient.post = async () => { posted++; return { success: true, data: {} }; };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <FormDraftProvider>
+        <MemoryRouter initialEntries={['/settings/charges']}>
+          <ChargesConfiguration />
+        </MemoryRouter>
+      </FormDraftProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    const addBtn = [...host.querySelectorAll('button')].find((b) => /Add Charge/i.test(b.textContent));
+    assert.ok(addBtn);
+    await act(async () => addBtn.click());
+    const inputs = [...document.querySelectorAll('.MuiDialog-root input')];
+    const nameInput = inputs.find((el) => el.getAttribute('maxlength') === '128');
+    const codeInput = inputs.find((el) => el.getAttribute('maxlength') === '64');
+    const valueInput = document.querySelector('#charge-value');
+    assert.ok(nameInput && codeInput && valueInput);
+    await act(async () => {
+      setInputValue(nameInput, 'Shipping charge @#68766<>()');
+      Simulate.change(nameInput, { target: { value: 'Shipping charge @#68766<>()' } });
+      setInputValue(codeInput, 'SHIP01');
+      Simulate.change(codeInput, { target: { value: 'SHIP01' } });
+      setInputValue(valueInput, '50');
+      Simulate.change(valueInput, { target: { value: '50' } });
+    });
+    const submitBtn = [...document.querySelectorAll('.MuiDialog-root button')].find((b) => /Add Charge/i.test(b.textContent));
+    await act(async () => submitBtn.click());
+    assert.equal(posted, 0);
+    assert.match(document.body.textContent, /Charge name can only contain letters, numbers, spaces/i);
+
+    await act(async () => {
+      setInputValue(nameInput, 'Shipping charges');
+      Simulate.change(nameInput, { target: { value: 'Shipping charges' } });
+      setInputValue(codeInput, 'CHRG1234%^**$^&<>');
+      Simulate.change(codeInput, { target: { value: 'CHRG1234%^**$^&<>' } });
+    });
+    await act(async () => submitBtn.click());
+    assert.equal(posted, 0);
+    assert.match(document.body.textContent, /Charge code can only contain letters, numbers, hyphens/i);
+
+    await act(async () => {
+      setInputValue(codeInput, 'SHIP01');
+      Simulate.change(codeInput, { target: { value: 'SHIP01' } });
+      setInputValue(valueInput, '0');
+      Simulate.change(valueInput, { target: { value: '0' } });
+    });
+    await act(async () => submitBtn.click());
+    assert.equal(posted, 0);
+    assert.match(document.body.textContent, /greater than 0/i);
+  } finally {
+    apiClient.get = origGet;
+    apiClient.post = origPost;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+  }
+});
+
+test('ChargesConfiguration highlights Charge Code and shows message on duplicate code', async () => {
+  const origGet = apiClient.get;
+  const origPost = apiClient.post;
+  let posted = 0;
+  apiClient.get = async () => ({
+    success: true,
+    data: [
+      { id: 1, name: 'Packing', code: 'PK01', chargeType: 'Custom', calculationType: 'Fixed', amount: 100, isTaxable: true, status: 'Active' },
+    ],
+  });
+  apiClient.post = async () => { posted++; return { success: true, data: {} }; };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <FormDraftProvider>
+        <MemoryRouter initialEntries={['/settings/charges']}>
+          <ChargesConfiguration />
+        </MemoryRouter>
+      </FormDraftProvider>
+    ));
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    const addBtn = [...host.querySelectorAll('button')].find((b) => /Add Charge/i.test(b.textContent));
+    await act(async () => addBtn.click());
+    const inputs = [...document.querySelectorAll('.MuiDialog-root input')];
+    const nameInput = inputs.find((el) => el.getAttribute('maxlength') === '128');
+    const codeInput = inputs.find((el) => el.getAttribute('maxlength') === '64');
+    const valueInput = document.querySelector('#charge-value');
+    await act(async () => {
+      setInputValue(nameInput, 'Pack');
+      Simulate.change(nameInput, { target: { value: 'Pack' } });
+      setInputValue(codeInput, 'pk01');
+      Simulate.change(codeInput, { target: { value: 'pk01' } });
+      setInputValue(valueInput, '5000');
+      Simulate.change(valueInput, { target: { value: '5000' } });
+    });
+    const submitBtn = [...document.querySelectorAll('.MuiDialog-root button')].find((b) => /Add Charge/i.test(b.textContent));
+    await act(async () => submitBtn.click());
+    assert.equal(posted, 0);
+    assert.equal(codeInput.getAttribute('aria-invalid'), 'true');
+    assert.match(document.body.textContent, /Charge Code already exists\. Please enter a unique Charge Code\./);
+  } finally {
+    apiClient.get = origGet;
+    apiClient.post = origPost;
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
   }
 });
 

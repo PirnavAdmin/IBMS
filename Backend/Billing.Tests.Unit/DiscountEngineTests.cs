@@ -474,6 +474,24 @@ public class DiscountEngineTests
         Assert.Equal("MGR15", response.Data.Code);
     }
 
+    [Fact]
+    public async Task CreateRule_UnsupportedSpecialCharactersInName_IsRejected()
+    {
+        var request = new CreateDiscountRuleRequest
+        {
+            Code = "BADRULE",
+            Name = "sdahbsda*&(**54545466",
+            Type = "Percentage",
+            Scope = "Invoice",
+            Value = 10.00m
+        };
+
+        var response = await _discountService.CreateRuleAsync(request, tenantId: 1, userRole: "Admin");
+
+        Assert.False(response.Success);
+        Assert.Contains("Rule Name can only contain letters, numbers, spaces", response.Message);
+    }
+
     #endregion
 
     #region IBMSBE-010: Manual Override Reason and Audit

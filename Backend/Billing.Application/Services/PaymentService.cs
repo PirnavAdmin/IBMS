@@ -232,6 +232,22 @@ public class PaymentService : IPaymentService
                             400);
                     }
 
+                    if (invoice.InvoiceDate != default && request.PaymentDate.HasValue)
+                    {
+                        var paymentCalendarDate = request.PaymentDate.Value.Kind == DateTimeKind.Utc
+                            ? request.PaymentDate.Value.Date
+                            : request.PaymentDate.Value.ToUniversalTime().Date;
+
+                        if (paymentCalendarDate < invoice.InvoiceDate.Date)
+                        {
+                            await _unitOfWork.RollbackTransactionAsync();
+                            return PaymentOperationResult<PaymentDetailDto>.Failure(
+                                $"Payment date cannot be earlier than invoice {invoice.InvoiceNumber} date ({invoice.InvoiceDate:dd/MM/yyyy}).",
+                                "PAYMENT_DATE_BEFORE_INVOICE_DATE",
+                                400);
+                        }
+                    }
+
                     var effectiveBalance = invoice.GetEffectiveBalance();
                     if (alloc.AllocatedAmount > effectiveBalance)
                     {

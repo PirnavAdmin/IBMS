@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Discount;
@@ -12,6 +13,7 @@ public class DiscountService : IDiscountService
     // Tenant limit constants (IBMSBE-008)
     public const decimal DefaultMaxDiscountPercentage = 50.00m;
     public const decimal DefaultMaxFixedDiscountAmount = 10000.00m;
+    private static readonly Regex ValidRuleNameRegex = new(@"^[A-Za-z0-9\s\-_.%]+$", RegexOptions.Compiled);
 
     // Role limit thresholds (IBMSBE-009)
     public const decimal CashierMaxDiscountPercentage = 10.00m;
@@ -413,6 +415,12 @@ public class DiscountService : IDiscountService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Discount name is required.");
 
+        var trimmedName = request.Name.Trim();
+        if (trimmedName.Length > 128)
+            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Rule Name cannot exceed 128 characters.");
+        if (!ValidRuleNameRegex.IsMatch(trimmedName))
+            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Rule Name can only contain letters, numbers, spaces, and - _ . %.");
+
         if (request.Value <= 0m)
             return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Discount value must be greater than zero.");
 
@@ -512,7 +520,14 @@ public class DiscountService : IDiscountService
         }
 
         if (!string.IsNullOrWhiteSpace(request.Name))
-            rule.Name = request.Name.Trim();
+        {
+            var trimmedName = request.Name.Trim();
+            if (trimmedName.Length > 128)
+                return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Rule Name cannot exceed 128 characters.");
+            if (!ValidRuleNameRegex.IsMatch(trimmedName))
+                return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Rule Name can only contain letters, numbers, spaces, and - _ . %.");
+            rule.Name = trimmedName;
+        }
 
         rule.Description = request.Description?.Trim();
 

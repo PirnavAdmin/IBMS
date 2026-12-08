@@ -4,14 +4,12 @@ import { SearchField } from '../../components/SearchField';
 import { FilterSelectField } from '../../components/FilterSelectField';
 import { useEffect, useRef, useState, useMemo } from "react";
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
 import Button from '@mui/material/Button';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
-import TextField from '@mui/material/TextField';
 import Add from '@mui/icons-material/Add';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
@@ -24,7 +22,7 @@ import Search from '@mui/icons-material/Search';
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { invoiceService, invoiceQuery, invoiceError, INVOICE_STATUSES } from "./services/invoiceService";
+import { invoiceService, invoiceQuery, INVOICE_STATUSES } from "./services/invoiceService";
 import { billingCurrencyGroups, CURRENCY_CODES, getCurrencySymbol } from '../../utils/currencies';
 import { useRegionalSettings } from '../../services/regionalSettingsService';
 import { InvoiceActions } from "./components/InvoiceActions";
@@ -42,7 +40,6 @@ import {
 } from "./components/InvoiceShared";
 export const initialFilters = {
   status: "",
-  customerId: "",
   startDate: "",
   endDate: "",
   currency: "",
@@ -104,8 +101,6 @@ export function InvoiceList() {
   useEffect(() => { setFilters(navigationFilters()); }, [location.search]);
   const [statusMenuMaxHeight, setStatusMenuMaxHeight] = useState(320);
   const [paymentMenuMaxHeight, setPaymentMenuMaxHeight] = useState(320);
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [customer, setCustomer] = useState(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const user = useInvoiceUser();
   const { selectedCountries = [] } = useRegionalSettings();
@@ -125,7 +120,6 @@ export function InvoiceList() {
   }, [selectedCountries]);
   const searchError = searchInputError(search);
   const querySearch = useDebounced((search).trim());
-  const customerTerm = useDebounced(customerSearch);
   useEffect(() => {
     if (invoiceTableRef.current) invoiceTableRef.current.scrollLeft = 0;
   }, [filters, querySearch]);
@@ -174,12 +168,6 @@ export function InvoiceList() {
   const activeCurrency = filters.currency || defaultCurrency;
   const selectValue = currencyOptions.some(o => o.code === activeCurrency) ? activeCurrency : (currencyOptions[0]?.code || activeCurrency);
 
-  const customers = useQuery({
-    queryKey: ["invoices", "customers", customerTerm],
-    queryFn: () => invoiceService.customers(customerTerm),
-    enabled: user.permissions.view,
-    retry: false,
-  });
   const refreshing = manualRefreshing || list.isFetching || summary.isFetching;
   const refreshInvoices = async () => {
     if (!canLoadList || refreshing) return;
@@ -582,33 +570,6 @@ export function InvoiceList() {
               ),
             )}
           </FilterSelectField>
-          <Autocomplete
-            className="invoice-filter-customer"
-            size="small"
-            options={customers.data?.items || []}
-            filterOptions={(options) => options}
-            value={customer}
-            loading={customers.isFetching}
-            getOptionLabel={(option) => option.name}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            onInputChange={(_, value) => setCustomerSearch(value)}
-            onChange={(_, value) => {
-              setCustomer(value);
-              change("customerId", value?.id || "");
-            }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                size="small"
-                placeholder="All Customers"
-                InputLabelProps={{ ...params.InputLabelProps, shrink: true }}
-                inputProps={{
-                  ...params.inputProps,
-                  "aria-label": "Filter invoices by customer",
-                }}
-              />
-            )}
-          />
           <InvoiceDateRangeFilter
             iconOnly={true}
             startDate={filters.startDate}
@@ -626,29 +587,12 @@ export function InvoiceList() {
             onClick={() => {
               setFilters(initialFilters);
               setSearch("");
-              setCustomer(null);
-              setCustomerSearch("");
             }}
           >
             <RestartAlt />
             <span className="visually-hidden">Reset Filters</span>
           </Button>
         </div>
-        {user.permissions.view && customers.isError && (
-          <Alert
-            severity="error"
-            action={
-              <Button
-                disabled={customers.isFetching}
-                onClick={() => customers.refetch()}
-              >
-                Retry customers
-              </Button>
-            }
-          >
-            Customer filter options could not be loaded. {invoiceError(customers.error)}
-          </Alert>
-        )}
         {invalidDates && (
           <Alert severity="error">
             End date must be on or after start date.
@@ -777,15 +721,13 @@ export function InvoiceList() {
                               ? `No invoices match "${querySearch}". Check for typos or try clearing your filters.`
                               : "No invoices found. Create an invoice or adjust your filters."}
                           </p>
-                          {(Boolean(querySearch) || Boolean(filters.status) || Boolean(filters.customerId) || Boolean(filters.paymentState) || Boolean(filters.startDate) || Boolean(filters.endDate)) && (
+                          {(Boolean(querySearch) || Boolean(filters.status) || Boolean(filters.paymentState) || Boolean(filters.startDate) || Boolean(filters.endDate)) && (
                             <Button
                               variant="outlined"
                               size="small"
                               className="invoice-empty-clear-btn"
                               onClick={() => {
                                 setSearch("");
-                                setCustomerSearch("");
-                                setCustomer(null);
                                 setFilters(initialFilters);
                               }}
                             >

@@ -44,6 +44,10 @@ public static class PaymentValidator
         @"\b(cvv|cvc|upi\s*pin|card\s*pin|atm\s*pin|otp|secret_key|private_key)\s*[:=]\s*\S+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex ValidBankNameRegex = new(
+        @"^[A-Za-z0-9\s.&'()-]+$",
+        RegexOptions.Compiled);
+
     public static bool TryParsePaymentMethod(string? methodInput, out PaymentMethod method)
     {
         method = PaymentMethod.Cash;
@@ -428,6 +432,19 @@ public static class PaymentValidator
                     return (false, "Custom payment method name must be between 2 and 64 characters.", "INVALID_CUSTOM_METHOD");
                 }
                 break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.BankName))
+        {
+            var trimmedBankName = request.BankName.Trim();
+            if (trimmedBankName.Length > 128)
+            {
+                return (false, "Bank Name cannot exceed 128 characters.", "BANK_NAME_TOO_LONG");
+            }
+            if (!ValidBankNameRegex.IsMatch(trimmedBankName))
+            {
+                return (false, "Bank Name can only contain letters, numbers, spaces, and . & ' ( ) -.", "INVALID_BANK_NAME");
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.Notes) && request.Notes.Length > 1000)

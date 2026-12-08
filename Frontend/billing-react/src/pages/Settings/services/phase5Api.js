@@ -52,10 +52,15 @@ export const discountRuleToApi = (form, update = false) => ({
   ...(update ? { status: form.status } : { code: form.code.trim().toUpperCase(), type: form.type, scope: form.scope }),
 });
 
+const DISCOUNT_RULE_NAME_PATTERN = /^[A-Za-z0-9\s\-_.%]+$/;
+
 export const validateDiscountRule = (form) => {
   const errors = {};
   for (const [key, limit] of [['name', 128], ['code', 64]]) {
     if (!form[key]?.trim() || form[key].trim().length > limit) errors[key] = `Enter ${key} (1–${limit} characters).`;
+  }
+  if (!errors.name && !DISCOUNT_RULE_NAME_PATTERN.test(form.name.trim())) {
+    errors.name = 'Rule Name can only contain letters, numbers, spaces, and - _ . %.';
   }
   if (!discountTypes[form.type] || !discountScopes[form.scope]) errors.type = 'Select a supported type and application level.';
   if (!Number.isFinite(Number(form.value)) || Number(form.value) <= 0 || (form.type === 'Percentage' && Number(form.value) > 100)) errors.value = form.type === 'Percentage' ? 'Enter a percentage greater than 0 and no more than 100.' : 'Enter a value greater than 0.';
@@ -98,11 +103,20 @@ export const discountConfigurationToApi = (form) => ({
   minimumReasonLength: Number(form.minimumReasonLength), rowVersion: form.rowVersion,
 });
 
+export const MAX_FIXED_DISCOUNT_AMOUNT = 999999999.99;
+
 export const validateDiscountConfiguration = (form) => {
   const errors = {};
   if (!validStatus(form.status)) errors.status = 'Select Active or Inactive.';
   if (!['Percentage', 'Fixed Amount', 'Fixed'].includes(form.maximumType)) errors.maximumType = 'Select a valid maximum type.';
-  if (!Number.isFinite(Number(form.maximumValue)) || Number(form.maximumValue) <= 0 || (form.maximumType === 'Percentage' && Number(form.maximumValue) > 100)) errors.maximumValue = 'Enter a valid maximum value.';
+  const maxVal = Number(form.maximumValue);
+  if (form.maximumValue === '' || form.maximumValue == null || !Number.isFinite(maxVal) || maxVal <= 0) {
+    errors.maximumValue = 'Enter a valid maximum value.';
+  } else if (form.maximumType === 'Percentage' && maxVal > 100) {
+    errors.maximumValue = 'Maximum discount percentage cannot exceed 100%.';
+  } else if (form.maximumType !== 'Percentage' && maxVal > MAX_FIXED_DISCOUNT_AMOUNT) {
+    errors.maximumValue = 'Maximum discount value cannot exceed 999,999,999.99.';
+  }
   if (form.requireOverrideReason && (!Number.isInteger(Number(form.minimumReasonLength)) || Number(form.minimumReasonLength) < 1)) errors.minimumReasonLength = 'A positive minimum reason length is required.';
   return errors;
 };
@@ -111,6 +125,7 @@ export const validateRolePermissions = (roles, maximumType = null) => roles.redu
   if (!validStatus(role.status)) errors[role.id] = 'Role status must be Active or Inactive.';
   else if (!Number.isFinite(Number(role.maximum)) || Number(role.maximum) < 0) errors[role.id] = 'Maximum must be a non-negative number.';
   else if (maximumType === 'Percentage' && role.canApply && Number(role.maximum) > 100) errors[role.id] = 'Maximum percentage cannot exceed 100%.';
+  else if (maximumType !== 'Percentage' && role.canApply && Number(role.maximum) > MAX_FIXED_DISCOUNT_AMOUNT) errors[role.id] = 'Maximum discount cannot exceed 999,999,999.99.';
   return errors;
 }, {});
 

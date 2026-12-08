@@ -230,9 +230,21 @@ public class AuthService
         {
             errors.Add("Company name is required");
         }
-        else if (request.CompanyName.Trim().Length < 2)
+        else
         {
-            errors.Add("Company name must be at least 2 characters");
+            var trimmedCompany = request.CompanyName.Trim();
+            if (trimmedCompany.Length < 2)
+            {
+                errors.Add("Company name must be at least 2 characters");
+            }
+            else if (trimmedCompany.Length > 150)
+            {
+                errors.Add("Company name cannot exceed 150 characters");
+            }
+            else if (!Regex.IsMatch(trimmedCompany, @"^[\p{L}\p{M}0-9\s\-'.,()&]+$"))
+            {
+                errors.Add("Company Name can only contain letters, numbers, spaces, hyphens, apostrophes, periods, commas, parentheses, and ampersands.");
+            }
         }
 
         // Collect Email validation errors
