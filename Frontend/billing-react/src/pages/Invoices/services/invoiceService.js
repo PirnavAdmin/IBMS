@@ -281,6 +281,13 @@ export const invoiceService = {
             "totalPaid",
             "totalOutstanding",
             "overdueAmount",
+            "issuedInvoiceCount",
+            "paidInvoiceCount",
+            "outstandingInvoiceCount",
+            "unpaidInvoiceCount",
+            "partiallyPaidInvoiceCount",
+            "dueDateInvoiceCount",
+            "recentlyIssuedInvoiceCount",
           ].every((key) => Number.isFinite(row[key])),
       )
     )

@@ -162,8 +162,15 @@ public class FakeInvoiceRepository : IInvoiceRepository
             var summary = new InvoiceSummaryDto
             {
                 TotalInvoiced = list.Sum(i => i.TotalAmount),
+                IssuedInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled"),
                 TotalPaid = list.Sum(i => i.PaidAmount),
+                PaidInvoiceCount = list.Count(i => i.Status == "Paid"),
                 TotalOutstanding = list.Sum(i => i.BalanceAmount),
+                OutstandingInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.BalanceAmount > 0),
+                UnpaidInvoiceCount = list.Count(i => i.Status == "Issued" && i.PaidAmount == 0),
+                PartiallyPaidInvoiceCount = list.Count(i => i.Status == "Partially Paid"),
+                DueDateInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.BalanceAmount > 0 && i.DueDate >= DateTime.UtcNow.Date && i.DueDate <= DateTime.UtcNow.Date.AddDays(7)),
+                RecentlyIssuedInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.InvoiceDate >= DateTime.UtcNow.Date.AddDays(-30) && i.InvoiceDate <= DateTime.UtcNow),
                 OverdueCount = list.Count(i => i.DueDate < DateTime.UtcNow && i.BalanceAmount > 0)
             };
             return Task.FromResult(new List<InvoiceSummaryDto> { summary });

@@ -49,42 +49,8 @@ export const initialFilters = {
   sortBy: "InvoiceDate",
   sortOrder: "desc",
 };
-function KpiDonut({ percent = 0, icon }) {
-  const visualPercent = percent > 0 ? Math.max(6, Math.min(100, percent)) : 0;
-  const circumference = 119.38;
-  const strokeDashoffset =
-    visualPercent === 0
-      ? circumference
-      : circumference - (visualPercent / 100) * circumference;
-
-  return (
-    <div className="invoice-kpi-donut-wrap" aria-hidden="true">
-      <svg
-        className="invoice-kpi-donut-svg"
-        viewBox="0 0 48 48"
-        width="48"
-        height="48"
-      >
-        <circle
-          className="invoice-kpi-donut-track"
-          cx="24"
-          cy="24"
-          r="19"
-        />
-        <circle
-          className="invoice-kpi-donut-progress"
-          cx="24"
-          cy="24"
-          r="19"
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          strokeOpacity={percent > 0 ? 1 : 0}
-          transform="rotate(-90 24 24)"
-        />
-      </svg>
-      <span className="invoice-kpi-donut-icon">{icon}</span>
-    </div>
-  );
+function KpiIcon({ icon }) {
+  return <span className="invoice-kpi-icon-wrap" aria-hidden="true">{icon}</span>;
 }
 
 export function InvoiceList() {
@@ -284,117 +250,35 @@ export function InvoiceList() {
           You do not have permission to view invoices.
         </Alert>
       )}
+      {user.permissions.view && summary.isError && (
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => summary.refetch()}>Retry summary</Button>}>
+          Invoice summary cards are unavailable because the summary service did not return the required invoice counts. Restart or update the billing API, then retry.
+        </Alert>
+      )}
       {user.permissions.view && !summary.isError && (() => {
         const summaryGroups = billingCurrencyGroups(summary.data || []);
         const currentGroup = summaryGroups.find((g) => g.currency === activeCurrency) || {
           currency: activeCurrency,
-          totalInvoiced: 0,
-          totalPaid: 0,
-          totalOutstanding: 0,
-          overdueAmount: 0,
-          overdueCount: 0,
-          draftCount: 0,
-          draftAmount: 0,
+          unpaidInvoiceCount: 0,
+          paidInvoiceCount: 0,
+          dueDateInvoiceCount: 0,
+          partiallyPaidInvoiceCount: 0,
+          recentlyIssuedInvoiceCount: 0,
         };
-        const totalInvoicedNum = Number(currentGroup.totalInvoiced) || 0;
-        const totalPaidNum = Number(currentGroup.totalPaid) || 0;
-        const totalOutstandingNum = Number(currentGroup.totalOutstanding) || 0;
-        const overdueAmountNum = Number(currentGroup.overdueAmount) || 0;
-        const overdueCountNum = Number(currentGroup.overdueCount) || 0;
-        const draftCountNum = Number(currentGroup.draftCount) || 0;
-        const draftAmountNum = Number(currentGroup.draftAmount) || 0;
-        const totalPortfolio = totalInvoicedNum + draftAmountNum;
-
+        const makeCountCard = (label, count, paymentState, icon, tone) => ({
+          label,
+          formattedValue: String(Number(count) || 0),
+          countText: `${Number(count) === 1 ? "invoice" : "invoices"}${label === "Due Date Invoices" ? " due within 7 days" : label === "Recently Issued" ? " issued in 30 days" : ""}`,
+          filter: { paymentState, status: "", startDate: "", endDate: "" },
+          icon,
+          tone,
+        });
         const kpiCards = [
-          {
-            label: "Total Invoiced",
-            formattedValue: money(currentGroup.totalInvoiced, currentGroup.currency),
-            paymentState: "Invoiced",
-            statusFilter: "",
-            icon: <ReceiptLongOutlined />,
-            tone: "invoice-tone-sand",
-            progress: 100,
-          },
-          {
-            label: "Total Paid",
-            formattedValue: money(currentGroup.totalPaid, currentGroup.currency),
-            paymentState: "Paid",
-            statusFilter: "",
-            icon: <CheckCircleOutline />,
-            tone: "invoice-tone-mint",
-            progress:
-              totalInvoicedNum > 0
-                ? Math.min(
-                  100,
-                  Math.max(
-                    0,
-                    Math.round((totalPaidNum / totalInvoicedNum) * 100)
-                  )
-                )
-                : totalPaidNum > 0
-                  ? 100
-                  : 0,
-          },
-          {
-            label: "Total Outstanding",
-            formattedValue: money(currentGroup.totalOutstanding, currentGroup.currency),
-            paymentState: "Outstanding",
-            statusFilter: "",
-            icon: <HourglassEmptyOutlined />,
-            tone: "invoice-tone-amber",
-            progress:
-              totalInvoicedNum > 0
-                ? Math.min(
-                  100,
-                  Math.max(
-                    0,
-                    Math.round(
-                      (totalOutstandingNum / totalInvoicedNum) * 100
-                    )
-                  )
-                )
-                : 0,
-          },
-          {
-            label: "Overdue Amount",
-            formattedValue: money(currentGroup.overdueAmount, currentGroup.currency),
-            countText: `${overdueCountNum} ${overdueCountNum === 1 ? "invoice" : "invoices"}`,
-            paymentState: "Overdue",
-            statusFilter: "",
-            icon: <WarningAmberOutlined />,
-            tone: "invoice-tone-rose",
-            progress:
-              totalInvoicedNum > 0
-                ? Math.min(
-                  100,
-                  Math.max(
-                    0,
-                    Math.round((overdueAmountNum / totalInvoicedNum) * 100)
-                  )
-                )
-                : 0,
-          },
-          {
-            label: "Draft Amount",
-            formattedValue: money(currentGroup.draftAmount, currentGroup.currency),
-            countText: `${draftCountNum} ${draftCountNum === 1 ? "invoice" : "invoices"}`,
-            paymentState: "",
-            statusFilter: "Draft",
-            icon: <DescriptionOutlined />,
-            tone: "invoice-tone-amber",
-            progress:
-              totalPortfolio > 0
-                ? Math.min(
-                  100,
-                  Math.max(
-                    0,
-                    Math.round((draftAmountNum / totalPortfolio) * 100)
-                  )
-                )
-                : draftAmountNum > 0
-                  ? 100
-                  : 0,
-          },
+          makeCountCard("Unpaid Invoices", currentGroup.unpaidInvoiceCount, "Unpaid", <HourglassEmptyOutlined />, "invoice-tone-sand"),
+          makeCountCard("Paid Invoices", currentGroup.paidInvoiceCount, "Paid", <CheckCircleOutline />, "invoice-tone-mint"),
+          makeCountCard("Due Date Invoices", currentGroup.dueDateInvoiceCount, "Due Soon", <WarningAmberOutlined />, "invoice-tone-amber"),
+          makeCountCard("Partially Paid Invoices", currentGroup.partiallyPaidInvoiceCount, "Partially Paid", <ReceiptLongOutlined />, "invoice-tone-rose"),
+          makeCountCard("Recently Issued", currentGroup.recentlyIssuedInvoiceCount, "Recently Issued", <DescriptionOutlined />, "invoice-tone-amber"),
         ];
 
         return (
@@ -411,25 +295,13 @@ export function InvoiceList() {
                   label,
                   formattedValue,
                   countText,
-                  paymentState,
-                  statusFilter,
+                  filter,
                   icon,
                   tone,
-                  progress,
                 }) => {
-                  const isActive =
-                    filters.currency === currentGroup.currency &&
-                    (label === "Total Invoiced"
-                      ? filters.paymentState === "Invoiced" && !filters.status
-                      : label === "Total Paid"
-                        ? filters.paymentState === "Paid" && !filters.status
-                        : label === "Total Outstanding"
-                          ? filters.paymentState === "Outstanding" && !filters.status
-                          : label === "Overdue Amount"
-                            ? filters.paymentState === "Overdue" && !filters.status
-                            : label === "Draft Amount"
-                              ? filters.status === "Draft" && !filters.paymentState
-                              : false);
+                  const isActive = filters.currency === currentGroup.currency &&
+                    filters.paymentState === filter.paymentState && filters.status === filter.status &&
+                    filters.startDate === filter.startDate && filters.endDate === filter.endDate;
 
                   return (
                     <button
@@ -442,14 +314,13 @@ export function InvoiceList() {
                         setFilters((previous) => ({
                           ...previous,
                           currency: currentGroup.currency,
-                          paymentState: paymentState || "",
-                          status: statusFilter || "",
+                          ...filter,
                           page: 1,
                         }))
                       }
                     >
                       <span className="invoice-kpi-label">{label}</span>
-                      <KpiDonut percent={progress} icon={icon} />
+                      <KpiIcon icon={icon} />
                       <div className="invoice-kpi-value-block">
                         <strong
                           className="invoice-kpi-value"
@@ -562,7 +433,7 @@ export function InvoiceList() {
             }}
           >
             <MenuItem value="">All payment states</MenuItem>
-            {["Invoiced", "Paid", "Partially Paid", "Unpaid", "Outstanding", "Overdue"].map(
+            {["Invoiced", "Paid", "Partially Paid", "Unpaid", "Outstanding", "Overdue", "Due Soon", "Recently Issued"].map(
               (state) => (
                 <MenuItem key={state} value={state}>
                   {state}

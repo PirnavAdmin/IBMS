@@ -220,6 +220,18 @@ public class InvoiceRepository : IInvoiceRepository
                 query = query.Where(i => i.BalanceAmount > 0 && (i.Status == "Issued" || i.Status == "Partially Paid" || i.Status == "Overdue"));
             else if (pState == "overdue")
                 query = query.Where(i => i.Status == "Overdue" || (i.BalanceAmount > 0 && i.DueDate < DateTime.UtcNow.Date));
+            else if (pState == "due soon")
+            {
+                var today = DateTime.UtcNow.Date;
+                var dueSoonEndDate = today.AddDays(7);
+                query = query.Where(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.BalanceAmount > 0 && i.DueDate >= today && i.DueDate <= dueSoonEndDate);
+            }
+            else if (pState == "recently issued")
+            {
+                var recentEndDate = DateTime.UtcNow;
+                var recentStartDate = DateTime.UtcNow.Date.AddDays(-30);
+                query = query.Where(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.InvoiceDate >= recentStartDate && i.InvoiceDate <= recentEndDate);
+            }
         }
 
         if (filter.MinOutstandingAmount.HasValue)
@@ -254,6 +266,10 @@ public class InvoiceRepository : IInvoiceRepository
 
     public async Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, CancellationToken cancellationToken = default)
     {
+        var today = DateTime.UtcNow.Date;
+        var recentStartDate = today.AddDays(-30);
+        var recentEndDate = DateTime.UtcNow;
+        var dueSoonEndDate = today.AddDays(7);
         var baseQuery = _dbContext.Invoices
             .Include(i => i.Customer)
             .AsNoTracking()
@@ -265,8 +281,15 @@ public class InvoiceRepository : IInvoiceRepository
             {
                 Currency = g.Key,
                 TotalInvoiced = g.Sum(i => i.Status != "Draft" ? i.TotalAmount : 0),
+                IssuedInvoiceCount = g.Count(i => i.Status != "Draft"),
                 TotalPaid = g.Sum(i => i.PaidAmount),
+                PaidInvoiceCount = g.Count(i => i.Status == "Paid"),
                 TotalOutstanding = g.Sum(i => i.Status != "Draft" ? i.BalanceAmount : 0),
+                OutstandingInvoiceCount = g.Count(i => i.Status != "Draft" && i.BalanceAmount > 0),
+                UnpaidInvoiceCount = g.Count(i => i.Status == "Issued" && i.PaidAmount == 0),
+                PartiallyPaidInvoiceCount = g.Count(i => i.Status == "Partially Paid"),
+                DueDateInvoiceCount = g.Count(i => i.Status != "Draft" && i.BalanceAmount > 0 && i.DueDate >= today && i.DueDate <= dueSoonEndDate),
+                RecentlyIssuedInvoiceCount = g.Count(i => i.Status != "Draft" && i.InvoiceDate >= recentStartDate && i.InvoiceDate <= recentEndDate),
                 OverdueAmount = g.Sum(i => (i.Status == "Overdue" || (i.BalanceAmount > 0 && i.DueDate < DateTime.UtcNow.Date)) ? i.BalanceAmount : 0),
                 OverdueCount = g.Count(i => i.Status == "Overdue" || (i.BalanceAmount > 0 && i.DueDate < DateTime.UtcNow.Date)),
                 DraftCount = g.Count(i => i.Status == "Draft"),

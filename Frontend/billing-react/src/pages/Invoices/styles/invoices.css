@@ -681,6 +681,22 @@
   font-size: 20px;
 }
 
+.invoice-kpi-icon-wrap {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 8px auto 6px;
+  flex-shrink: 0;
+  border: 3px solid var(--kpi-accent, var(--primary));
+  border-radius: 50%;
+  color: var(--kpi-accent, var(--primary));
+  box-sizing: border-box;
+}
+
+.invoice-kpi-icon-wrap .MuiSvgIcon-root { font-size: 21px; }
+
 .invoice-kpi-value-block {
   width: 100%;
   display: grid;
