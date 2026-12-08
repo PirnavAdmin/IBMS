@@ -16,6 +16,7 @@ import { DiscountRules } from '../src/pages/Settings/DiscountRules';
 import { validateDiscountRule } from '../src/pages/Settings/services/phase5Api';
 import { ChargesConfiguration } from '../src/pages/Settings/ChargesConfiguration';
 import { BrandingSettings } from '../src/pages/InvoiceTemplates/InvoiceTemplates';
+import { validateTemplateName } from '../src/pages/InvoiceTemplates/templateValidation';
 
 function setInputValue(el, value) {
   const proto = el.ownerDocument?.defaultView?.HTMLInputElement?.prototype || globalThis.HTMLInputElement?.prototype;
@@ -939,6 +940,15 @@ test('ChargesConfiguration highlights Charge Code and shows message on duplicate
     host.remove();
     localStorage.clear();
   }
+});
+
+test('InvoiceTemplates validateTemplateName rejects unsupported special characters', () => {
+  assert.equal(validateTemplateName('Standard Invoice 07-12-2026'), '');
+  assert.equal(validateTemplateName('Corporate (V1.2) & Co.'), '');
+  assert.match(
+    validateTemplateName('Standard Invoice@$%^ 07-12-2026'),
+    /Template name can only contain letters, numbers, spaces/i,
+  );
 });
 
 test('ChargesConfiguration Add Charge dialog omits Minimum Invoice Amount, Maximum Charge Amount and Tax Category', async () => {
