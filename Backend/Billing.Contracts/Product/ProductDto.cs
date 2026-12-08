@@ -35,5 +35,11 @@ public class ProductDto
     public string? RowVersion { get; set; }
     public decimal? DefaultTaxAmount { get; set; }
     public decimal? DefaultFinalPrice { get; set; }
+    public List<ServicePricingPlanDto> PricingPlans { get; set; } = new();
+    public decimal? WeeklyPrice { get; set; }
+    public decimal? MonthlyPrice { get; set; }
+    public decimal? QuarterlyPrice { get; set; }
+    public decimal? HalfYearlyPrice { get; set; }
+    public decimal? YearlyPrice { get; set; }
 }
 

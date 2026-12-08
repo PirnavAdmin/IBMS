@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
+using Billing.Contracts.Currency;
 using Billing.Domain.Entities;
 
 namespace Billing.Application.Services;
@@ -73,11 +74,16 @@ public class CustomerService : ICustomerService
 
     private readonly ICustomerRepository _customerRepository;
     private readonly IOutboxService? _outboxService;
+    private readonly ICurrencyService? _currencyService;
 
-    public CustomerService(ICustomerRepository customerRepository, IOutboxService? outboxService = null)
+    public CustomerService(
+        ICustomerRepository customerRepository,
+        IOutboxService? outboxService = null,
+        ICurrencyService? currencyService = null)
     {
         _customerRepository = customerRepository;
         _outboxService = outboxService;
+        _currencyService = currencyService;
     }
 
     public async Task<ApiResponse<CustomerDto>> CreateCustomerAsync(CreateCustomerRequest request, int tenantId)
@@ -119,6 +125,14 @@ public class CustomerService : ICustomerService
             return ApiResponse<CustomerDto>.Fail("Customer code conflict", $"Customer with code '{customerCode}' already exists for this tenant.");
         }
 
+        var defaultCurrency = _currencyService != null
+            ? await _currencyService.ResolveBaseCurrencyAsync(tenantId)
+            : "INR";
+
+        var resolvedCurrency = string.IsNullOrWhiteSpace(request.Currency)
+            ? defaultCurrency
+            : CurrencyCatalog.Normalize(request.Currency, defaultCurrency);
+
         var customer = new Customer
         {
             TenantId = tenantId,
@@ -146,7 +160,7 @@ public class CustomerService : ICustomerService
             Country = string.IsNullOrWhiteSpace(request.Country) ? null : request.Country.Trim(),
             Website = string.IsNullOrWhiteSpace(request.Website) ? null : request.Website.Trim(),
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-            Currency = string.IsNullOrWhiteSpace(request.Currency) ? "INR" : request.Currency.Trim().ToUpperInvariant(),
+            Currency = resolvedCurrency,
             PaymentTerms = string.IsNullOrWhiteSpace(request.PaymentTerms) ? null : request.PaymentTerms.Trim(),
             Status = "Active",
             IsActive = true,
@@ -761,7 +775,17 @@ public class CustomerService : ICustomerService
             }
         }
         if (request.Notes?.Length > 1000) errors.Add("Notes must not exceed 1000 characters.");
-        if (request.Currency?.Length > 10) errors.Add("Currency code must not exceed 10 characters.");
+        if (!string.IsNullOrWhiteSpace(request.Currency))
+        {
+            if (request.Currency.Trim().Length > 10)
+            {
+                errors.Add("Currency code must not exceed 10 characters.");
+            }
+            else if (!CurrencyCatalog.IsSupported(request.Currency))
+            {
+                errors.Add($"Unsupported currency code '{request.Currency}'.");
+            }
+        }
         if (request.PaymentTerms?.Length > 64) errors.Add("Payment terms must not exceed 64 characters.");
 
         return errors;
@@ -898,7 +922,17 @@ public class CustomerService : ICustomerService
             }
         }
         if (request.Notes?.Length > 1000) errors.Add("Notes must not exceed 1000 characters.");
-        if (request.Currency?.Length > 10) errors.Add("Currency code must not exceed 10 characters.");
+        if (!string.IsNullOrWhiteSpace(request.Currency))
+        {
+            if (request.Currency.Trim().Length > 10)
+            {
+                errors.Add("Currency code must not exceed 10 characters.");
+            }
+            else if (!CurrencyCatalog.IsSupported(request.Currency))
+            {
+                errors.Add($"Unsupported currency code '{request.Currency}'.");
+            }
+        }
         if (request.PaymentTerms?.Length > 64) errors.Add("Payment terms must not exceed 64 characters.");
 
         return errors;
@@ -963,5 +997,63 @@ public class CustomerService : ICustomerService
 
         var nextCode = await _customerRepository.GetNextCustomerCodeAsync(tenantId, "CUST-");
         return ApiResponse<string>.Ok(nextCode, "Next customer code generated successfully.");
+    }
+
+    public async Task<ApiResponse<CustomerCurrencyDto>> GetCustomerCurrencyAsync(int id, int? tenantId)
+    {
+        if (id <= 0)
+            return ApiResponse<CustomerCurrencyDto>.Fail("Invalid customer identifier", "Customer ID must be greater than zero.");
+
+        var customer = await _customerRepository.GetByIdAsync(id, tenantId);
+        if (customer == null)
+            return ApiResponse<CustomerCurrencyDto>.Fail("Customer not found", $"Customer with ID {id} was not found.");
+
+        var effectiveTenantId = tenantId ?? customer.TenantId;
+        var baseCurrency = _currencyService != null
+            ? await _currencyService.ResolveBaseCurrencyAsync(effectiveTenantId)
+            : "INR";
+
+        var preferred = string.IsNullOrWhiteSpace(customer.Currency)
+            ? baseCurrency
+            : CurrencyCatalog.Normalize(customer.Currency, baseCurrency);
+
+        decimal? rate = null;
+        string? provider = null;
+        DateTime? timestamp = null;
+
+        if (_currencyService != null)
+        {
+            var rateResult = await _currencyService.GetExchangeRateAsync(effectiveTenantId, baseCurrency, preferred);
+            if (rateResult.Success && rateResult.Data != null)
+            {
+                rate = rateResult.Data.Rate;
+                provider = rateResult.Data.Provider;
+                timestamp = rateResult.Data.LastUpdatedAtUtc;
+            }
+            else if (string.Equals(baseCurrency, preferred, StringComparison.OrdinalIgnoreCase))
+            {
+                rate = 1m;
+                provider = "Identity";
+                timestamp = DateTime.UtcNow;
+            }
+        }
+        else if (string.Equals(baseCurrency, preferred, StringComparison.OrdinalIgnoreCase))
+        {
+            rate = 1m;
+            provider = "Identity";
+            timestamp = DateTime.UtcNow;
+        }
+
+        return ApiResponse<CustomerCurrencyDto>.Ok(new CustomerCurrencyDto
+        {
+            CustomerId = customer.Id,
+            PreferredCurrencyCode = preferred,
+            CompanyBaseCurrencyCode = baseCurrency,
+            Symbol = CurrencyCatalog.GetSymbol(preferred),
+            DecimalPlaces = CurrencyCatalog.GetDecimalPlaces(preferred),
+            CurrentExchangeRate = rate,
+            ExchangeRateProvider = provider,
+            ExchangeRateTimestamp = timestamp
+        });
     }
 }

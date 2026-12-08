@@ -1,4 +1,46 @@
-export const currency = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value || 0));
+const ZERO_DECIMALS = new Set(['JPY', 'KRW', 'VND']);
+const THREE_DECIMALS = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND']);
+
+export const currencyDecimals = code => {
+  const norm = String(code || 'INR').trim().toUpperCase();
+  if (ZERO_DECIMALS.has(norm)) return 0;
+  if (THREE_DECIMALS.has(norm)) return 3;
+  return 2;
+};
+
+export const currency = (value, currencyCode = 'INR') => {
+  const code = String(currencyCode || 'INR').trim().toUpperCase();
+  const dec = currencyDecimals(code);
+  try {
+    return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: dec,
+      maximumFractionDigits: dec,
+    }).format(Number(value || 0));
+  } catch {
+    return `${code} ${Number(value || 0).toFixed(dec)}`;
+  }
+};
+
+export const currencySymbol = code => {
+  const norm = String(code || 'INR').trim().toUpperCase();
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency: norm, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0)
+      .find(part => part.type === 'currency')?.value || norm;
+  } catch {
+    return norm;
+  }
+};
+
+export const convertMoneyValue = (value, exchangeRate = 1, targetCurrency = 'INR') => {
+  const rate = Number(exchangeRate || 1);
+  if (!Number.isFinite(rate) || rate <= 0) return Number(value || 0);
+  const dec = currencyDecimals(targetCurrency);
+  const factor = 10 ** dec;
+  return Math.round(Number(value || 0) * rate * factor) / factor;
+};
 
 // UI preview only: the backend will be authoritative once quotation APIs are integrated.
 export function lineTotals(item) {

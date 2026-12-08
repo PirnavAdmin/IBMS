@@ -82,4 +82,21 @@ public class UpdateProductRequest
     public string Status { get; set; } = "Active";
 
     public string? RowVersion { get; set; }
+
+    public List<ServicePricingPlanRequest>? PricingPlans { get; set; }
+
+    [Range(0.00, 999999999.99, ErrorMessage = "Weekly price must be a non-negative number.")]
+    public decimal? WeeklyPrice { get; set; }
+
+    [Range(0.00, 999999999.99, ErrorMessage = "Monthly price must be a non-negative number.")]
+    public decimal? MonthlyPrice { get; set; }
+
+    [Range(0.00, 999999999.99, ErrorMessage = "Quarterly price must be a non-negative number.")]
+    public decimal? QuarterlyPrice { get; set; }
+
+    [Range(0.00, 999999999.99, ErrorMessage = "Half-yearly price must be a non-negative number.")]
+    public decimal? HalfYearlyPrice { get; set; }
+
+    [Range(0.00, 999999999.99, ErrorMessage = "Yearly price must be a non-negative number.")]
+    public decimal? YearlyPrice { get; set; }
 }

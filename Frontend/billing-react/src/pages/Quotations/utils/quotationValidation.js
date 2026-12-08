@@ -21,6 +21,10 @@ export function validateQuotation(form, customers) {
     if (!Number.isFinite(discount) || discount < 0 || (item.discountType === 'percentage' ? discount > 100 : discount > Number(item.quantity) * Number(item.unitPrice))) errors[key] = 'Discount cannot exceed the item amount (or 100%).';
     if (!Number.isFinite(Number(item.taxRate)) || Number(item.taxRate) < 0 || Number(item.taxRate) > 100) errors[key] = 'Tax rate must be between 0 and 100.';
     if (item.hsnSac && !/^[0-9]{4,8}$/.test(String(item.hsnSac).trim())) errors[key] = 'HSN/SAC must be 4 to 8 digits.';
+    if (item.billingCycle === 'Custom') {
+      const days = Number(item.customDurationDays);
+      if (!Number.isInteger(days) || days <= 0 || days > 36500) errors[key] = 'Custom service duration in days must be a whole number of 1 or more.';
+    }
   });
   for (const [field, max] of [['reference', 128], ['notes', 2000], ['termsAndConditions', 4000]]) if ((form[field] || '').length > max) errors[field] = `${field}: maximum ${max} characters allowed.`;
 

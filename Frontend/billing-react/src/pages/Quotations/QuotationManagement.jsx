@@ -163,6 +163,7 @@ export function QuotationManagement() {
     const refreshWhenVisible=()=>{
       if(document.visibilityState==='visible')void refreshQuotes();
     };
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
     window.addEventListener('focus',refreshWhenVisible);
     document.addEventListener('visibilitychange',refreshWhenVisible);
     const interval=window.setInterval(refreshQuotes,30000);

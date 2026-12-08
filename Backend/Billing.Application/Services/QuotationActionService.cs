@@ -153,7 +153,30 @@ public class QuotationActionService : IQuotationActionService
             return ApiResponse<bool>.Fail("Customer does not have a valid email address.");
 
         var tenant = quotation.Tenant ?? (_tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId) : null);
-        var currency = string.IsNullOrWhiteSpace(customer.Currency) ? "INR" : customer.Currency.Trim().ToUpperInvariant();
+        var baseCurrency = tenant?.GetBaseCurrency() ?? (string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) ? "INR" : quotation.BaseCurrencyCode.Trim().ToUpperInvariant());
+        var currency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : (!string.IsNullOrWhiteSpace(customer.Currency) ? customer.Currency.Trim().ToUpperInvariant() : baseCurrency);
+
+        if (string.IsNullOrWhiteSpace(quotation.CurrencyCode))
+        {
+            quotation.BaseCurrencyCode = baseCurrency;
+            quotation.CurrencyCode = currency;
+            if (quotation.ExchangeRate <= 0m) quotation.ExchangeRate = 1m;
+            if (quotation.ConvertedTotalAmount == 0m && quotation.TotalAmount > 0m)
+            {
+                quotation.ConvertedSubtotal = quotation.Subtotal;
+                quotation.ConvertedDiscountAmount = quotation.DiscountAmount;
+                quotation.ConvertedTaxAmount = quotation.TaxAmount;
+                quotation.ConvertedChargesAmount = quotation.ChargesAmount;
+                quotation.ConvertedTotalAmount = quotation.TotalAmount;
+            }
+            if (quotation.ExchangeRateTimestamp == null)
+            {
+                quotation.ExchangeRateTimestamp = DateTime.UtcNow;
+                quotation.ExchangeRateProvider ??= string.Equals(baseCurrency, currency, StringComparison.OrdinalIgnoreCase) ? "Identity" : "Snapshot";
+            }
+        }
         var subject = $"Quotation {quotation.QuoteNumber}";
 
         if (string.IsNullOrWhiteSpace(quotation.PublicActionToken))
@@ -355,6 +378,16 @@ public class QuotationActionService : IQuotationActionService
         var approveLink = $"{Billing.Application.Common.AppUrlResolver.GetApiBaseUrl()}/api/v1/quotations/public/decision?token={actionToken}&action=approve&tenantId={quotation.TenantId}";
         var declineLink = $"{Billing.Application.Common.AppUrlResolver.GetApiBaseUrl()}/api/v1/quotations/public/decision?token={actionToken}&action=decline&tenantId={quotation.TenantId}";
 
+        var currencySymbol = CurrencyCatalog.GetSymbol(currency);
+        var decFmt = $"N{CurrencyCatalog.GetDecimalPlaces(currency)}";
+        var fxNoteHtml = !string.Equals(quotation.BaseCurrencyCode, currency, StringComparison.OrdinalIgnoreCase) && quotation.ExchangeRate > 0m
+            ? $@"
+          <tr>
+            <td style=""padding:4px 0;color:#666666;"">Currency / Exchange Rate:</td>
+            <td style=""padding:4px 0;text-align:right;font-weight:600;color:#222222;"">1 {System.Net.WebUtility.HtmlEncode(quotation.BaseCurrencyCode)} = {quotation.ExchangeRate:0.######} {System.Net.WebUtility.HtmlEncode(currency)}</td>
+          </tr>"
+            : string.Empty;
+
         var sb = new System.Text.StringBuilder();
         sb.Append(@"<!DOCTYPE html>
 <html>
@@ -401,7 +434,7 @@ public class QuotationActionService : IQuotationActionService
           <tr>
             <td style=""padding:4px 0;color:#666666;"">Valid Until:</td>
             <td style=""padding:4px 0;text-align:right;font-weight:600;color:#C4693A;"">").Append(quotation.ValidUntil.ToString("dd-MM-yyyy")).Append(@"</td>
-          </tr>
+          </tr>").Append(fxNoteHtml).Append(@"
         </table>
       </div>
 
@@ -427,8 +460,8 @@ public class QuotationActionService : IQuotationActionService
             <tr style=""background:{rowBg};"">
               <td style=""padding:8px 10px;border-bottom:1px solid #E8DDD5;color:#222222;""><strong>{System.Net.WebUtility.HtmlEncode(item.Description)}</strong></td>
               <td style=""padding:8px 10px;text-align:center;border-bottom:1px solid #E8DDD5;color:#222222;"">{item.Quantity:0.####}</td>
-              <td style=""padding:8px 10px;text-align:right;border-bottom:1px solid #E8DDD5;color:#222222;"">{item.UnitPrice:0.00}</td>
-              <td style=""padding:8px 10px;text-align:right;border-bottom:1px solid #E8DDD5;font-weight:600;color:#222222;"">{item.TotalAmount:0.00} {currency}</td>
+              <td style=""padding:8px 10px;text-align:right;border-bottom:1px solid #E8DDD5;color:#222222;"">{currencySymbol}{item.UnitPrice.ToString(decFmt)}</td>
+              <td style=""padding:8px 10px;text-align:right;border-bottom:1px solid #E8DDD5;font-weight:600;color:#222222;"">{currencySymbol}{item.TotalAmount.ToString(decFmt)} {currency}</td>
             </tr>");
             itemIdx++;
         }
@@ -443,7 +476,7 @@ public class QuotationActionService : IQuotationActionService
         <table style=""width:100%;max-width:300px;margin-left:auto;border-collapse:collapse;font-size:13px;"">
           <tr>
             <td style=""padding:4px 8px;color:#666666;"">Subtotal:</td>
-            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(quotation.Subtotal.ToString("0.00")).Append(" ").Append(currency).Append(@"</td>
+            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(currencySymbol).Append(quotation.Subtotal.ToString(decFmt)).Append(" ").Append(currency).Append(@"</td>
           </tr>");
 
         if (quotation.DiscountAmount > 0)
@@ -451,7 +484,7 @@ public class QuotationActionService : IQuotationActionService
             sb.Append(@"
           <tr>
             <td style=""padding:4px 8px;color:#666666;"">Discount:</td>
-            <td style=""padding:4px 8px;text-align:right;font-weight:500;color:#C0392B;"">-").Append(quotation.DiscountAmount.ToString("0.00")).Append(" ").Append(currency).Append(@"</td>
+            <td style=""padding:4px 8px;text-align:right;font-weight:500;color:#C0392B;"">-").Append(currencySymbol).Append(quotation.DiscountAmount.ToString(decFmt)).Append(" ").Append(currency).Append(@"</td>
           </tr>");
         }
 
@@ -460,7 +493,7 @@ public class QuotationActionService : IQuotationActionService
             sb.Append(@"
           <tr>
             <td style=""padding:4px 8px;color:#666666;"">Tax:</td>
-            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(quotation.TaxAmount.ToString("0.00")).Append(" ").Append(currency).Append(@"</td>
+            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(currencySymbol).Append(quotation.TaxAmount.ToString(decFmt)).Append(" ").Append(currency).Append(@"</td>
           </tr>");
         }
 
@@ -469,14 +502,14 @@ public class QuotationActionService : IQuotationActionService
             sb.Append(@"
           <tr>
             <td style=""padding:4px 8px;color:#666666;"">Charges:</td>
-            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(quotation.ChargesAmount.ToString("0.00")).Append(" ").Append(currency).Append(@"</td>
+            <td style=""padding:4px 8px;text-align:right;font-weight:500;"">").Append(currencySymbol).Append(quotation.ChargesAmount.ToString(decFmt)).Append(" ").Append(currency).Append(@"</td>
           </tr>");
         }
 
         sb.Append(@"
           <tr style=""background:#F3E7D7;font-size:14px;font-weight:700;color:#5A2508;"">
             <td style=""padding:8px 10px;border-top:1.5px solid #C4693A;border-bottom:1.5px solid #C4693A;"">Total:</td>
-            <td style=""padding:8px 10px;text-align:right;border-top:1.5px solid #C4693A;border-bottom:1.5px solid #C4693A;"">Total: ").Append(quotation.TotalAmount.ToString("0.00")).Append(" ").Append(currency).Append(@"</td>
+            <td style=""padding:8px 10px;text-align:right;border-top:1.5px solid #C4693A;border-bottom:1.5px solid #C4693A;"">Total: ").Append(currencySymbol).Append(quotation.TotalAmount.ToString(decFmt)).Append(" ").Append(currency).Append(@"</td>
           </tr>
         </table>
       </div>");
@@ -581,7 +614,7 @@ public class QuotationActionService : IQuotationActionService
                 CustomerId = quotation.CustomerId,
                 CustomerName = quotation.Customer?.Name ?? quotation.Customer?.CompanyName,
                 TotalAmount = quotation.TotalAmount,
-                Currency = string.IsNullOrWhiteSpace(quotation.Customer?.Currency) ? "INR" : quotation.Customer.Currency.Trim().ToUpperInvariant(),
+                Currency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode) ? quotation.CurrencyCode.Trim().ToUpperInvariant() : (string.IsNullOrWhiteSpace(quotation.Customer?.Currency) ? "INR" : quotation.Customer.Currency.Trim().ToUpperInvariant()),
                 ApprovedBy = approverId,
                 ApprovedAtUtc = DateTime.UtcNow
             });
@@ -601,6 +634,9 @@ public class QuotationActionService : IQuotationActionService
 
         if (quotation.Status == QuotationStatus.Converted)
             return ApiResponse<bool>.Fail("Converted quotes cannot be cancelled.");
+
+        if (quotation.Status == QuotationStatus.Declined)
+            return ApiResponse<bool>.Fail("Declined quotations cannot be cancelled.", errorCode: "ALREADY_DECLINED");
 
         if (quotation.Status == QuotationStatus.Cancelled)
             return ApiResponse<bool>.Fail("Quotation is already cancelled.", errorCode: "ALREADY_CANCELLED");
@@ -639,6 +675,13 @@ public class QuotationActionService : IQuotationActionService
                 return ApiResponse<int>.Fail("Not found");
             }
 
+            if (quotation.Status == QuotationStatus.Declined ||
+                string.Equals(quotation.CustomerDecision, "Declined", StringComparison.OrdinalIgnoreCase))
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                return ApiResponse<int>.Fail("Declined quotations cannot be converted to invoices.");
+            }
+
             if (quotation.Status != QuotationStatus.Approved)
             {
                 await _unitOfWork.RollbackTransactionAsync();
@@ -660,14 +703,43 @@ public class QuotationActionService : IQuotationActionService
                 return ApiResponse<int>.Fail("Failed to generate invoice number.");
             }
 
+            var invoiceCurrency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+                ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+                : (!string.IsNullOrWhiteSpace(quotation.Customer?.Currency)
+                    ? quotation.Customer.Currency.Trim().ToUpperInvariant()
+                    : "INR");
+
+            var baseCurrency = !string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode)
+                ? quotation.BaseCurrencyCode.Trim().ToUpperInvariant()
+                : "INR";
+
+            var exchangeRate = quotation.ExchangeRate > 0m ? quotation.ExchangeRate : 1m;
+            var convertedSubtotal = quotation.ConvertedSubtotal > 0m ? quotation.ConvertedSubtotal : quotation.Subtotal;
+            var convertedDiscount = quotation.ConvertedDiscountAmount > 0m ? quotation.ConvertedDiscountAmount : quotation.DiscountAmount;
+            var convertedTax = quotation.ConvertedTaxAmount > 0m ? quotation.ConvertedTaxAmount : quotation.TaxAmount;
+            var convertedCharges = quotation.ConvertedChargesAmount > 0m ? quotation.ConvertedChargesAmount : quotation.ChargesAmount;
+            var convertedTotal = quotation.ConvertedTotalAmount > 0m ? quotation.ConvertedTotalAmount : quotation.TotalAmount;
+
             var invoice = new Invoice
             {
                 TenantId = tenantId,
                 InvoiceNumber = numResp.Data!.GeneratedNumber,
                 CustomerId = quotation.CustomerId,
-                Currency = !string.IsNullOrWhiteSpace(quotation.Customer?.Currency)
-                    ? quotation.Customer.Currency.Trim().ToUpperInvariant()
-                    : "INR",
+                Currency = invoiceCurrency,
+                BaseCurrencyCode = baseCurrency,
+                ExchangeRate = exchangeRate,
+                ExchangeRateProvider = quotation.ExchangeRateProvider,
+                ExchangeRateTimestamp = quotation.ExchangeRateTimestamp,
+                OriginalSubtotal = quotation.OriginalSubtotal > 0m || string.Equals(baseCurrency, invoiceCurrency, StringComparison.OrdinalIgnoreCase) ? quotation.OriginalSubtotal : quotation.Subtotal,
+                ConvertedSubtotal = convertedSubtotal,
+                OriginalDiscountAmount = quotation.OriginalDiscountAmount,
+                ConvertedDiscountAmount = convertedDiscount,
+                OriginalTaxAmount = quotation.OriginalTaxAmount,
+                ConvertedTaxAmount = convertedTax,
+                OriginalChargesAmount = quotation.OriginalChargesAmount,
+                ConvertedChargesAmount = convertedCharges,
+                OriginalTotalAmount = quotation.OriginalTotalAmount > 0m || string.Equals(baseCurrency, invoiceCurrency, StringComparison.OrdinalIgnoreCase) ? quotation.OriginalTotalAmount : quotation.TotalAmount,
+                ConvertedTotalAmount = convertedTotal,
                 InvoiceDate = DateTime.UtcNow,
                 DueDate = quotation.ValidUntil > DateTime.UtcNow ? quotation.ValidUntil : DateTime.UtcNow.AddDays(30),
                 Reference = quotation.QuoteNumber,
@@ -696,7 +768,14 @@ public class QuotationActionService : IQuotationActionService
                     TaxRate = i.TaxRate,
                     TaxAmount = i.TaxAmount,
                     TotalAmount = i.TotalAmount,
+                    OriginalUnitPrice = i.OriginalUnitPrice > 0m || string.Equals(baseCurrency, invoiceCurrency, StringComparison.OrdinalIgnoreCase) ? i.OriginalUnitPrice : i.UnitPrice,
+                    OriginalDiscountAmount = i.OriginalDiscountAmount,
+                    OriginalTaxAmount = i.OriginalTaxAmount,
+                    OriginalTotalAmount = i.OriginalTotalAmount > 0m || string.Equals(baseCurrency, invoiceCurrency, StringComparison.OrdinalIgnoreCase) ? i.OriginalTotalAmount : i.TotalAmount,
                     HSNSAC = i.HSNSAC,
+                    BillingCycle = i.BillingCycle,
+                    ServicePlanId = i.ServicePlanId,
+                    CustomDurationDays = i.CustomDurationDays,
                     SortOrder = index + 1
                 }).ToList()
             };
@@ -762,19 +841,17 @@ public class QuotationActionService : IQuotationActionService
         if (error != null) return error;
         if (alreadyRecorded != null) return alreadyRecorded;
 
-        return ApiResponse<QuotationPublicDecisionResult>.Ok(new QuotationPublicDecisionResult
-        {
-            IsAlreadyRecorded = false,
-            Decision = isApproved ? "Approve" : "Decline",
-            QuoteNumber = quotation!.QuoteNumber,
-            TotalAmount = quotation.TotalAmount,
-            Currency = currency,
-            CustomerName = quotation.Customer?.Name ?? "Valued Customer",
-            CompanyName = companyName,
-            Message = isApproved
-                ? $"Please confirm that you want to approve quotation {quotation.QuoteNumber}."
-                : $"Please confirm that you want to decline quotation {quotation.QuoteNumber}."
-        }, "Confirmation required.");
+        return ApiResponse<QuotationPublicDecisionResult>.Ok(BuildPublicDecisionDto(
+            quotation!,
+            companyName,
+            currency,
+            isApproved ? "Approve" : "Decline",
+            isAlreadyRecorded: false,
+            existingDecision: null,
+            respondedAtUtc: null,
+            message: isApproved
+                ? $"Please confirm that you want to approve quotation {quotation!.QuoteNumber}."
+                : $"Please confirm that you want to decline quotation {quotation!.QuoteNumber}."), "Confirmation required.");
     }
 
     public async Task<ApiResponse<QuotationPublicDecisionResult>> ProcessCustomerDecisionAsync(string token, string action, int tenantId)
@@ -799,7 +876,7 @@ public class QuotationActionService : IQuotationActionService
         }
         else
         {
-            quotation.Status = QuotationStatus.Cancelled;
+            quotation.Status = QuotationStatus.Declined;
             quotation.Notes = string.IsNullOrWhiteSpace(quotation.Notes)
                 ? $"Declined by customer via email link on {now:yyyy-MM-dd HH:mm:ss} UTC."
                 : $"{quotation.Notes}\nDeclined by customer via email link on {now:yyyy-MM-dd HH:mm:ss} UTC.";
@@ -838,14 +915,14 @@ public class QuotationActionService : IQuotationActionService
         {
             try
             {
-                await _outboxService.PublishEventAsync(tenantId, isApproved ? "quotation.approved" : "quotation.cancelled", new
+                await _outboxService.PublishEventAsync(tenantId, isApproved ? "quotation.approved" : "quotation.declined", new
                 {
                     QuotationId = quotation.Id,
                     QuoteNumber = quotation.QuoteNumber,
                     CustomerId = quotation.CustomerId,
                     CustomerName = quotation.Customer?.Name ?? quotation.Customer?.CompanyName,
                     TotalAmount = quotation.TotalAmount,
-                    Currency = string.IsNullOrWhiteSpace(quotation.Customer?.Currency) ? "INR" : quotation.Customer.Currency.Trim().ToUpperInvariant(),
+                    Currency = currency,
                     Decision = decisionText,
                     RespondedAtUtc = now
                 });
@@ -880,20 +957,17 @@ public class QuotationActionService : IQuotationActionService
             catch {}
         }
 
-        return ApiResponse<QuotationPublicDecisionResult>.Ok(new QuotationPublicDecisionResult
-        {
-            IsAlreadyRecorded = false,
-            Decision = decisionText,
-            RespondedAtUtc = now,
-            QuoteNumber = quotation.QuoteNumber,
-            TotalAmount = quotation.TotalAmount,
-            Currency = currency,
-            CustomerName = quotation.Customer?.Name ?? "Valued Customer",
-            CompanyName = companyName,
-            Message = isApproved
+        return ApiResponse<QuotationPublicDecisionResult>.Ok(BuildPublicDecisionDto(
+            quotation,
+            companyName,
+            currency,
+            decisionText,
+            isAlreadyRecorded: false,
+            existingDecision: null,
+            respondedAtUtc: now,
+            message: isApproved
                 ? "Your quotation has been successfully approved! Our billing team has been notified and will proceed with your tax invoice."
-                : "Your decision to decline this quotation has been recorded. Our team has been notified."
-        }, $"Quotation successfully {decisionText.ToLowerInvariant()}.");
+                : "Your decision to decline this quotation has been recorded. Our team has been notified."), $"Quotation successfully {decisionText.ToLowerInvariant()}.");
     }
 
     private async Task<(
@@ -932,7 +1006,9 @@ public class QuotationActionService : IQuotationActionService
 
         var tenant = quotation.Tenant ?? (_tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId) : null);
         var companyName = tenant?.Name ?? "Billing Team";
-        var currency = string.IsNullOrWhiteSpace(quotation.Customer?.Currency) ? "INR" : quotation.Customer.Currency.Trim().ToUpperInvariant();
+        var currency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : (string.IsNullOrWhiteSpace(quotation.Customer?.Currency) ? "INR" : quotation.Customer.Currency.Trim().ToUpperInvariant());
 
         // 2. Strict Single-Use / Invalidation Enforcement
         // If CustomerRespondedAtUtc is set or Status is no longer Sent, the links are locked!
@@ -940,27 +1016,80 @@ public class QuotationActionService : IQuotationActionService
         {
             var existingDecision = !string.IsNullOrWhiteSpace(quotation.CustomerDecision)
                 ? quotation.CustomerDecision
-                : (quotation.Status == QuotationStatus.Approved ? "Approved" : (quotation.Status == QuotationStatus.Cancelled ? "Declined" : quotation.Status.ToString()));
+                : (quotation.Status == QuotationStatus.Approved ? "Approved" : (quotation.Status == QuotationStatus.Declined || quotation.Status == QuotationStatus.Cancelled ? "Declined" : quotation.Status.ToString()));
 
             var respondedAt = quotation.CustomerRespondedAtUtc ?? quotation.UpdatedAtUtc ?? DateTime.UtcNow;
 
-            var alreadyRecorded = ApiResponse<QuotationPublicDecisionResult>.Ok(new QuotationPublicDecisionResult
-            {
-                IsAlreadyRecorded = true,
-                ExistingDecision = existingDecision,
-                RespondedAtUtc = respondedAt,
-                Decision = existingDecision,
-                QuoteNumber = quotation.QuoteNumber,
-                TotalAmount = quotation.TotalAmount,
-                Currency = currency,
-                CustomerName = quotation.Customer?.Name ?? "Valued Customer",
-                CompanyName = companyName,
-                Message = $"Your decision ({existingDecision}) was already recorded on {respondedAt:dd MMM yyyy, hh:mm tt} UTC. These action buttons are single-use and permanently locked."
-            }, "Decision was already recorded.");
+            var alreadyRecorded = ApiResponse<QuotationPublicDecisionResult>.Ok(BuildPublicDecisionDto(
+                quotation,
+                companyName,
+                currency,
+                existingDecision,
+                isAlreadyRecorded: true,
+                existingDecision: existingDecision,
+                respondedAtUtc: respondedAt,
+                message: $"Your decision ({existingDecision}) was already recorded on {respondedAt:dd MMM yyyy, hh:mm tt} UTC. These action buttons are single-use and permanently locked."), "Decision was already recorded.");
 
             return (null, quotation, isApproved, companyName, currency, alreadyRecorded);
         }
 
         return (null, quotation, isApproved, companyName, currency, null);
+    }
+
+    private static QuotationPublicDecisionResult BuildPublicDecisionDto(
+        Quotation quotation,
+        string companyName,
+        string currency,
+        string decision,
+        bool isAlreadyRecorded,
+        string? existingDecision,
+        DateTime? respondedAtUtc,
+        string message)
+    {
+        var baseCurrency = !string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) ? quotation.BaseCurrencyCode.Trim().ToUpperInvariant() : "INR";
+        var rate = quotation.ExchangeRate > 0m ? quotation.ExchangeRate : 1m;
+        return new QuotationPublicDecisionResult
+        {
+            IsAlreadyRecorded = isAlreadyRecorded,
+            ExistingDecision = existingDecision,
+            RespondedAtUtc = respondedAtUtc,
+            Decision = decision,
+            QuoteNumber = quotation.QuoteNumber,
+            QuotationDate = quotation.QuotationDate,
+            ValidUntil = quotation.ValidUntil,
+            BaseCurrencyCode = baseCurrency,
+            Currency = currency,
+            CurrencySymbol = CurrencyCatalog.GetSymbol(currency),
+            ExchangeRate = rate,
+            Subtotal = quotation.Subtotal,
+            DiscountAmount = quotation.DiscountAmount,
+            TaxAmount = quotation.TaxAmount,
+            ChargesAmount = quotation.ChargesAmount,
+            TotalAmount = quotation.TotalAmount,
+            CustomerName = quotation.Customer?.Name ?? "Valued Customer",
+            CompanyName = companyName,
+            Message = message,
+            Items = quotation.Items?.Select(i => new QuotationItemDto
+            {
+                Id = i.Id,
+                ProductId = i.ProductId,
+                ProductName = i.Product?.Name,
+                ProductType = i.Product?.Type,
+                Description = i.Description,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                DiscountType = i.DiscountType,
+                DiscountRate = i.DiscountRate,
+                DiscountAmount = i.DiscountAmount,
+                TaxType = i.TaxType,
+                TaxRate = i.TaxRate,
+                TaxAmount = i.TaxAmount,
+                TotalAmount = i.TotalAmount,
+                HSNSAC = i.HSNSAC,
+                BillingCycle = i.BillingCycle,
+                ServicePlanId = i.ServicePlanId,
+                CustomDurationDays = i.CustomDurationDays
+            }).ToList() ?? new List<QuotationItemDto>()
+        };
     }
 }

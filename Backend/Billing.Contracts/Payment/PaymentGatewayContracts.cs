@@ -5,7 +5,7 @@ public class CreatePaymentOrderRequest
     public int InvoiceId { get; set; }
     public int? TenantId { get; set; }
     public decimal? Amount { get; set; }
-    public string? Currency { get; set; } = "INR";
+    public string? Currency { get; set; }
     public string Gateway { get; set; } = "Razorpay";
     public bool SkipGatewayOrderCreation { get; set; } = false;
 }
@@ -26,6 +26,9 @@ public class PaymentOrderDto
     public bool AllowPartialPayments { get; set; } = true;
     public string? Status { get; set; }
     public string Currency { get; set; } = "INR";
+    public string BaseCurrencyCode { get; set; } = "INR";
+    public decimal ExchangeRate { get; set; } = 1m;
+    public bool UpiSupported { get; set; } = true;
     public string? KeyId { get; set; } = "rzp_test_ibms_sandbox";
     public string? UpiId { get; set; }
     public string? BankName { get; set; }
@@ -59,6 +62,7 @@ public class VerifyGatewayPaymentRequest
     public string? Signature { get; set; }
     public string Gateway { get; set; } = "Razorpay";
     public decimal Amount { get; set; }
+    public string? Currency { get; set; }
     public string? BankName { get; set; }
     public string? AccountType { get; set; }
 }

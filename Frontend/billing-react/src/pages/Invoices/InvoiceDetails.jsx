@@ -479,8 +479,27 @@ export function InvoiceDetails() {
                         <span className="invoice-dossier-label">Currency</span>
                         <span className="invoice-dossier-value">
                           {row.currency}
+                          {row.baseCurrencyCode &&
+                          row.currency &&
+                          row.baseCurrencyCode !== row.currency &&
+                          Number(row.exchangeRate) > 0
+                            ? ` (1 ${row.baseCurrencyCode} = ${Number(row.exchangeRate).toFixed(6)} ${row.currency})`
+                            : ""}
                         </span>
                       </div>
+                      {row.baseCurrencyCode &&
+                        row.currency &&
+                        row.baseCurrencyCode !== row.currency &&
+                        Number(row.originalTotalAmount) > 0 && (
+                          <div className="invoice-dossier-field">
+                            <span className="invoice-dossier-label">
+                              Original Base Total ({row.baseCurrencyCode})
+                            </span>
+                            <span className="invoice-dossier-value">
+                              {money(row.originalTotalAmount, row.baseCurrencyCode)}
+                            </span>
+                          </div>
+                        )}
                       <div className="invoice-dossier-field">
                         <span className="invoice-dossier-label">
                           Payment Terms

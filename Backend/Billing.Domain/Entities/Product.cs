@@ -48,4 +48,6 @@ public class Product
     public DateTime? UpdatedAtUtc { get; set; }
 
     public DateTime RowVersion { get; set; }
+
+    public ICollection<ServicePricingPlan> PricingPlans { get; set; } = new List<ServicePricingPlan>();
 }

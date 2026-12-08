@@ -358,6 +358,14 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
                         r.RelativeItem().Text("Currency:").FontSize(8.5f).Bold();
                         r.ConstantItem(85).AlignRight().Text(snapshot.Currency).FontSize(8.5f);
                     });
+                    if (!string.Equals(snapshot.BaseCurrencyCode, snapshot.Currency, StringComparison.OrdinalIgnoreCase) && snapshot.ExchangeRate > 0m)
+                    {
+                        c.Item().Row(r =>
+                        {
+                            r.RelativeItem().Text($"Rate (1 {snapshot.BaseCurrencyCode}):").FontSize(8f).Bold();
+                            r.ConstantItem(85).AlignRight().Text($"{snapshot.ExchangeRate:0.######} {snapshot.Currency}").FontSize(8f);
+                        });
+                    }
                 });
             });
 
@@ -1261,7 +1269,7 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
                 strip.RelativeItem().Column(c => { c.Item().Text(snapshot.DocumentNumberLabel).FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(snapshot.InvoiceNumber).FontSize(8.5f).Bold(); });
                 strip.RelativeItem().Column(c => { c.Item().Text(snapshot.DateLabel).FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(snapshot.IssueDate.ToString("dd MMM yyyy")).FontSize(8.5f); });
                 strip.RelativeItem().Column(c => { c.Item().Text(snapshot.DueDateLabel).FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(snapshot.DueDate.ToString("dd MMM yyyy")).FontSize(8.5f); });
-                strip.RelativeItem().Column(c => { c.Item().Text("Currency").FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(snapshot.Currency).FontSize(8.5f); });
+                strip.RelativeItem().Column(c => { c.Item().Text("Currency").FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(!string.Equals(snapshot.BaseCurrencyCode, snapshot.Currency, StringComparison.OrdinalIgnoreCase) && snapshot.ExchangeRate > 0m ? $"{snapshot.Currency} (1 {snapshot.BaseCurrencyCode}={snapshot.ExchangeRate:0.####})" : snapshot.Currency).FontSize(8.5f); });
                 strip.RelativeItem().Column(c => { c.Item().Text("Status").FontSize(7.5f).FontColor(Color.FromHex(TextMuted)); c.Item().Text(snapshot.Status).FontSize(8.5f).Bold().FontColor(PrimaryBrown); });
             });
 

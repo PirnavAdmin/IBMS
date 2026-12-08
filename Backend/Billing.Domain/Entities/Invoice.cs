@@ -34,6 +34,34 @@ public class Invoice
 
     public decimal TotalAmount { get; set; }
 
+    public string BaseCurrencyCode { get; set; } = "INR";
+
+    public decimal ExchangeRate { get; set; } = 1m;
+
+    public decimal OriginalSubtotal { get; set; }
+
+    public decimal ConvertedSubtotal { get; set; }
+
+    public decimal OriginalDiscountAmount { get; set; }
+
+    public decimal ConvertedDiscountAmount { get; set; }
+
+    public decimal OriginalTaxAmount { get; set; }
+
+    public decimal ConvertedTaxAmount { get; set; }
+
+    public decimal OriginalChargesAmount { get; set; }
+
+    public decimal ConvertedChargesAmount { get; set; }
+
+    public decimal OriginalTotalAmount { get; set; }
+
+    public decimal ConvertedTotalAmount { get; set; }
+
+    public string? ExchangeRateProvider { get; set; }
+
+    public DateTime? ExchangeRateTimestamp { get; set; }
+
     public decimal PaidAmount { get; set; }
 
     public decimal CreditedAmount { get; set; }
