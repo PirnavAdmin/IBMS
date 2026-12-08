@@ -42,7 +42,7 @@ export const initialFilters = {
   status: "",
   startDate: "",
   endDate: "",
-  currency: "",
+  currency: "INR",
   paymentState: "",
   page: 1,
   pageSize: 20,
@@ -144,7 +144,9 @@ export function InvoiceList() {
     });
   }, [enabledCurrencies, filters.currency, summary.data]);
 
-  const defaultCurrency = selectedCountries[0]?.currency || currencyOptions[0]?.code || 'INR';
+  const defaultCurrency = currencyOptions.some((c) => c.code === 'INR')
+    ? 'INR'
+    : (selectedCountries[0]?.currency || currencyOptions[0]?.code || 'INR');
   const activeCurrency = filters.currency || defaultCurrency;
   const selectValue = currencyOptions.some(o => o.code === activeCurrency) ? activeCurrency : (currencyOptions[0]?.code || activeCurrency);
 
