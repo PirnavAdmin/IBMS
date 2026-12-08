@@ -1548,7 +1548,18 @@ const validateNetBankingBanks = (value) => {
 
 const validatePaymentField = (key, value) => {
   const text = value.trim();
-  if (key === 'accountHolderName' || key === 'bankName') return text ? '' : 'This field is required for bank transfer.';
+  if (key === 'accountHolderName') {
+    if (!text) return 'This field is required for bank transfer.';
+    return /^(?=.*\p{L})[\p{L}\p{M} .’'&-]{2,100}$/u.test(text)
+      ? ''
+      : 'Account holder name can contain letters, spaces, apostrophes, hyphens, periods, and ampersands only.';
+  }
+  if (key === 'bankName') {
+    if (!text) return 'This field is required for bank transfer.';
+    return /^(?=.*\p{L})[\p{L}\p{M} .&'-]{2,100}$/u.test(text)
+      ? ''
+      : 'Bank name can contain letters, spaces, periods, hyphens, and ampersands only.';
+  }
   if (key === 'branch') {
     if (!text) return 'This field is required for bank transfer.';
     return /^(?=.*\p{L})[\p{L}\p{N} .,'&()\/-]{2,100}$/u.test(text)
@@ -1577,7 +1588,7 @@ const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Trans
       : [];
 const validateConfiguredPaymentField = (key, value, method, provider) => {
   const required = paymentFieldsForMethod(method, provider).includes(key);
-  if (['ifscCode', 'branch'].includes(key) && !required && !String(value || '').trim()) return '';
+  if (['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key) && !required && !String(value || '').trim()) return '';
   return validatePaymentField(key, value);
 };
 const validateTemplateSubmission = (config) => {
@@ -1601,6 +1612,14 @@ const validateTemplateSubmission = (config) => {
   if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('branch') && config.branch?.trim()) {
     const error = validatePaymentField('branch', config.branch);
     if (error) errors.branch = error;
+  }
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('accountHolderName') && config.accountHolderName?.trim()) {
+    const error = validatePaymentField('accountHolderName', config.accountHolderName);
+    if (error) errors.accountHolderName = error;
+  }
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('bankName') && config.bankName?.trim()) {
+    const error = validatePaymentField('bankName', config.bankName);
+    if (error) errors.bankName = error;
   }
   const banksError = validateNetBankingBanks(config.netBankingBanks);
   if (banksError) errors.netBankingBanks = banksError;
@@ -1738,8 +1757,8 @@ function BrandingFields({
         <h5 style={{ margin: '12px 0 6px 0', color: '#334155' }}>🏦 Settlement / Receiving Bank Account (Optional for PDF &amp; Receipts)</h5>
         <p style={{ margin: '0 0 12px 0', fontSize: '0.8rem', color: '#64748b' }}>Account information printed on invoice PDFs and settlement receipts.</p>
         <div className="template-fields">
-          <TextField label="Account Holder Name" {...text('accountHolderName')} fullWidth />
-          <TextField label="Bank Name" {...text('bankName')} fullWidth />
+          <TextField label="Account Holder Name" inputProps={{ maxLength: 100 }} error={Boolean(errors.accountHolderName)} helperText={errors.accountHolderName} {...text('accountHolderName')} fullWidth />
+          <TextField label="Bank Name" inputProps={{ maxLength: 100 }} error={Boolean(errors.bankName)} helperText={errors.bankName} {...text('bankName')} fullWidth />
           <TextField label="Account Number" inputProps={{ inputMode: 'numeric', pattern: '[0-9]*', maxLength: 18 }} error={Boolean(errors.accountNumber)} helperText={errors.accountNumber} {...text('accountNumber')} fullWidth />
           <TextField label="IFSC Code" inputProps={{ maxLength: 11 }} error={Boolean(errors.ifscCode)} helperText={errors.ifscCode} {...text('ifscCode')} fullWidth />
           <TextField label="Branch" inputProps={{ maxLength: 100 }} error={Boolean(errors.branch)} helperText={errors.branch} {...text('branch')} fullWidth />
@@ -2118,13 +2137,13 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
     if (['email', 'phone', 'website'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateContactField(key, value) }));
     if (key === 'header') setFieldErrors((current) => ({ ...current, header: validateInvoiceHeader(value) }));
     if (key === 'netBankingBanks') setFieldErrors((current) => ({ ...current, netBankingBanks: validateNetBankingBanks(value) }));
-    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
+    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
   };
   const validateField = (key, value) => {
     if (['email', 'phone', 'website'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateContactField(key, value) }));
     if (key === 'header') setFieldErrors((current) => ({ ...current, header: validateInvoiceHeader(value) }));
     if (key === 'netBankingBanks') setFieldErrors((current) => ({ ...current, netBankingBanks: validateNetBankingBanks(value) }));
-    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
+    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
   };
   const uploadAndSetImage = async (file, urlKey, nameKey) => {
     setLogoError('');
