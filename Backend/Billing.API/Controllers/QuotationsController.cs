@@ -21,6 +21,7 @@ public class QuotationsController : ControllerBase
     private readonly IQuotationPdfEngine? _quotationPdfEngine;
     private readonly IQuotationRepository? _quotationRepository;
     private readonly ITenantRepository? _tenantRepository;
+    private readonly IInvoiceTemplateService? _invoiceTemplateService;
     private readonly ILogger<QuotationsController> _logger;
 
     public QuotationsController(
@@ -30,7 +31,8 @@ public class QuotationsController : ControllerBase
         IAuditLogRepository? auditLogRepo = null,
         IQuotationPdfEngine? quotationPdfEngine = null,
         IQuotationRepository? quotationRepository = null,
-        ITenantRepository? tenantRepository = null)
+        ITenantRepository? tenantRepository = null,
+        IInvoiceTemplateService? invoiceTemplateService = null)
     {
         _quotationService = quotationService;
         _actionService = actionService;
@@ -39,6 +41,7 @@ public class QuotationsController : ControllerBase
         _quotationPdfEngine = quotationPdfEngine;
         _quotationRepository = quotationRepository;
         _tenantRepository = tenantRepository;
+        _invoiceTemplateService = invoiceTemplateService;
     }
 
     /// <summary>
@@ -90,7 +93,16 @@ public class QuotationsController : ControllerBase
         if (quotation == null) return NotFound("Quotation not found.");
 
         var tenant = quotation.Tenant ?? (_tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId.Value) : null);
-        var pdfBytes = _quotationPdfEngine.GenerateQuotationPdf(quotation, tenant);
+        byte[] pdfBytes;
+        if (_invoiceTemplateService != null)
+        {
+            var freeze = quotation.Status != Domain.Enums.QuotationStatus.Draft;
+            pdfBytes = await _invoiceTemplateService.GetQuotationPdfBytesAsync(quotation, tenantId.Value, freezeIfIssued: freeze, HttpContext.RequestAborted);
+        }
+        else
+        {
+            pdfBytes = _quotationPdfEngine.GenerateQuotationPdf(quotation, tenant);
+        }
 
         return File(pdfBytes, "application/pdf", $"{quotation.QuoteNumber}.pdf");
     }

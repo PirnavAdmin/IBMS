@@ -25,6 +25,7 @@ public class QuotationActionService : IQuotationActionService
     private readonly INotificationLogRepository? _notificationLogRepository;
     private readonly INotificationService? _notificationService;
     private readonly IInAppNotificationService? _inAppNotificationService;
+    private readonly IInvoiceTemplateService? _invoiceTemplateService;
 
     public QuotationActionService(
         IQuotationRepository quotationRepository,
@@ -39,7 +40,8 @@ public class QuotationActionService : IQuotationActionService
         ITenantRepository? tenantRepository = null,
         INotificationLogRepository? notificationLogRepository = null,
         INotificationService? notificationService = null,
-        IInAppNotificationService? inAppNotificationService = null)
+        IInAppNotificationService? inAppNotificationService = null,
+        IInvoiceTemplateService? invoiceTemplateService = null)
     {
         _quotationRepository = quotationRepository;
         _invoiceRepository = invoiceRepository;
@@ -54,6 +56,7 @@ public class QuotationActionService : IQuotationActionService
         _notificationLogRepository = notificationLogRepository;
         _notificationService = notificationService;
         _inAppNotificationService = inAppNotificationService;
+        _invoiceTemplateService = invoiceTemplateService;
     }
 
     public async Task<ApiResponse<bool>> CalculateAndFreezeSnapshotAsync(int quotationId, int tenantId)
@@ -161,7 +164,18 @@ public class QuotationActionService : IQuotationActionService
         // 1. Generate Quotation PDF
         byte[]? pdfBytes = null;
         string pdfFileName = $"{quotation.QuoteNumber}.pdf";
-        if (_quotationPdfEngine != null)
+        if (_invoiceTemplateService != null)
+        {
+            try
+            {
+                pdfBytes = await _invoiceTemplateService.GetQuotationPdfBytesAsync(quotation, tenantId, freezeIfIssued: true);
+            }
+            catch
+            {
+                // Fallback gracefully if template PDF generation encounters an issue
+            }
+        }
+        if (pdfBytes == null && _quotationPdfEngine != null)
         {
             try
             {

@@ -12,8 +12,9 @@ export function transportErrorMessage(error) {
   const status = error?.response?.status ?? error?.status;
   const message = typeof error === 'string' ? error : error?.userMessage || error?.message || '';
   const response = typeof error?.response?.data === 'string' ? error.response.data : '';
-  if (status >= 500) return SERVER_UNAVAILABLE_MESSAGE;
-  if (/ERR_NGROK|<html[\s>]/i.test(response) && /ngrok|offline/i.test(response)) return SERVER_UNAVAILABLE_MESSAGE;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (status >= 500) return isOffline ? OFFLINE_MESSAGE : SERVER_UNAVAILABLE_MESSAGE;
+  if (/ERR_NGROK|<html[\s>]/i.test(response) && /ngrok|offline/i.test(response)) return isOffline ? OFFLINE_MESSAGE : SERVER_UNAVAILABLE_MESSAGE;
   // Received HTTP errors have their own validation, authorization and conflict messages.
   if (status) return null;
   if (['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code)) {

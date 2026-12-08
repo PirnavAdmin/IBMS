@@ -50,6 +50,12 @@ public class Quotation
 
     public DateTime RowVersion { get; set; } = DateTime.UtcNow;
 
+    public int? TemplateId { get; set; }
+
+    public int? TemplateVersionId { get; set; }
+
+    public string? TemplateConfigJson { get; set; }
+
     public ICollection<QuotationItem> Items { get; set; } = new List<QuotationItem>();
 
     public ICollection<QuotationCommunication> Communications { get; set; } = new List<QuotationCommunication>();

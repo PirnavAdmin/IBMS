@@ -40,4 +40,10 @@ public interface IInvoiceTemplateService
     Task<PublicAppBrandingDto> GetPublicAppBrandingAsync(int? tenantId, CancellationToken ct = default);
 
     Task<CompanyBrandingDto> UpdateCompanyBrandingAsync(UpdateCompanyBrandingRequest request, int tenantId, string user, CancellationToken ct = default);
+
+    Task<TenantTemplateSelectionsDto> GetTemplateSelectionsAsync(int tenantId, CancellationToken ct = default);
+
+    Task<TenantTemplateSelectionsDto> SelectTemplateForDocumentAsync(SelectDocumentTemplateRequest request, int tenantId, string user, CancellationToken ct = default);
+
+    Task<byte[]> GetQuotationPdfBytesAsync(Billing.Domain.Entities.Quotation quotation, int tenantId, bool freezeIfIssued = false, CancellationToken ct = default);
 }

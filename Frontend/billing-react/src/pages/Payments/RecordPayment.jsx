@@ -14,7 +14,7 @@ import TextField from '@mui/material/TextField';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PaymentShell, PaymentState, PaymentValues, usePaymentUser } from './PaymentShared';
-import { paymentService, RECORD_PAYMENT_METHODS, CARD_PROVIDER_OPTIONS, methodLabel, methodFields, money, paymentError, createPaymentDto, createAttemptManager, createSubmissionGuard, invalidatePaymentData } from './paymentService';
+import { paymentService, RECORD_PAYMENT_METHODS, CARD_PROVIDER_OPTIONS, methodLabel, methodFields, money, displayDate, paymentError, createPaymentDto, createAttemptManager, createSubmissionGuard, invalidatePaymentData } from './paymentService';
 import { INDIAN_NETBANKING_BANKS, filterIndianBankOptions } from '../../constants/indianBanks';
 import { paymentSchema, validatePayment } from './paymentValidation';
 import { useDraftState, useDraftResource, useFormDraft } from '../../context/FormDraftContext';
@@ -54,6 +54,8 @@ export function RecordPayment() {
   const invoices=useQuery({queryKey:['payment-invoices'],queryFn:({signal})=>paymentService.getEligibleInvoices({signal}),retry:false});
   const balance=useQuery({queryKey:['payment-balance',selected?.invoiceId],queryFn:({signal})=>paymentService.getInvoiceBalance(selected.invoiceId,{signal}),enabled:Boolean(selected),retry:false,staleTime:0});
   const current=balance.error?null:balance.data;
+  const rawInvoiceDate = String(current?.invoiceDate || selected?.invoiceDate || '').slice(0, 10);
+  const minPaymentDate = /^\d{4}-\d{2}-\d{2}$/.test(rawInvoiceDate) ? rawInvoiceDate : undefined;
   useEffect(()=>{if(preselected.current || !location.state?.invoiceId || !invoices.data)return;const target=invoices.data.find(row=>String(row.invoiceId)===String(location.state.invoiceId));if(target){setSelected(target);setForm(previous=>({...previous,invoice:String(target.invoiceId)}));}else{setMessage('The selected invoice is not currently eligible for a payment. Refresh the invoice balance before proceeding.');}preselected.current=true;},[invoices.data,location.state]);
   const change = key => event => {
     let value = event.target.value;
@@ -71,9 +73,19 @@ export function RecordPayment() {
   const review = async event => {
     event.preventDefault(); if (!lock.current.acquire()) return; setBusy(true); setMessage('');
     try {
-      const result = await validatePayment(paymentSchema, form); setErrors(result.errors); if (Object.keys(result.errors).length) return;
+      const pendingBankName = (!customBankMode && methodFields[form.method]?.includes('bankName') && bankSearch.trim() && bankSearch.trim() !== CUSTOM_BANK_OPTION)
+        ? bankSearch.trim()
+        : form.bankName;
+      const effectiveForm = pendingBankName !== form.bankName ? { ...form, bankName: pendingBankName } : form;
+      if (effectiveForm !== form) setForm(effectiveForm);
+      const result = await validatePayment(paymentSchema, effectiveForm, { invoiceDate: minPaymentDate }); setErrors(result.errors); if (Object.keys(result.errors).length) return;
       const fresh = await balance.refetch(); if (fresh.error) throw fresh.error;
       if (!fresh.data?.isEligibleForPayment) { setMessage(fresh.data?.ineligibilityReason || 'This invoice is not eligible for payment.'); return; }
+      const freshInvoiceDate = String(fresh.data?.invoiceDate || minPaymentDate || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(freshInvoiceDate) && result.values.date < freshInvoiceDate) {
+        setErrors({ date: `Payment Date cannot be earlier than the Invoice Date (${displayDate(freshInvoiceDate)}).` });
+        return;
+      }
       if (result.values.amount > fresh.data.currentOutstanding) { setErrors({ amount: 'Payment exceeds the current outstanding balance.' }); return; }
       setConfirmation({ values: result.values, invoice: fresh.data });
     } catch (error) { setMessage(paymentError(error)); } finally { lock.current.release(); setBusy(false); }
@@ -109,6 +121,7 @@ export function RecordPayment() {
               onInputChange={(_, newInput, reason) => {
                 if (reason === 'input' || reason === 'clear') {
                   setBankSearch(newInput);
+                  setErrors(previous => ({ ...previous, bankName: '' }));
                   if (!newInput.trim() && !customBankMode) {
                     setForm(previous => ({ ...previous, bankName: '' }));
                   }
@@ -171,7 +184,7 @@ export function RecordPayment() {
               renderInput={params => (
                 <TextField
                   {...params}
-                  placeholder="Search or select bank"
+                  placeholder="Search or select Bank Name"
                   inputProps={{ ...params.inputProps, maxLength: 128, "aria-label": labels.bankName }}
                   error={Boolean(errors.bankName)}
                   helperText={errors.bankName}
@@ -228,10 +241,10 @@ export function RecordPayment() {
       {current && !current.isEligibleForPayment && <Alert severity="warning">{current.ineligibilityReason || 'This invoice is not eligible for payment.'}</Alert>}
       <h2>Payment information</h2><div className="payment-form-grid">
         <PaymentField id="payment-date" label="Payment Date" required>
-          <DateInput id="payment-date" required label="Payment Date" placeholder="Payment Date" inputProps={{ "aria-label": "Payment Date" }} value={form.date} onChange={change('date')} InputLabelProps={{shrink:true}} error={Boolean(errors.date)} helperText={errors.date} />
+          <DateInput id="payment-date" required label="Payment Date" placeholder="Payment Date" pickerMin={minPaymentDate} inputProps={{ "aria-label": "Payment Date" }} value={form.date} onChange={change('date')} InputLabelProps={{shrink:true}} error={Boolean(errors.date)} helperText={errors.date} />
         </PaymentField>
         <PaymentField id="payment-amount" label="Payment Amount" required>
-          <TextField id="payment-amount" required type="number" placeholder="Enter payment amount" inputProps={{min:0.01,step:0.01,"aria-label":"Payment Amount"}} value={form.amount} onChange={change('amount')} error={Boolean(errors.amount)} helperText={errors.amount} />
+          <TextField id="payment-amount" required type="number" placeholder="Enter payment amount" inputProps={{min:0.01,step:'any',"aria-label":"Payment Amount"}} value={form.amount} onChange={change('amount')} error={Boolean(errors.amount)} helperText={errors.amount} />
         </PaymentField>
         <PaymentField id="payment-method" label="Payment Method" required>
           <TextField id="payment-method" select required placeholder="Payment Method" inputProps={{ "aria-label": "Payment Method" }} SelectProps={{ displayEmpty: true }} value={RECORD_PAYMENT_METHODS.includes(form.method) ? form.method : ''} onChange={change('method')} error={Boolean(errors.method)} helperText={errors.method}><MenuItem value="">Select payment method</MenuItem>{RECORD_PAYMENT_METHODS.map(method=><MenuItem key={method} value={method}>{methodLabel(method)}</MenuItem>)}</TextField>

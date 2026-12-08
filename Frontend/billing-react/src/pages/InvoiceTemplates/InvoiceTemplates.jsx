@@ -29,16 +29,31 @@ import ArrowBack from '@mui/icons-material/ArrowBack';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import DownloadOutlined from '@mui/icons-material/DownloadOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import ImageOutlined from '@mui/icons-material/ImageOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
+import PaletteOutlined from '@mui/icons-material/PaletteOutlined';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import RestartAlt from '@mui/icons-material/RestartAlt';
 import StarOutline from '@mui/icons-material/StarOutline';
 import ToggleOff from '@mui/icons-material/ToggleOff';
 import ToggleOn from '@mui/icons-material/ToggleOn';
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { invoiceApi, templateApi } from 'billing-api-client';
+import { quotationApi } from 'billing-api-client/quotationApi.js';
+import {
+  PROFESSIONAL_FONTS,
+  HEADER_LAYOUT_OPTIONS,
+  GALLERY_LAYOUT_DESIGNS,
+  validateBrandingImageFile,
+  isCustomizableGalleryConfig,
+  quotationSnapshotFromQuotation,
+} from './templateCustomizationHelpers';
+import { LiveGalleryDocumentPreview } from './LiveGalleryDocumentPreview';
 import './invoice-templates.css';
 
 const STYLES = ['Standard', 'Professional', 'Compact'];
@@ -166,7 +181,66 @@ const configFromTemplate = (template = {}, preferActiveVersion = false) => {
   const paymentDetails = storedDetails.filter((line) => !['Payment method: ', 'Branch: ', 'Payment provider: ', 'Secure payment link: ', 'Card payment instructions: ', 'Internet Banking: ', 'Supported Banks: ', 'NetBanking Banks: ', 'NetBanking instructions: ', 'Card Gateway: ', 'Card instructions: '].some((prefix) => line.startsWith(prefix))).join('\n');
   const templateName = template.name || template.Name || '';
   const detectedDesign = layout.templateDesign || layout.TemplateDesign || (templateName.toLowerCase().includes('wave') ? 'WaveClean' : templateName.includes('Template 4') ? 'Corner' : 'Standard');
-  return { ...emptyConfig, name: templateName, description: template.description || template.Description || '', style: typeof (template.style ?? template.Style) === 'number' ? (STYLES[(template.style ?? template.Style) - 1] || 'Standard') : (template.style || template.Style || 'Standard'), company: company.companyName || company.company || '', address: company.addressLine1 || company.address || '', email: company.email || company.Email || '', phone: company.phone || company.Phone || '', website: company.website || company.Website || '', registration: company.registrationNumber || company.taxId || company.registration || '', primary: branding.primaryColor || branding.primary || emptyConfig.primary, secondary: branding.secondaryColor || branding.secondary || emptyConfig.secondary, logoName: branding.logoName || '', logoUrl: branding.logoUrl || '', logoPosition: branding.logoPosition || 'left', logoWidth: branding.logoWidth || 96, header: terms.headerText || terms.header || '', footer: terms.footerNote || terms.footer || '', paymentMethod, payment: payment.paymentNotes || payment.payment || '', accountHolderName: payment.accountHolderName || '', bankName: payment.bankName || '', accountNumber: payment.accountNumber || '', ifscCode: payment.ifscCode || '', branch, upiId: payment.upiId || '', netBankingEnabled, netBankingProvider, netBankingBanks, netBankingInstructions, paymentProvider: payment.paymentProvider || payment.PaymentProvider || paymentProvider, providerName, securePaymentLink, cardPaymentInstructions, paymentDetails, terms: terms.termsAndConditions || terms.terms || '', usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout), showLogo: (layout.showLogo ?? layout.ShowLogo) !== false, templateDesign: detectedDesign, sections: { ...DEFAULT_SECTIONS, ...(layout.sections || layout.Sections || {}) } };
+  const createdByValue = String(template.createdBy ?? template.CreatedBy ?? '').trim();
+  const isSystemProtectedFallback = (!createdByValue || createdByValue === 'SystemSeed' || createdByValue === 'System')
+    && ['pirnav standard invoice', 'standard corporate'].includes(templateName.trim().toLowerCase());
+  return {
+    ...emptyConfig,
+    name: templateName,
+    description: template.description || template.Description || '',
+    style: typeof (template.style ?? template.Style) === 'number' ? (STYLES[(template.style ?? template.Style) - 1] || 'Standard') : (template.style || template.Style || 'Standard'),
+    company: company.companyName || company.company || '',
+    address: company.addressLine1 || company.address || '',
+    city: company.city || company.City || '',
+    state: company.state || company.State || '',
+    postalCode: company.postalCode || company.PostalCode || '',
+    country: company.country || company.Country || '',
+    email: company.email || company.Email || '',
+    phone: company.phone || company.Phone || '',
+    website: company.website || company.Website || '',
+    registration: company.taxId || company.registrationNumber || company.TaxId || company.registration || '',
+    primary: branding.primaryColor || branding.primary || emptyConfig.primary,
+    secondary: branding.secondaryColor || branding.secondary || emptyConfig.secondary,
+    accent: branding.accentColor || branding.AccentColor || emptyConfig.accent,
+    fontFamily: branding.fontFamily || branding.FontFamily || emptyConfig.fontFamily,
+    logoName: branding.logoName || '',
+    logoUrl: branding.logoUrl || '',
+    logoPosition: branding.logoPosition || 'left',
+    logoWidth: branding.logoWidth || 96,
+    authorizedSignatureUrl: branding.authorizedSignatureUrl || branding.AuthorizedSignatureUrl || '',
+    authorizedSignatureName: branding.authorizedSignatureName || branding.AuthorizedSignatureName || '',
+    showAuthorizedSignature: (branding.showAuthorizedSignature ?? branding.ShowAuthorizedSignature) !== false,
+    headerLayout: layout.headerLayout || layout.HeaderLayout || 'split',
+    showCompanyTaxId: (layout.showCompanyTaxId ?? layout.ShowCompanyTaxId) !== false,
+    showBankDetails: (layout.showBankDetails ?? layout.ShowBankDetails) !== false,
+    showTermsAndConditions: (layout.showTermsAndConditions ?? layout.ShowTermsAndConditions) !== false,
+    header: terms.headerText || terms.header || '',
+    footer: terms.footerNote || terms.footer || '',
+    paymentMethod,
+    payment: payment.paymentNotes || payment.payment || '',
+    accountHolderName: payment.accountHolderName || '',
+    bankName: payment.bankName || '',
+    accountNumber: payment.accountNumber || '',
+    ifscCode: payment.ifscCode || '',
+    branch,
+    upiId: payment.upiId || '',
+    netBankingEnabled,
+    netBankingProvider,
+    netBankingBanks,
+    netBankingInstructions,
+    paymentProvider: payment.paymentProvider || payment.PaymentProvider || paymentProvider,
+    providerName,
+    securePaymentLink,
+    cardPaymentInstructions,
+    paymentDetails,
+    terms: terms.termsAndConditions || terms.terms || '',
+    usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout),
+    usePirnavSidebarLayout: Boolean(layout.usePirnavSidebarLayout || layout.UsePirnavSidebarLayout),
+    isProtectedDefault: Boolean(template.isProtectedDefault || template.IsProtectedDefault || isSystemProtectedFallback),
+    showLogo: (layout.showLogo ?? layout.ShowLogo) !== false,
+    templateDesign: detectedDesign,
+    sections: { ...DEFAULT_SECTIONS, ...(layout.sections || layout.Sections || {}) },
+  };
 };
 const paymentDetailsText = (config) => [
   config.bankName && `Bank: ${config.bankName}`,
@@ -182,7 +256,67 @@ const paymentDetailsText = (config) => [
   config.cardPaymentInstructions && `Card instructions: ${config.cardPaymentInstructions}`,
   config.paymentDetails
 ].filter(Boolean).join('\n');
-const requestFromConfig = (config, extra = {}) => ({ name: config.name.trim(), description: config.description || null, style: config.style, branding: { logoUrl: config.logoUrl || null, logoName: config.logoName || null, logoPosition: config.logoPosition, logoWidth: config.logoWidth, primaryColor: config.primary, secondaryColor: config.secondary }, companyDetails: { companyName: config.company, addressLine1: config.address, email: config.email || null, phone: config.phone || null, website: config.website || null }, layout: { usePirnavStandardLayout: config.templateDesign === 'WaveClean' ? false : Boolean(config.usePirnavStandardLayout), showLogo: config.logoUrl ? true : config.showLogo !== false, templateDesign: config.templateDesign || (config.name && config.name.toLowerCase().includes('wave') ? 'WaveClean' : null), sections: config.sections }, paymentInstructions: { paymentNotes: null, bankDetails: paymentDetailsText(config) || null, accountHolderName: config.accountHolderName || null, bankName: config.bankName || null, accountNumber: config.accountNumber || null, ifscCode: config.ifscCode || null, branch: config.branch || null, upiId: config.upiId || null, netBankingEnabled: config.netBankingEnabled !== false, netBankingProvider: config.netBankingProvider || 'Razorpay NetBanking', netBankingBanks: config.netBankingBanks || null, netBankingInstructions: config.netBankingInstructions || null, paymentProvider: config.paymentProvider || 'Razorpay', cardPaymentInstructions: config.cardPaymentInstructions || null }, terms: { headerText: config.header, footerNote: config.footer, termsAndConditions: config.terms }, sections: config.sections, ...extra });
+const requestFromConfig = (config, extra = {}) => ({
+  name: (config.name || '').trim(),
+  description: config.description || null,
+  style: config.style,
+  branding: {
+    logoUrl: config.logoUrl || null,
+    logoName: config.logoName || null,
+    logoPosition: config.logoPosition || 'left',
+    logoWidth: config.logoWidth || 96,
+    primaryColor: config.primary || '#24476B',
+    secondaryColor: config.secondary || '#E8EFF6',
+    accentColor: config.accent || '#D97706',
+    fontFamily: config.fontFamily || 'Segoe UI',
+    authorizedSignatureUrl: config.authorizedSignatureUrl || null,
+    authorizedSignatureName: config.authorizedSignatureName || null,
+    showAuthorizedSignature: config.showAuthorizedSignature !== false,
+  },
+  companyDetails: {
+    companyName: config.company,
+    taxId: config.registration || null,
+    registrationNumber: config.registration || null,
+    addressLine1: config.address,
+    city: config.city || null,
+    state: config.state || null,
+    postalCode: config.postalCode || null,
+    country: config.country || 'India',
+    email: config.email || null,
+    phone: config.phone || null,
+    website: config.website || null,
+  },
+  layout: {
+    usePirnavStandardLayout: config.templateDesign === 'WaveClean' ? false : Boolean(config.usePirnavStandardLayout),
+    usePirnavSidebarLayout: Boolean(config.usePirnavSidebarLayout),
+    showLogo: config.logoUrl ? (config.showLogo !== false) : false,
+    showCompanyTaxId: config.showCompanyTaxId !== false,
+    showBankDetails: config.showBankDetails !== false,
+    showTermsAndConditions: config.showTermsAndConditions !== false,
+    headerLayout: config.headerLayout || 'split',
+    templateDesign: config.templateDesign || (config.name && config.name.toLowerCase().includes('wave') ? 'WaveClean' : null),
+    sections: config.sections,
+  },
+  paymentInstructions: {
+    paymentNotes: config.payment || null,
+    bankDetails: paymentDetailsText(config) || null,
+    accountHolderName: config.accountHolderName || null,
+    bankName: config.bankName || null,
+    accountNumber: config.accountNumber || null,
+    ifscCode: config.ifscCode || null,
+    branch: config.branch || null,
+    upiId: config.upiId || null,
+    netBankingEnabled: config.netBankingEnabled !== false,
+    netBankingProvider: config.netBankingProvider || 'Razorpay NetBanking',
+    netBankingBanks: config.netBankingBanks || null,
+    netBankingInstructions: config.netBankingInstructions || null,
+    paymentProvider: config.paymentProvider || 'Razorpay',
+    cardPaymentInstructions: config.cardPaymentInstructions || null,
+  },
+  terms: { headerText: config.header, footerNote: config.footer, termsAndConditions: config.terms },
+  sections: config.sections,
+  ...extra,
+});
 
 function TemplateNavigation() {
   return <nav className="template-nav" aria-label="Template management">
@@ -215,7 +349,10 @@ function TemplatePage({ title, description, children, notice, actions, hideNavig
   </main>;
 }
 
-function TemplateActionsMenu({ template, isActive, isDraft, isDefault, isSystemTemplate, busy, onView, onEdit, onDefault, onStatus, onDelete }) {
+function TemplateActionsMenu({
+  template, isActive, isDraft, isDefault, isProtectedDefault, isSystemTemplate, busy,
+  onView, onEdit, onDefault, onSelectInvoice, onSelectQuotation, onStatus, onDelete,
+}) {
   const [anchor, setAnchor] = useState(null);
   const menuId = `template-actions-${template.id ?? template.Id}`;
   const close = () => setAnchor(null);
@@ -229,10 +366,14 @@ function TemplateActionsMenu({ template, isActive, isDraft, isDefault, isSystemT
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       PaperProps={{ className: 'template-actions-menu ibms-row-actions-menu' }} MenuListProps={{ 'aria-labelledby': `${menuId}-button` }}>
       <MenuItem onClick={() => select(onView)}><ListItemIcon><VisibilityOutlined fontSize="small" /></ListItemIcon>View</MenuItem>
-      <MenuItem onClick={() => select(onEdit)}><ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit</MenuItem>
+      {onSelectInvoice && <MenuItem disabled={busy} onClick={() => select(onSelectInvoice)}><ListItemIcon><ReceiptLongOutlined fontSize="small" /></ListItemIcon>Use for Invoices</MenuItem>}
+      {onSelectQuotation && <MenuItem disabled={busy} onClick={() => select(onSelectQuotation)}><ListItemIcon><DescriptionOutlined fontSize="small" /></ListItemIcon>Use for Quotations</MenuItem>}
+      {!isProtectedDefault && <MenuItem onClick={() => select(onEdit)}><ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit &amp; Customize</MenuItem>}
       {isActive && !isDefault && <MenuItem disabled={busy} onClick={() => select(onDefault)}><ListItemIcon><StarOutline fontSize="small" /></ListItemIcon>Make default</MenuItem>}
-      <MenuItem className={isActive ? 'is-destructive' : undefined} disabled={busy} onClick={() => select(onStatus)}><ListItemIcon>{isActive ? <ToggleOff fontSize="small" /> : <ToggleOn fontSize="small" />}</ListItemIcon>{isActive ? 'Deactivate' : 'Activate'}</MenuItem>
-      {!isSystemTemplate && !isDefault && (
+      {!isProtectedDefault && (
+        <MenuItem className={isActive ? 'is-destructive' : undefined} disabled={busy} onClick={() => select(onStatus)}><ListItemIcon>{isActive ? <ToggleOff fontSize="small" /> : <ToggleOn fontSize="small" />}</ListItemIcon>{isActive ? 'Deactivate' : 'Activate'}</MenuItem>
+      )}
+      {!isSystemTemplate && !isDefault && !isProtectedDefault && (
         <MenuItem className="is-destructive" disabled={busy} onClick={() => select(onDelete)}>
           <ListItemIcon><DeleteOutline fontSize="small" color="error" /></ListItemIcon>Delete
         </MenuItem>
@@ -770,6 +911,10 @@ export function InvoiceTemplates() {
   const navigate = useNavigate();
   const location = useLocation();
   const [templates, setTemplates] = useState([]);
+  const [selections, setSelections] = useState(null);
+  const [galleryTargetDocType, setGalleryTargetDocType] = useState('Invoice');
+  const [selectionBusy, setSelectionBusy] = useState(false);
+  const [companyBrandingDefaults, setCompanyBrandingDefaults] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -796,9 +941,15 @@ export function InvoiceTemplates() {
   const load = async () => {
     setLoading(true); setError(''); setLoadError('');
     try {
-      const result = await templateApi.list({ Search: search || undefined, Status: status || undefined, Style: style || undefined, PageNumber: page, PageSize: 10 });
+      const [result, selectionsRes, brandingRes] = await Promise.all([
+        templateApi.list({ Search: search || undefined, Status: status || undefined, Style: style || undefined, PageNumber: page, PageSize: 10 }),
+        templateApi.getSelections().catch(() => null),
+        templateApi.getCompanyBranding().catch(() => null),
+      ]);
       setTemplates(rowsFrom(result));
       setPageCount(Math.max(1, Number(result?.totalPages || result?.TotalPages || 1)));
+      if (selectionsRes) setSelections(selectionsRes);
+      if (brandingRes) setCompanyBrandingDefaults(brandingRes);
     } catch (requestError) { setLoadError(asError(requestError)); }
     finally { setLoading(false); }
   };
@@ -808,6 +959,96 @@ export function InvoiceTemplates() {
   const isActiveTemplate = (template) => template.status === 2 || template.status === 'Active';
   const isDraftTemplate = (template) => template.status === 1 || template.status === 'Draft';
   const isDefaultTemplate = (template) => Boolean(template.isDefault || template.IsDefault) && isActiveTemplate(template);
+  const isProtectedDefaultTemplate = (template) => Boolean(template.isProtectedDefault || template.IsProtectedDefault);
+  const isSelectedForInvoice = (template) => selections?.invoiceTemplateId != null && Number(selections.invoiceTemplateId) === Number(templateKey(template));
+  const isSelectedForQuotation = (template) => selections?.quotationTemplateId != null && Number(selections.quotationTemplateId) === Number(templateKey(template));
+
+  const openGalleryFor = (docType) => {
+    setGalleryTargetDocType(docType);
+    setTemplateGalleryOpen(true);
+  };
+
+  const handleSelectSavedForDocument = async (template, docType) => {
+    const id = templateKey(template);
+    setSelectionBusy(true); setError('');
+    try {
+      const updatedSelections = await templateApi.selectDocumentTemplate({ documentType: docType, templateId: id });
+      setSelections(updatedSelections);
+      setNotice(`Template "${template.name || template.Name}" selected for future ${docType}s.`);
+      await load();
+    } catch (requestError) { setError(asError(requestError)); }
+    finally { setSelectionBusy(false); }
+  };
+
+  const handleResetDocumentToDefault = async (docType) => {
+    setSelectionBusy(true); setError('');
+    try {
+      const updatedSelections = await templateApi.selectDocumentTemplate({ documentType: docType, resetToDefault: true });
+      setSelections(updatedSelections);
+      setNotice(
+        docType === 'Invoice'
+          ? 'Invoice template restored to the original protected default template.'
+          : 'Quotation template restored to the default quotation layout.'
+      );
+      await load();
+    } catch (requestError) { setError(asError(requestError)); }
+    finally { setSelectionBusy(false); }
+  };
+
+  const ensurePresetSavedAndGetId = async (design) => {
+    const existingAll = await templateApi.list({ PageNumber: 1, PageSize: 100 });
+    const existingRows = rowsFrom(existingAll);
+    const match = existingRows.find(
+      (t) => String(t.name || t.Name || '').trim().toLowerCase() === design.name.trim().toLowerCase()
+        && t.status !== 4 && t.status !== 'Archived'
+    );
+    if (match) {
+      const existingId = templateKey(match);
+      if (!isActiveTemplate(match)) {
+        await templateApi.activate(existingId);
+      }
+      return existingId;
+    }
+
+    const company = companyBrandingDefaults?.companyDetails || {};
+    const mergedConfig = {
+      ...design.config,
+      company: company.companyName || design.config.company || 'Your Company Name',
+      address: company.addressLine1 || design.config.address || '',
+      email: company.email || design.config.email || '',
+      phone: company.phone || design.config.phone || '',
+      website: company.website || design.config.website || '',
+      registration: company.taxId || company.registrationNumber || design.config.registration || '',
+    };
+    const created = await templateApi.create(requestFromConfig(mergedConfig));
+    const createdId = created?.id || created?.Id;
+    if (createdId) {
+      await templateApi.activate(createdId);
+    }
+    return createdId;
+  };
+
+  const handleSelectGalleryPreset = async (design, docType, andCustomize = false) => {
+    setSelectionBusy(true); setError('');
+    try {
+      const targetId = await ensurePresetSavedAndGetId(design);
+      if (targetId) {
+        const updatedSelections = await templateApi.selectDocumentTemplate({ documentType: docType, templateId: targetId });
+        setSelections(updatedSelections);
+      }
+      setTemplateGalleryOpen(false);
+      if (andCustomize && targetId) {
+        navigate(`/templates-branding/branding?docType=${encodeURIComponent(docType)}&templateId=${targetId}`);
+      } else {
+        setNotice(`"${design.name}" selected for future ${docType}s.`);
+        await load();
+      }
+    } catch (requestError) {
+      setError(asError(requestError));
+    } finally {
+      setSelectionBusy(false);
+    }
+  };
   const updateTemplateStatus = async (template) => {
     const id = templateKey(template);
     setStatusBusyId(id); setError('');
@@ -890,8 +1131,74 @@ export function InvoiceTemplates() {
       setViewLoading(false);
     }
   };
-  return <TemplatePage title="Invoice templates" description="Search and manage the invoice layouts available to your organization." actions={<div className="template-heading-actions"><Button variant="outlined" onClick={() => setTemplateGalleryOpen(true)}>Templates</Button><Button variant="contained" startIcon={<Add />} onClick={() => navigate('/templates-branding/new')}>Create template</Button></div>}>
+  return <TemplatePage title="Templates & branding" description="Select independent templates for Invoices and Quotations, customize branding, and preview live." actions={<div className="template-heading-actions"><Button variant="outlined" onClick={() => openGalleryFor('Invoice')}>Templates</Button><Button variant="contained" startIcon={<Add />} onClick={() => navigate('/templates-branding/new')}>Create template</Button></div>}>
     <TemplateSuccessNotice message={notice} onClose={() => setNotice('')} />{error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+    <section className="template-selections-bar" aria-label="Active document template selections">
+      <article className="template-selection-card">
+        <div className="template-selection-card-header">
+          <div>
+            <span className="template-selection-card-eyebrow">Invoice Document Template</span>
+            <h2>{selections?.invoiceTemplateName || 'Default Invoice Template'}</h2>
+          </div>
+          <span className={`template-doc-badge ${selections?.invoiceUseProtectedDefault !== false ? 'is-protected' : 'is-invoice'}`}>
+            {selections?.invoiceUseProtectedDefault !== false ? 'Protected Default' : 'Active Selection'}
+          </span>
+        </div>
+        <p className="template-selection-card-sub">
+          {selections?.invoiceUseProtectedDefault !== false
+            ? 'Using your preserved default invoice layout. You can select another gallery template anytime without losing it.'
+            : 'Applied to newly generated and sent invoice PDFs. Previously issued invoices remain unchanged.'}
+        </p>
+        <div className="template-selection-actions">
+          <Button size="small" variant="outlined" onClick={() => openGalleryFor('Invoice')} disabled={selectionBusy}>Select from Gallery</Button>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<PaletteOutlined />}
+            onClick={() => navigate(`/templates-branding/branding?docType=Invoice${selections?.invoiceTemplateId ? `&templateId=${selections.invoiceTemplateId}` : ''}`)}
+          >
+            Customize Branding
+          </Button>
+          {selections && !selections.invoiceUseProtectedDefault && (
+            <Button size="small" variant="text" startIcon={<RestartAlt />} onClick={() => handleResetDocumentToDefault('Invoice')} disabled={selectionBusy}>
+              Reset to Default
+            </Button>
+          )}
+        </div>
+      </article>
+      <article className="template-selection-card">
+        <div className="template-selection-card-header">
+          <div>
+            <span className="template-selection-card-eyebrow">Quotation Document Template</span>
+            <h2>{selections?.quotationTemplateName || 'Default Quotation Layout'}</h2>
+          </div>
+          <span className={`template-doc-badge ${selections?.quotationUsesDefault !== false ? 'is-protected' : 'is-quotation'}`}>
+            {selections?.quotationUsesDefault !== false ? 'Default Layout' : 'Active Selection'}
+          </span>
+        </div>
+        <p className="template-selection-card-sub">
+          {selections?.quotationUsesDefault !== false
+            ? 'Select any template from the shared gallery to customize quotation PDFs and emailed quotes.'
+            : 'Applied to quotation PDFs and customer quotation emails independently of Invoices.'}
+        </p>
+        <div className="template-selection-actions">
+          <Button size="small" variant="outlined" onClick={() => openGalleryFor('Quotation')} disabled={selectionBusy}>Select from Gallery</Button>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<PaletteOutlined />}
+            onClick={() => navigate(`/templates-branding/branding?docType=Quotation${selections?.quotationTemplateId ? `&templateId=${selections.quotationTemplateId}` : ''}`)}
+          >
+            Customize Branding
+          </Button>
+          {selections && !selections.quotationUsesDefault && (
+            <Button size="small" variant="text" startIcon={<RestartAlt />} onClick={() => handleResetDocumentToDefault('Quotation')} disabled={selectionBusy}>
+              Reset to Default
+            </Button>
+          )}
+        </div>
+      </article>
+    </section>
     <section className="template-list-card" aria-labelledby="template-list-heading">
       <div className="template-section-title"><div><h2 id="template-list-heading">Templates</h2></div></div>
       <div className="template-list-filters">
@@ -907,11 +1214,16 @@ export function InvoiceTemplates() {
           <tbody>{visibleTemplates.map((template) => {
             const id = templateKey(template);
             const isSystem = template.createdBy === 'SystemSeed' || template.lastModifiedUser === 'SystemSeed' || template.updatedBy === 'SystemSeed';
-            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={`/templates-branding/${id}/edit`}>{template.name || template.Name}</Link>{(template.isDefault || template.IsDefault) && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
+            const isProtected = isProtectedDefaultTemplate(template);
+            const selectedInv = isSelectedForInvoice(template);
+            const selectedQt = isSelectedForQuotation(template);
+            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={isProtected ? `/templates-branding/branding?docType=Invoice&templateId=${id}` : `/templates-branding/${id}/edit`}>{template.name || template.Name}</Link>{isProtected && <span className="template-doc-badge is-protected">Protected Default</span>}{selectedInv && <span className="template-doc-badge is-invoice">Invoice</span>}{selectedQt && <span className="template-doc-badge is-quotation">Quotation</span>}{(template.isDefault || template.IsDefault) && !selectedInv && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
               template={template} isActive={isActiveTemplate(template)} isDraft={isDraftTemplate(template)} isDefault={isDefaultTemplate(template)}
-              isSystemTemplate={isSystem}
-              busy={statusBusyId === id || defaultBusyId === id || (deleteBusy && deleteTarget && templateKey(deleteTarget) === id)}
+              isProtectedDefault={isProtected} isSystemTemplate={isSystem}
+              busy={selectionBusy || statusBusyId === id || defaultBusyId === id || (deleteBusy && deleteTarget && templateKey(deleteTarget) === id)}
               onView={() => openTemplatePreview(template)} onEdit={() => navigate(`/templates-branding/${id}/edit`)}
+              onSelectInvoice={() => handleSelectSavedForDocument(template, 'Invoice')}
+              onSelectQuotation={() => handleSelectSavedForDocument(template, 'Quotation')}
               onDefault={() => setDefaultTemplate(template)}
               onStatus={() => isDraftTemplate(template) ? activateDraftTemplate(template) : updateTemplateStatus(template)}
               onDelete={() => setDeleteTarget(template)}
@@ -963,102 +1275,136 @@ export function InvoiceTemplates() {
       </DialogActions>
     </Dialog>
     <Dialog open={templateGalleryOpen} onClose={() => setTemplateGalleryOpen(false)} maxWidth="xl" fullWidth aria-labelledby="template-gallery-title">
-      <DialogTitle id="template-gallery-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>Choose an invoice template</span>
+      <DialogTitle id="template-gallery-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <span>Template Gallery — Select for {galleryTargetDocType}</span>
         <Button variant="outlined" size="small" startIcon={<CloudUploadOutlined />} onClick={() => { setTemplateGalleryOpen(false); setUploadModalOpen(true); }}>
           Upload New Template
         </Button>
       </DialogTitle>
       <DialogContent dividers>
-        <p className="template-gallery-intro">Pick a design to start with, or upload your existing company invoice layout. You can customize colors, logos, and sections before saving.</p>
+        <div className="template-gallery-doc-toolbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 13 }}>Configure Document Type:</strong>
+            <div className="template-doc-switcher" role="tablist" aria-label="Document type selector">
+              <button type="button" className={galleryTargetDocType === 'Invoice' ? 'is-active' : ''} onClick={() => setGalleryTargetDocType('Invoice')}>Invoice</button>
+              <button type="button" className={galleryTargetDocType === 'Quotation' ? 'is-active' : ''} onClick={() => setGalleryTargetDocType('Quotation')}>Quotation</button>
+            </div>
+          </div>
+          <div className="template-gallery-card-badges">
+            <span className="template-doc-badge is-invoice">Invoice: {selections?.invoiceTemplateName || 'Default'}</span>
+            <span className="template-doc-badge is-quotation">Quotation: {selections?.quotationTemplateName || 'Default'}</span>
+          </div>
+        </div>
+        <p className="template-gallery-intro">Pick any template design for your <strong>{galleryTargetDocType}s</strong>, or customize its colors, logo, fonts, header, and footer. You can select different templates for Invoices and Quotations.</p>
         <div className="template-gallery-grid">
-          {SAMPLE_TEMPLATE_DESIGNS.filter((d) => !deletedSampleIds.includes(String(d.id))).map((design) => (
+          {SAMPLE_TEMPLATE_DESIGNS.filter((d) => !deletedSampleIds.includes(String(d.id))).map((design) => {
+            const matchingSaved = templates.find((t) => String(t.name || t.Name || '').trim().toLowerCase() === design.name.trim().toLowerCase() && t.status !== 4 && t.status !== 'Archived');
+            const selectedInv = matchingSaved && isSelectedForInvoice(matchingSaved);
+            const selectedQt = matchingSaved && isSelectedForQuotation(matchingSaved);
+            return (
             <article className="template-gallery-card" key={design.id}>
               <div className="template-gallery-card-heading">
                 <div>
                   <h3>{design.name}</h3>
                   <p>{design.description}</p>
                 </div>
-                <Chip label={design.isCustom ? 'Uploaded' : design.config.style} color={design.isCustom ? 'primary' : 'default'} size="small" />
+                <div className="template-gallery-card-badges">
+                  {selectedInv && <span className="template-doc-badge is-invoice">Selected · Invoice</span>}
+                  {selectedQt && <span className="template-doc-badge is-quotation">Selected · Quotation</span>}
+                  <Chip label={design.isCustom ? 'Uploaded' : design.config.style} color={design.isCustom ? 'primary' : 'default'} size="small" />
+                </div>
               </div>
               <div className="template-gallery-preview">
-                <SampleInvoicePreview style={design.config.style} config={design.config} />
+                <SampleInvoicePreview style={design.config.style} config={design.config} documentType={galleryTargetDocType} />
               </div>
-              {design.canDelete ? (
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'flex-end', width: '100%', marginTop: '4px' }}>
-                  <Button
-                    variant="contained"
-                    sx={{ flex: 1 }}
-                    onClick={() => {
-                      setTemplateGalleryOpen(false);
-                      navigate('/templates-branding/new', { state: { config: design.config, creationFlow: true } });
-                    }}
-                  >
-                    Use this template
-                  </Button>
+              <div className="template-gallery-card-actions">
+                <Button
+                  variant="contained"
+                  size="small"
+                  disabled={selectionBusy}
+                  onClick={() => handleSelectGalleryPreset(design, galleryTargetDocType, false)}
+                >
+                  Select for {galleryTargetDocType}
+                </Button>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<PaletteOutlined />}
+                  disabled={selectionBusy}
+                  onClick={() => handleSelectGalleryPreset(design, galleryTargetDocType, true)}
+                >
+                  Customize
+                </Button>
+                {design.canDelete && (
                   <Button
                     variant="outlined"
                     color="error"
+                    size="small"
                     startIcon={<DeleteOutline />}
                     onClick={() => { setDeleteError(''); setDeleteTarget({ ...design, isSamplePreset: true }); }}
                   >
                     Delete
                   </Button>
-                </div>
-              ) : (
-                <Button
-                  variant="contained"
-                  onClick={() => {
-                    setTemplateGalleryOpen(false);
-                    navigate('/templates-branding/new', { state: { config: design.config, creationFlow: true } });
-                  }}
-                >
-                  Use this template
-                </Button>
-              )}
+                )}
+              </div>
             </article>
-          ))}
+            );
+          })}
 
           {templates
             .filter((t) => {
-              const creator = t.createdBy || t.CreatedBy || '';
-              const modifier = t.lastModifiedUser || t.LastModifiedUser || '';
-              const updater = t.updatedBy || t.UpdatedBy || '';
-              const isSeed = creator === 'SystemSeed' || modifier === 'SystemSeed' || updater === 'SystemSeed';
+              const isSeed = t.createdBy === 'SystemSeed' || t.lastModifiedUser === 'SystemSeed' || t.updatedBy === 'SystemSeed';
               const isArchived = t.status === 4 || t.status === 'Archived';
-              return !isSeed && !isArchived;
+              const alreadyInPresetNames = SAMPLE_TEMPLATE_DESIGNS.some((d) => d.name.trim().toLowerCase() === String(t.name || t.Name || '').trim().toLowerCase());
+              return !isSeed && !isArchived && !alreadyInPresetNames;
             })
             .map((t) => {
               const tConfig = configFromTemplate(t, true);
               const id = templateKey(t);
               const isDefault = isDefaultTemplate(t);
+              const selectedInv = isSelectedForInvoice(t);
+              const selectedQt = isSelectedForQuotation(t);
               return (
                 <article className="template-gallery-card custom-uploaded-card" key={`uploaded-${id}`}>
                   <div className="template-gallery-card-heading">
                     <div>
                       <h3>{t.name || t.Name}</h3>
-                      <p>{t.description || t.Description || 'Custom uploaded template'}</p>
+                      <p>{t.description || t.Description || 'Custom saved template'}</p>
                     </div>
-                    <Chip label="Uploaded" color="secondary" size="small" />
+                    <div className="template-gallery-card-badges">
+                      {selectedInv && <span className="template-doc-badge is-invoice">Selected · Invoice</span>}
+                      {selectedQt && <span className="template-doc-badge is-quotation">Selected · Quotation</span>}
+                      <Chip label="Custom" color="secondary" size="small" />
+                    </div>
                   </div>
                   <div className="template-gallery-preview">
-                    <SampleInvoicePreview style={tConfig.style} config={tConfig} />
+                    <SampleInvoicePreview style={tConfig.style} config={tConfig} documentType={galleryTargetDocType} />
                   </div>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'flex-end', width: '100%', marginTop: '4px' }}>
+                  <div className="template-gallery-card-actions">
                     <Button
                       variant="contained"
-                      sx={{ flex: 1 }}
+                      size="small"
+                      disabled={selectionBusy}
+                      onClick={() => handleSelectSavedForDocument(t, galleryTargetDocType).then(() => setTemplateGalleryOpen(false))}
+                    >
+                      Select for {galleryTargetDocType}
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      startIcon={<PaletteOutlined />}
                       onClick={() => {
                         setTemplateGalleryOpen(false);
-                        navigate(`/templates-branding/${id}/edit`);
+                        navigate(`/templates-branding/branding?docType=${encodeURIComponent(galleryTargetDocType)}&templateId=${id}`);
                       }}
                     >
-                      Use this template
+                      Customize
                     </Button>
                     {!isDefault && (
                       <Button
                         variant="outlined"
                         color="error"
+                        size="small"
                         startIcon={<DeleteOutline />}
                         onClick={() => { setDeleteError(''); setDeleteTarget(t); }}
                       >
@@ -1085,23 +1431,77 @@ export function InvoiceTemplates() {
 }
 
 const DEFAULT_SECTIONS = { invoiceNumber: true, invoiceDate: true, dueDate: true, customer: true, items: true, quantity: true, unitPrice: true, discount: true, tax: true, lineTotals: true, totals: true };
-const emptyConfig = { name: '', style: 'Standard', description: '', company: '', address: '', email: '', phone: '', website: '', registration: '', primary: '#6B2E0C', secondary: '#F7EDE5', header: '', footer: 'Thank you for choosing us! This is a system-generated invoice and does not require a physical signature.', paymentMethod: '', payment: '', accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', branch: '', upiId: '', netBankingEnabled: true, netBankingProvider: 'Razorpay NetBanking', netBankingBanks: '', netBankingInstructions: 'Select your bank at checkout and authorize via Retail or Corporate NetBanking OTP.', paymentProvider: '', providerName: '', securePaymentLink: '', cardPaymentInstructions: '', paymentDetails: '', terms: '1. Payment should be made against this invoice as per the agreed payment terms.\n2. Please mention the invoice number in all payment references.\n3. Any billing discrepancy should be reported within 7 days from the invoice date.\n4. Services are subject to the agreed scope and commercial terms.', logoName: '', logoUrl: '', logoPosition: 'right', logoWidth: 132, showLogo: true, usePirnavStandardLayout: true, templateDesign: '', sections: DEFAULT_SECTIONS };
+const emptyConfig = {
+  name: '',
+  style: 'Standard',
+  description: '',
+  company: '',
+  address: '',
+  city: '',
+  state: '',
+  postalCode: '',
+  country: 'India',
+  email: '',
+  phone: '',
+  website: '',
+  registration: '',
+  primary: '#6B2E0C',
+  secondary: '#F7EDE5',
+  accent: '#D97706',
+  fontFamily: 'Segoe UI',
+  headerLayout: 'split',
+  showCompanyTaxId: true,
+  showBankDetails: true,
+  showTermsAndConditions: true,
+  authorizedSignatureUrl: '',
+  authorizedSignatureName: '',
+  showAuthorizedSignature: true,
+  header: '',
+  footer: 'Thank you for choosing us! This is a system-generated invoice and does not require a physical signature.',
+  paymentMethod: '',
+  payment: '',
+  accountHolderName: '',
+  bankName: '',
+  accountNumber: '',
+  ifscCode: '',
+  branch: '',
+  upiId: '',
+  netBankingEnabled: true,
+  netBankingProvider: 'Razorpay NetBanking',
+  netBankingBanks: '',
+  netBankingInstructions: 'Select your bank at checkout and authorize via Retail or Corporate NetBanking OTP.',
+  paymentProvider: '',
+  providerName: '',
+  securePaymentLink: '',
+  cardPaymentInstructions: '',
+  paymentDetails: '',
+  terms: '1. Payment should be made against this invoice as per the agreed payment terms.\n2. Please mention the invoice number in all payment references.\n3. Any billing discrepancy should be reported within 7 days from the invoice date.\n4. Services are subject to the agreed scope and commercial terms.',
+  logoName: '',
+  logoUrl: '',
+  logoPosition: 'right',
+  logoWidth: 132,
+  showLogo: true,
+  usePirnavStandardLayout: false,
+  usePirnavSidebarLayout: false,
+  isProtectedDefault: false,
+  templateDesign: 'GalleryStandard',
+  sections: DEFAULT_SECTIONS,
+};
 const SAMPLE_TEMPLATE_DESIGNS = [
-  { id: 'executive-blue', name: 'Executive Blue', description: 'A crisp, professional layout for client-facing invoices.', config: { ...emptyConfig, name: 'Executive Blue', style: 'Professional', company: 'Northstar Consulting', primary: '#24476B', secondary: '#E8EFF6', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'modern-teal', name: 'Modern Teal', description: 'A clean, contemporary look with a calm teal accent.', config: { ...emptyConfig, name: 'Modern Teal', style: 'Standard', company: 'Evergreen Studio', primary: '#087E8B', secondary: '#E5F4F3', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'classic-burgundy', name: 'Classic Burgundy', description: 'A traditional design with strong headings and warm contrast.', config: { ...emptyConfig, name: 'Classic Burgundy', style: 'Professional', company: 'Cedar & Co.', primary: '#762F43', secondary: '#F5E9EC', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'compact-sage', name: 'Compact Sage', description: 'A compact, easy-to-scan layout for frequent billing.', config: { ...emptyConfig, name: 'Compact Sage', style: 'Compact', company: 'Meadow Services', primary: '#48624B', secondary: '#EAF0E8', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'midnight-gold', name: 'Midnight Gold', description: 'A premium dark-blue identity with restrained gold accents.', config: { ...emptyConfig, name: 'Midnight Gold', style: 'Professional', company: 'Aurelia Partners', primary: '#172A46', secondary: '#F3EBD8', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'terracotta-studio', name: 'Terracotta Studio', description: 'Warm, expressive colors for creative businesses and studios.', config: { ...emptyConfig, name: 'Terracotta Studio', style: 'Standard', company: 'Clay House Creative', primary: '#B65C3A', secondary: '#F8ECE5', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'minimal-charcoal', name: 'Minimal Charcoal', description: 'A quiet monochrome layout with clear invoice hierarchy.', config: { ...emptyConfig, name: 'Minimal Charcoal', style: 'Compact', company: 'Form & Function', primary: '#343A40', secondary: '#ECEFF1', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'ocean-cobalt', name: 'Ocean Cobalt', description: 'Confident cobalt details for technology and consulting invoices.', config: { ...emptyConfig, name: 'Ocean Cobalt', style: 'Professional', company: 'Bluewave Technologies', primary: '#3157A4', secondary: '#E9EEFA', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'orchid-luxe', name: 'Orchid Luxe', description: 'Elegant plum tones for boutique and premium services.', config: { ...emptyConfig, name: 'Orchid Luxe', style: 'Standard', company: 'Orchid House', primary: '#70436E', secondary: '#F3EAF2', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'citrus-fresh', name: 'Citrus Fresh', description: 'Fresh green accents and compact spacing for everyday billing.', config: { ...emptyConfig, name: 'Citrus Fresh', style: 'Compact', company: 'Citrus Supply Co.', primary: '#4D7028', secondary: '#EEF4E5', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'slate-copper', name: 'Slate & Copper', description: 'A polished slate palette warmed with copper-colored details.', config: { ...emptyConfig, name: 'Slate & Copper', style: 'Professional', company: 'Copperline Services', primary: '#46515B', secondary: '#F2E9E1', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'skyline-lilac', name: 'Skyline Lilac', description: 'Airy blue and lilac accents for modern client services.', config: { ...emptyConfig, name: 'Skyline Lilac', style: 'Standard', company: 'Skyline Studio', primary: '#5967A8', secondary: '#EEF0FA', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'espresso-cream', name: 'Espresso Cream', description: 'A warm, understated layout with a refined coffee-toned palette.', config: { ...emptyConfig, name: 'Espresso Cream', style: 'Compact', company: 'Roast & Ritual', primary: '#634331', secondary: '#F4EEE7', logoPosition: 'left', usePirnavStandardLayout: false } },
-  { id: 'coral-clean', name: 'Coral Clean', description: 'Bright coral highlights in a clean, approachable invoice design.', config: { ...emptyConfig, name: 'Coral Clean', style: 'Standard', company: 'Coral Coast Studio', primary: '#C6534B', secondary: '#F9ECEA', logoPosition: 'right', usePirnavStandardLayout: false } },
-  { id: 'wave-clean', name: 'Wave Clean', description: 'Corporate Wave layout with a top accent bar, bold invoice header, clean table, and prominent totals.', canDelete: true, isCustom: true, config: { ...emptyConfig, name: 'Wave Clean', style: 'Professional', company: 'Your Company Name', primary: '#137E88', secondary: '#F0F9FA', logoPosition: 'left', templateDesign: 'WaveClean', usePirnavStandardLayout: false } },
+  { id: 'executive-blue', name: 'Executive Blue', description: 'A crisp, professional layout for client-facing invoices.', config: { ...emptyConfig, name: 'Executive Blue', style: 'Professional', templateDesign: 'GalleryProfessional', company: 'Northstar Consulting', primary: '#24476B', secondary: '#E8EFF6', accent: '#C87D20', fontFamily: 'Segoe UI', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'modern-teal', name: 'Modern Teal', description: 'A clean, contemporary look with a calm teal accent.', config: { ...emptyConfig, name: 'Modern Teal', style: 'Standard', templateDesign: 'GalleryStandard', company: 'Evergreen Studio', primary: '#087E8B', secondary: '#E5F4F3', accent: '#0F766E', fontFamily: 'Calibri', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'classic-burgundy', name: 'Classic Burgundy', description: 'A traditional design with strong headings and warm contrast.', config: { ...emptyConfig, name: 'Classic Burgundy', style: 'Professional', templateDesign: 'GalleryCorner', company: 'Cedar & Co.', primary: '#762F43', secondary: '#F5E9EC', accent: '#B45309', fontFamily: 'Georgia', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'compact-sage', name: 'Compact Sage', description: 'A compact, easy-to-scan layout for frequent billing.', config: { ...emptyConfig, name: 'Compact Sage', style: 'Compact', templateDesign: 'GalleryCompact', company: 'Meadow Services', primary: '#48624B', secondary: '#EAF0E8', accent: '#65A30D', fontFamily: 'Arial', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'terracotta-studio', name: 'Terracotta Studio', description: 'Warm, expressive colors for creative businesses and studios.', config: { ...emptyConfig, name: 'Terracotta Studio', style: 'Standard', templateDesign: 'GalleryStandard', company: 'Clay House Creative', primary: '#B65C3A', secondary: '#F8ECE5', accent: '#9A3412', fontFamily: 'Segoe UI', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'minimal-charcoal', name: 'Minimal Charcoal', description: 'A quiet monochrome layout with clear invoice hierarchy.', config: { ...emptyConfig, name: 'Minimal Charcoal', style: 'Compact', templateDesign: 'GalleryCompact', company: 'Form & Function', primary: '#343A40', secondary: '#ECEFF1', accent: '#4B5563', fontFamily: 'Arial', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'ocean-cobalt', name: 'Ocean Cobalt', description: 'Confident cobalt details for technology and consulting invoices.', config: { ...emptyConfig, name: 'Ocean Cobalt', style: 'Professional', templateDesign: 'GalleryProfessional', company: 'Bluewave Technologies', primary: '#3157A4', secondary: '#E9EEFA', accent: '#0284C7', fontFamily: 'Calibri', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'orchid-luxe', name: 'Orchid Luxe', description: 'Elegant plum tones for boutique and premium services.', config: { ...emptyConfig, name: 'Orchid Luxe', style: 'Standard', templateDesign: 'GalleryStandard', headerLayout: 'banner', company: 'Orchid House', primary: '#70436E', secondary: '#F3EAF2', accent: '#A855F7', fontFamily: 'Georgia', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'citrus-fresh', name: 'Citrus Fresh', description: 'Fresh green accents and compact spacing for everyday billing.', config: { ...emptyConfig, name: 'Citrus Fresh', style: 'Compact', templateDesign: 'GalleryCompact', company: 'Citrus Supply Co.', primary: '#4D7028', secondary: '#EEF4E5', accent: '#CA8A04', fontFamily: 'Verdana', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'slate-copper', name: 'Slate & Copper', description: 'A polished slate palette warmed with copper-colored details.', config: { ...emptyConfig, name: 'Slate & Copper', style: 'Professional', templateDesign: 'GalleryProfessional', company: 'Copperline Services', primary: '#46515B', secondary: '#F2E9E1', accent: '#B45309', fontFamily: 'Segoe UI', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'skyline-lilac', name: 'Skyline Lilac', description: 'Airy blue and lilac accents for modern client services.', config: { ...emptyConfig, name: 'Skyline Lilac', style: 'Standard', templateDesign: 'GalleryStandard', company: 'Skyline Studio', primary: '#5967A8', secondary: '#EEF0FA', accent: '#7C3AED', fontFamily: 'Calibri', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'espresso-cream', name: 'Espresso Cream', description: 'A warm, understated layout with a refined coffee-toned palette.', config: { ...emptyConfig, name: 'Espresso Cream', style: 'Compact', templateDesign: 'GalleryCorner', company: 'Roast & Ritual', primary: '#634331', secondary: '#F4EEE7', accent: '#B45309', fontFamily: 'Times New Roman', logoPosition: 'left', usePirnavStandardLayout: false } },
+  { id: 'coral-clean', name: 'Coral Clean', description: 'Bright coral highlights in a clean, approachable invoice design.', config: { ...emptyConfig, name: 'Coral Clean', style: 'Standard', templateDesign: 'GalleryStandard', company: 'Coral Coast Studio', primary: '#C6534B', secondary: '#F9ECEA', accent: '#EA580C', fontFamily: 'Segoe UI', logoPosition: 'right', usePirnavStandardLayout: false } },
+  { id: 'wave-clean', name: 'Wave Clean', description: 'Corporate Wave layout with a top accent bar, bold invoice header, clean table, and prominent totals.', canDelete: true, isCustom: true, config: { ...emptyConfig, name: 'Wave Clean', style: 'Professional', company: 'Your Company Name', primary: '#137E88', secondary: '#F0F9FA', accent: '#0D9488', fontFamily: 'Segoe UI', logoPosition: 'left', templateDesign: 'WaveClean', usePirnavStandardLayout: false } },
 ];
 
 const validateContactField = (key, value) => {
@@ -1223,13 +1623,15 @@ function BasicTemplateFields({ value, onChange, errors = {} }) {
       <TextField
         label="Layout Design"
         select
-        value={value.templateDesign || 'Standard'}
+        value={value.templateDesign || 'GalleryStandard'}
         onChange={(event) => onChange('templateDesign', event.target.value)}
         fullWidth
-        helperText="Choose invoice layout structure"
+        helperText="Choose document layout structure"
       >
-        <MenuItem value="Standard">Standard Layout</MenuItem>
-        <MenuItem value="WaveClean">Wave Clean (Top Accent Bar, Bold Totals)</MenuItem>
+        {GALLERY_LAYOUT_DESIGNS.map((opt) => (
+          <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+        ))}
+        <MenuItem value="Standard">Standard Classic</MenuItem>
         <MenuItem value="Corner">Corner Badge Layout</MenuItem>
       </TextField>
       <TextField label="Description (optional)" {...text('description')} multiline minRows={2} fullWidth />
@@ -1251,20 +1653,38 @@ function TemplateColorControl({ label, value, onChange, onBlur }) {
   </div>;
 }
 
-function BrandingFields({ value, onChange, onBlur, errors = {}, onLogoChange, onLogoError, onRemoveLogo }) {
-  const text = (key) => ({ value: value[key], onChange: (event) => onChange(key, event.target.value), onBlur: () => onBlur?.(key, value[key]) });
-  return <>
-    <h3>Company details</h3><div className="template-fields"><TextField label="Company or organization name" {...text('company')} fullWidth /><TextField label="Address" {...text('address')} multiline minRows={2} fullWidth /><TextField label="Email address" type="email" required error={Boolean(errors.email)} helperText={errors.email} {...text('email')} fullWidth /><TextField label="Phone number" type="tel" required error={Boolean(errors.phone)} helperText={errors.phone} {...text('phone')} fullWidth /><TextField label="Website (optional)" type="url" error={Boolean(errors.website)} helperText={errors.website} {...text('website')} fullWidth /></div>
-    <h3>Logo and colors</h3>
+function BrandingFields({
+  value, onChange, onBlur, errors = {},
+  onLogoChange, onLogoError, onRemoveLogo,
+  onSignatureChange, onRemoveSignature,
+  readOnlyProtected = false,
+}) {
+  const text = (key) => ({ value: value[key] ?? '', disabled: readOnlyProtected, onChange: (event) => onChange(key, event.target.value), onBlur: () => onBlur?.(key, value[key]) });
+  return <fieldset disabled={readOnlyProtected} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+    <h3>Header &amp; Company Details</h3>
+    <div className="template-fields">
+      <TextField label="Company or organization name" {...text('company')} fullWidth />
+      <TextField label="GSTIN / Tax Registration Number" placeholder="e.g. 36AAAAA0000A1Z5" {...text('registration')} fullWidth />
+      <TextField label="Address" {...text('address')} multiline minRows={2} fullWidth />
+      <TextField label="Email address" type="email" required error={Boolean(errors.email)} helperText={errors.email} {...text('email')} fullWidth />
+      <TextField label="Phone number" type="tel" required error={Boolean(errors.phone)} helperText={errors.phone} {...text('phone')} fullWidth />
+      <TextField label="Website (optional)" type="url" error={Boolean(errors.website)} helperText={errors.website} {...text('website')} fullWidth />
+      <FormControlLabel
+        control={<Checkbox checked={value.showCompanyTaxId !== false} onChange={(event) => onChange('showCompanyTaxId', event.target.checked)} />}
+        label="Show GSTIN / Tax ID in document header"
+      />
+    </div>
+
+    <h3>Company Logo</h3>
     <label className="template-upload">
       <ImageOutlined />
-      <span>{value.logoName || 'Choose image for sample preview'}</span>
-      <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={onLogoChange} aria-label="Choose an image for sample preview" />
+      <span>{value.logoName || 'Upload company logo (PNG, JPG, WebP, SVG)'}</span>
+      <input type="file" accept=".jpg,.jpeg,.png,.webp,.svg,image/jpeg,image/png,image/webp,image/svg+xml" onChange={onLogoChange} aria-label="Upload company logo" />
     </label>
-    <p style={{ margin: '4px 0 12px', fontSize: '0.8rem', color: '#64748b' }}>Supported image formats: PNG, JPG, JPEG, WebP. Maximum file size: 2 MB.</p>
+    <p style={{ margin: '4px 0 12px', fontSize: '0.8rem', color: '#64748b' }}>Supported formats: PNG, JPG, JPEG, WebP, SVG. Maximum file size: 2 MB.</p>
     {value.logoUrl && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0 16px' }}>
-        <img className="template-logo-preview" style={{ width: value.logoWidth, objectPosition: value.logoPosition }} src={value.logoUrl} alt="Selected logo sample preview" onError={onLogoError} />
+        <img className="template-logo-preview" style={{ width: value.logoWidth, objectPosition: value.logoPosition }} src={value.logoUrl} alt="Selected logo preview" onError={onLogoError} />
         {onRemoveLogo && (
           <Button variant="outlined" color="error" size="small" onClick={onRemoveLogo}>
             Remove Logo
@@ -1275,10 +1695,15 @@ function BrandingFields({ value, onChange, onBlur, errors = {}, onLogoChange, on
     <div className="template-fields template-logo-controls"><TextField label="Logo position" select {...text('logoPosition')}><MenuItem value="left">Left</MenuItem><MenuItem value="center">Center</MenuItem><MenuItem value="right">Right</MenuItem></TextField><TextField label="Logo preview width (px)" type="number" inputProps={{ min: 48, max: 240 }} value={value.logoWidth} onChange={(event) => onChange('logoWidth', Math.min(240, Math.max(48, Number(event.target.value) || 48)))} /></div>
     <section className="template-colors-section" aria-labelledby="template-colors-heading"><h3 id="template-colors-heading">Template Colors</h3><div className="template-color-fields"><TemplateColorControl label="Primary Color" value={value.primary} onChange={(nextColor) => onChange('primary', nextColor)} onBlur={() => onBlur?.('primary', value.primary)} /><TemplateColorControl label="Accent Color" value={value.secondary} onChange={(nextColor) => onChange('secondary', nextColor)} onBlur={() => onBlur?.('secondary', value.secondary)} /></div></section>
     {colorContrast(value.primary) < 4.5 && <Alert severity="warning" role="status">This primary color may have low contrast against white. Review the sample preview for readability.</Alert>}
-    <h3>Invoice content</h3><div className="template-fields"><TextField label="Header text" inputProps={{ maxLength: 120 }} error={Boolean(errors.header)} helperText={errors.header} {...text('header')} multiline minRows={2} fullWidth /></div>
+    <h3>Invoice content</h3><div className="template-fields"><TextField label="Header text" {...text('header')} multiline minRows={2} fullWidth /></div>
     
     <div style={{ marginTop: 24, marginBottom: 24, padding: 20, border: '1px solid #e2e8f0', borderRadius: 12, backgroundColor: '#ffffff' }}>
-      <h3 style={{ margin: '0 0 8px 0', fontSize: '1.1rem', color: '#1e293b' }}>Payment Methods & Instructions</h3>
+      <h3 style={{ margin: '0 0 8px 0', fontSize: '1.1rem', color: '#1e293b' }}>Payment Methods &amp; Instructions</h3>
+      <FormControlLabel
+        sx={{ mb: 1 }}
+        control={<Checkbox checked={value.showBankDetails !== false} onChange={(event) => onChange('showBankDetails', event.target.checked)} />}
+        label="Display payment &amp; bank details in invoice footer"
+      />
       <p style={{ margin: '0 0 16px 0', fontSize: '0.875rem', color: '#64748b' }}>
         Add your UPI ID, Internet Banking options, settlement bank details, and Card Payment instructions. All details will be available for customer checkout and invoice presentation.
       </p>
@@ -1301,7 +1726,7 @@ function BrandingFields({ value, onChange, onBlur, errors = {}, onLogoChange, on
           />
         </div>
         <div className="template-fields" style={{ marginBottom: 16 }}>
-          <TextField label="Internet Banking Gateway" select value={value.netBankingProvider || 'Razorpay NetBanking'} onChange={(event) => onChange('netBankingProvider', event.target.value)} fullWidth>
+          <TextField label="Internet Banking Gateway" select value={value.netBankingProvider || 'Razorpay NetBanking'} disabled={readOnlyProtected} onChange={(event) => onChange('netBankingProvider', event.target.value)} fullWidth>
             <MenuItem value="Razorpay NetBanking">Razorpay NetBanking</MenuItem>
             <MenuItem value="Cashfree NetBanking">Cashfree NetBanking</MenuItem>
             <MenuItem value="PayU NetBanking">PayU NetBanking</MenuItem>
@@ -1323,10 +1748,10 @@ function BrandingFields({ value, onChange, onBlur, errors = {}, onLogoChange, on
 
       {/* 3. Card & Gateway Section */}
       <div style={{ padding: 16, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-        <h4 style={{ margin: '0 0 6px 0', color: '#0f172a' }}>💳 Credit / Debit Cards & Razorpay</h4>
+        <h4 style={{ margin: '0 0 6px 0', color: '#0f172a' }}>💳 Credit / Debit Cards &amp; Razorpay</h4>
         <p style={{ margin: '0 0 12px 0', fontSize: '0.8rem', color: '#64748b' }}>Online gateway settings for card checkout. Toggle Sandbox (Test Mode) vs Live Working Mode or configure Razorpay keys in <Link to="/payments?gateway=settings" style={{ color: '#65442E', fontWeight: 700 }}>Payments → Gateway Mode</Link>.</p>
         <div className="template-fields">
-          <TextField label="Payment Gateway" select value={value.paymentProvider || 'Razorpay'} onChange={(event) => onChange('paymentProvider', event.target.value)} fullWidth>
+          <TextField label="Payment Gateway" select value={value.paymentProvider || 'Razorpay'} disabled={readOnlyProtected} onChange={(event) => onChange('paymentProvider', event.target.value)} fullWidth>
             <MenuItem value="Razorpay">Razorpay</MenuItem>
             <MenuItem value="Stripe">Stripe</MenuItem>
             <MenuItem value="Other">Other</MenuItem>
@@ -1336,8 +1761,34 @@ function BrandingFields({ value, onChange, onBlur, errors = {}, onLogoChange, on
       </div>
     </div>
 
-    <div className="template-fields"><TextField label="Terms and conditions" {...text('terms')} multiline minRows={3} fullWidth /><TextField label="Footer text" {...text('footer')} multiline minRows={2} fullWidth /></div>
-  </>;
+    <h3>Footer, Terms &amp; Authorized Signature</h3>
+    <div className="template-fields">
+      <TextField label="Terms and conditions" {...text('terms')} multiline minRows={3} fullWidth />
+      <TextField label="Custom Footer Message" {...text('footer')} multiline minRows={2} fullWidth />
+      <TextField label="Authorized Signatory Name / Title" placeholder="e.g. Authorized Signatory / Finance Director" {...text('authorizedSignatureName')} fullWidth />
+      <FormControlLabel
+        control={<Checkbox checked={value.showAuthorizedSignature !== false} onChange={(event) => onChange('showAuthorizedSignature', event.target.checked)} />}
+        label="Show Authorized Signature block on document"
+      />
+      {onSignatureChange && (
+        <>
+          <label className="template-upload">
+            <ImageOutlined />
+            <span>{value.authorizedSignatureUrl ? 'Replace authorized signature image' : 'Upload authorized signature image (optional: PNG, JPG, WebP, SVG)'}</span>
+            <input type="file" accept=".jpg,.jpeg,.png,.webp,.svg,image/jpeg,image/png,image/webp,image/svg+xml" onChange={onSignatureChange} aria-label="Upload authorized signature image" />
+          </label>
+          {value.authorizedSignatureUrl && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img src={value.authorizedSignatureUrl} alt="Authorized signature" style={{ maxHeight: 48, maxWidth: 180, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 4, padding: 4, background: '#fff' }} />
+              {onRemoveSignature && (
+                <Button variant="outlined" color="error" size="small" onClick={onRemoveSignature}>Remove Signature</Button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  </fieldset>;
 }
 
 function EditorScreen({ mode }) {
@@ -1427,67 +1878,229 @@ export function CreateTemplate() { return <EditorScreen mode="create" />; }
 export function EditTemplate() { return <EditorScreen mode="edit" />; }
 
 export function BrandingSettings() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const templateId = location.state?.templateId;
+  const urlDocType = searchParams.get('docType');
+  const urlTemplateId = searchParams.get('templateId');
+  const initialDocType = urlDocType === 'Quotation' || location.state?.documentType === 'Quotation' ? 'Quotation' : 'Invoice';
+  const [docType, setDocType] = useState(initialDocType);
+  const [switchedDocType, setSwitchedDocType] = useState(false);
+  const templateId = switchedDocType ? null : (location.state?.templateId || (urlTemplateId ? Number(urlTemplateId) : null));
+
+  const handleSwitchDocType = (nextType) => {
+    if (nextType === docType) return;
+    setSwitchedDocType(true);
+    setDocType(nextType);
+    setSearchParams({ docType: nextType }, { replace: true });
+  };
+
+  return (
+    <BrandingSettingsInner
+      key={docType}
+      docType={docType}
+      initialTemplateId={templateId}
+      initialLocationState={switchedDocType ? null : location.state}
+      onSwitchDocType={handleSwitchDocType}
+    />
+  );
+}
+
+function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocationState = null, onSwitchDocType }) {
+  const [, setSearchParams] = useSearchParams();
+  const templateId = initialTemplateId;
   const [activeTemplateId, setActiveTemplateId] = useState(templateId);
-  const draft = useFormDraft(`template:${templateId || 'new'}`);
+  const [selections, setSelections] = useState(null);
+  const [savedTemplates, setSavedTemplates] = useState([]);
+  const draft = useFormDraft(`template:${templateId || docType}`);
   const navigate = useNavigate();
-  const [config, setConfig] = useDraftState(`template:${templateId || 'new'}`, 'config', () => ({ ...emptyConfig, ...location.state?.config, sections: { ...DEFAULT_SECTIONS, ...location.state?.config?.sections } }));
+  const [config, setConfig] = useDraftState(`template:${templateId || docType}`, 'config', () => ({ ...emptyConfig, ...initialLocationState?.config, sections: { ...DEFAULT_SECTIONS, ...initialLocationState?.config?.sections } }));
   const [fieldErrors, setFieldErrors] = useState({});
   const [logoError, setLogoError] = useState('');
   const [apiError, setApiError] = useState('');
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
-  const [initialLoading, setInitialLoading] = useState(!location.state?.config);
+  const [initialLoading, setInitialLoading] = useState(!initialLocationState?.config);
   const [notice, setNotice] = useState('');
-  const creationFlow = location.state?.creationFlow === true;
+  const creationFlow = initialLocationState?.creationFlow === true;
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [serverPdfBlob, setServerPdfBlob] = useState(null);
+  const [serverPdfBusy, setServerPdfBusy] = useState(false);
+  const [previewMode, setPreviewMode] = useState('sample');
+  const [actualDocs, setActualDocs] = useState([]);
+  const [selectedActualDocId, setSelectedActualDocId] = useState('');
+  const [selectedActualDoc, setSelectedActualDoc] = useState(null);
+  const [actualDocsLoading, setActualDocsLoading] = useState(false);
+
+  const loadForDocType = async (targetDocType, explicitTemplateId = null) => {
+    setInitialLoading(true);
+    setApiError('');
+    try {
+      const [selData, listData, brandingData] = await Promise.all([
+        templateApi.getSelections().catch(() => null),
+        templateApi.list({ PageNumber: 1, PageSize: 100 }).catch(() => null),
+        templateApi.getCompanyBranding().catch(() => null),
+      ]);
+      if (selData) setSelections(selData);
+      const allSaved = rowsFrom(listData).filter((t) => t.status !== 4 && t.status !== 'Archived');
+      setSavedTemplates(allSaved);
+
+      const resolvedId = explicitTemplateId
+        || (targetDocType === 'Quotation'
+          ? (selData?.quotationTemplateId ?? null)
+          : (selData?.invoiceTemplateId ?? brandingData?.templateId ?? brandingData?.TemplateId ?? null));
+
+      if (resolvedId) {
+        setActiveTemplateId(resolvedId);
+        const fullTmpl = await templateApi.get(resolvedId);
+        setConfig(configFromTemplate(fullTmpl, true));
+      } else {
+        setActiveTemplateId(null);
+        const comp = brandingData?.companyDetails || brandingData?.CompanyDetails || {};
+        const brand = brandingData?.branding || brandingData?.Branding || {};
+        setConfig({
+          ...emptyConfig,
+          name: targetDocType === 'Quotation' ? 'Custom Quotation Template' : 'Custom Invoice Template',
+          templateDesign: 'GalleryStandard',
+          usePirnavStandardLayout: false,
+          usePirnavSidebarLayout: false,
+          isProtectedDefault: false,
+          company: comp.companyName || comp.company || '',
+          address: comp.addressLine1 || comp.address || '',
+          email: comp.email || '',
+          phone: comp.phone || '',
+          website: comp.website || '',
+          registration: comp.taxId || comp.registrationNumber || '',
+          logoUrl: brand.logoUrl || '',
+          logoName: brand.logoName || '',
+          primary: brand.primaryColor || emptyConfig.primary,
+          secondary: (brand.secondaryColor && colorContrast(brand.secondaryColor) < 2.2) ? brand.secondaryColor : emptyConfig.secondary,
+          accent: (brand.accentColor && colorContrast(brand.accentColor) >= 2.2) ? brand.accentColor : emptyConfig.accent,
+          fontFamily: brand.fontFamily || emptyConfig.fontFamily,
+        });
+      }
+    } catch (err) {
+      setApiError(asError(err));
+    } finally {
+      setInitialLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (location.state?.config) {
+    if (initialLocationState?.config) {
       setConfig((current) => ({
         ...current,
-        ...location.state.config,
-        sections: { ...DEFAULT_SECTIONS, ...(location.state.config.sections || current.sections || {}) }
+        ...initialLocationState.config,
+        sections: { ...DEFAULT_SECTIONS, ...(initialLocationState.config.sections || current.sections || {}) }
       }));
+      Promise.all([
+        templateApi.getSelections().catch(() => null),
+        templateApi.list({ PageNumber: 1, PageSize: 100 }).catch(() => null),
+      ]).then(([selData, listData]) => {
+        if (selData) setSelections(selData);
+        setSavedTemplates(rowsFrom(listData).filter((t) => t.status !== 4 && t.status !== 'Archived'));
+      });
+      setInitialLoading(false);
     } else {
-      setInitialLoading(true);
-      templateApi.getCompanyBranding()
-        .then((brandingData) => {
-          if (brandingData) {
-            const tId = brandingData.templateId || brandingData.TemplateId;
-            if (tId) setActiveTemplateId(tId);
-            if (tId) {
-              templateApi.get(tId).then((fullTmpl) => {
-                setConfig(configFromTemplate(fullTmpl));
-              }).catch(() => {
-                setConfig((current) => ({
-                  ...current,
-                  name: brandingData.templateName || 'Default Company Template',
-                  style: brandingData.style || 'Standard',
-                  company: brandingData.companyDetails?.companyName || '',
-                  address: brandingData.companyDetails?.addressLine1 || '',
-                  email: brandingData.companyDetails?.email || '',
-                  phone: brandingData.companyDetails?.phone || '',
-                  website: brandingData.companyDetails?.website || '',
-                  primary: brandingData.branding?.primaryColor || current.primary,
-                  secondary: brandingData.branding?.secondaryColor || current.secondary,
-                  logoUrl: brandingData.branding?.logoUrl || '',
-                  logoName: brandingData.branding?.logoName || '',
-                  logoPosition: brandingData.branding?.logoPosition || 'left',
-                  logoWidth: brandingData.branding?.logoWidth || 96
-                }));
-              });
-            }
-          }
-        })
-        .catch((err) => {
-          setApiError(asError(err));
-        })
-        .finally(() => {
-          setInitialLoading(false);
-        });
+      loadForDocType(docType, templateId);
     }
-  }, [location.state?.config]);
+  }, [docType, initialLocationState?.config]);
+
+  useEffect(() => {
+    if (previewMode !== 'actual') {
+      setSelectedActualDoc(null);
+      return;
+    }
+    let active = true;
+    setActualDocsLoading(true);
+    setSelectedActualDocId('');
+    setSelectedActualDoc(null);
+    const fetcher = docType === 'Quotation'
+      ? quotationApi.list({ page: 1, pageSize: 50 })
+      : invoiceApi.getInvoices({ page: 1, pageSize: 50, sortBy: 'InvoiceDate', sortOrder: 'desc' });
+    fetcher.then((res) => {
+      if (!active) return;
+      const rows = rowsFrom(res?.data || res);
+      setActualDocs(rows);
+      if (rows.length > 0) {
+        setSelectedActualDocId(String(rows[0].id));
+      }
+    }).catch(() => {
+      if (active) setActualDocs([]);
+    }).finally(() => {
+      if (active) setActualDocsLoading(false);
+    });
+    return () => { active = false; };
+  }, [previewMode, docType]);
+
+  useEffect(() => {
+    if (previewMode !== 'actual' || !selectedActualDocId) {
+      setSelectedActualDoc(null);
+      return;
+    }
+    let active = true;
+    const detailFetcher = docType === 'Quotation'
+      ? quotationApi.get(selectedActualDocId)
+      : invoiceApi.getInvoiceById(selectedActualDocId);
+    detailFetcher.then((doc) => {
+      if (!active) return;
+      const payload = doc?.data || doc;
+      setSelectedActualDoc(docType === 'Quotation' ? quotationSnapshotFromQuotation(payload) : payload);
+    }).catch(() => {
+      if (active) setSelectedActualDoc(null);
+    });
+    return () => { active = false; };
+  }, [previewMode, selectedActualDocId, docType]);
+
+  const handleSwitchDocType = (nextType) => {
+    onSwitchDocType?.(nextType);
+  };
+
+  const handleSelectSavedTemplateInCustomizer = async (nextIdStr) => {
+    if (!nextIdStr) return;
+    const nextId = Number(nextIdStr);
+    setActiveTemplateId(nextId);
+    try {
+      const fullTmpl = await templateApi.get(nextId);
+      setConfig(configFromTemplate(fullTmpl, true));
+      await templateApi.selectDocumentTemplate({ documentType: docType, templateId: nextId });
+      const updatedSel = await templateApi.getSelections().catch(() => null);
+      if (updatedSel) setSelections(updatedSel);
+      setNotice(`Selected "${fullTmpl.name || fullTmpl.Name}" for ${docType}s.`);
+    } catch (err) {
+      setApiError(asError(err));
+    }
+  };
+
+  const handleCloneProtectedToCustom = async () => {
+    setSaving(true); setApiError('');
+    try {
+      const uniqueName = `${config.name || 'Custom'} Branded ${new Date().toISOString().slice(11, 19).replace(/:/g, '')}`;
+      const clonedConfig = {
+        ...config,
+        name: uniqueName,
+        templateDesign: 'GalleryStandard',
+        usePirnavStandardLayout: false,
+        usePirnavSidebarLayout: false,
+        isProtectedDefault: false,
+      };
+      const created = await templateApi.create(requestFromConfig(clonedConfig));
+      const newId = created?.id || created?.Id;
+      if (newId) {
+        await templateApi.activate(newId);
+        const sel = await templateApi.selectDocumentTemplate({ documentType: docType, templateId: newId });
+        setSelections(sel);
+        setActiveTemplateId(newId);
+        setConfig(configFromTemplate(created, true));
+        setSearchParams({ docType, templateId: String(newId) }, { replace: true });
+        setNotice(`Created editable copy "${uniqueName}" for ${docType}s. The protected default remains untouched.`);
+      }
+    } catch (err) {
+      setApiError(asError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const update = (key, value) => {
     if (key === 'accountNumber') value = value.replace(/\D/g, '');
     if (key === 'ifscCode') value = value.toUpperCase();
@@ -1513,57 +2126,51 @@ export function BrandingSettings() {
     if (key === 'netBankingBanks') setFieldErrors((current) => ({ ...current, netBankingBanks: validateNetBankingBanks(value) }));
     if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
   };
-  const validateContactDetails = () => {
-    const next = ['email', 'phone', 'website'].reduce((errors, key) => {
-      const error = validateContactField(key, config[key] || '');
-      if (error) errors[key] = error;
-      return errors;
-    }, {});
-    setFieldErrors(next);
-    return Object.keys(next).length === 0;
-  };
-  const validatePaymentDetails = () => {
-    const next = paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).reduce((errors, key) => {
-      const error = validatePaymentField(key, config[key] || '');
-      if (error) errors[key] = error;
-      return errors;
-    }, {});
-    setFieldErrors((current) => ({ ...current, ...next }));
-    return Object.keys(next).length === 0;
+  const uploadAndSetImage = async (file, urlKey, nameKey) => {
+    setLogoError('');
+    const validationErr = validateBrandingImageFile(file);
+    if (validationErr) {
+      setLogoError(validationErr);
+      return;
+    }
+    setLogoBusy(true);
+    try {
+      const localUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('The selected image could not be read.'));
+        reader.readAsDataURL(file);
+      });
+      setConfig((current) => ({ ...current, ...(nameKey ? { [nameKey]: file.name } : {}), [urlKey]: localUrl, ...(urlKey === 'logoUrl' ? { showLogo: true } : {}) }));
+      try {
+        const result = await templateApi.uploadLogo(file);
+        const uploadedUrl = result?.logoUrl || result?.LogoUrl;
+        if (uploadedUrl) setConfig((current) => ({ ...current, [urlKey]: uploadedUrl }));
+      } catch (error) {
+        setLogoError(asError(error));
+      }
+    } catch (error) {
+      setLogoError(asError(error));
+    } finally {
+      setLogoBusy(false);
+    }
   };
   const onLogoChange = async (event) => {
     const file = event.target.files?.[0];
-    // Clear the input so choosing the same file again still fires a change event.
     event.target.value = '';
-    setLogoError('');
-    if (file && !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) setLogoError('Choose a PNG, JPG, or WebP image.');
-    else if (file && file.size > 2 * 1024 * 1024) setLogoError('The logo must be no larger than 2 MB.');
-    else if (file) {
-      setLogoBusy(true);
-      try {
-        // Keep a local data URL for the sample preview immediately; the preview
-        // route receives config through router state and must not depend on an upload URL.
-        const localUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(new Error('The selected image could not be read.'));
-          reader.readAsDataURL(file);
-        });
-        setConfig((current) => ({ ...current, logoName: file.name, logoUrl: localUrl, showLogo: true }));
-        try {
-          const result = await templateApi.uploadLogo(file);
-          const uploadedUrl = result?.logoUrl || result?.LogoUrl;
-          if (uploadedUrl) setConfig((current) => ({ ...current, logoUrl: uploadedUrl, showLogo: true }));
-        } catch (error) {
-          // Local preview remains usable even if the optional server upload fails.
-          setLogoError(asError(error));
-        }
-      } catch (error) { setLogoError(asError(error)); }
-      finally { setLogoBusy(false); }
-    }
+    if (file) await uploadAndSetImage(file, 'logoUrl', 'logoName');
+  };
+  const onSignatureChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) await uploadAndSetImage(file, 'authorizedSignatureUrl', null);
   };
   const onRemoveLogo = () => {
-    setConfig((current) => ({ ...current, logoName: '', logoUrl: '' }));
+    setConfig((current) => ({ ...current, logoName: '', logoUrl: '', showLogo: false }));
+    setLogoError('');
+  };
+  const onRemoveSignature = () => {
+    setConfig((current) => ({ ...current, authorizedSignatureUrl: '' }));
     setLogoError('');
   };
   const onLogoError = () => {
@@ -1571,69 +2178,287 @@ export function BrandingSettings() {
     setConfig((current) => ({ ...current, logoName: '', logoUrl: '' }));
   };
   const backToDetails = () => navigate(creationFlow ? (templateId ? `/templates-branding/${templateId}/edit` : '/templates-branding/new') : templateId ? `/templates-branding/${templateId}/edit` : '/templates-branding', { state: { config, creationFlow } });
-  const save = async ({ saveAsDraft = false, activate = false } = {}) => {
+
+  const buildPreviewRequest = () => {
+    const req = requestFromConfig(config);
+    return {
+      ...req,
+      documentType: docType,
+      quotationId: docType === 'Quotation' && previewMode === 'actual' && selectedActualDocId ? Number(selectedActualDocId) : null,
+      customSampleData: docType === 'Invoice' && previewMode === 'actual' && selectedActualDoc
+        ? invoiceSnapshotFromInvoice(selectedActualDoc)
+        : null,
+    };
+  };
+
+  const handleOpenServerPreview = async () => {
+    setPreviewOpen(true);
+    setServerPdfBusy(true);
+    setServerPdfBlob(null);
+    setApiError('');
+    try {
+      const blob = await templateApi.preview(buildPreviewRequest());
+      setServerPdfBlob(blob);
+    } catch (err) {
+      setApiError(asError(err));
+    } finally {
+      setServerPdfBusy(false);
+    }
+  };
+
+  const handleDownloadSamplePdf = async () => {
+    setServerPdfBusy(true);
+    setApiError('');
+    try {
+      const blob = await templateApi.preview(buildPreviewRequest());
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${docType}_${(config.name || 'Template').replace(/[^a-zA-Z0-9-_]/g, '_')}_Preview.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setApiError(asError(err));
+    } finally {
+      setServerPdfBusy(false);
+    }
+  };
+
+  const handleResetToDefault = async () => {
+    setSaving(true);
+    setApiError('');
+    try {
+      const updatedSel = await templateApi.selectDocumentTemplate({ documentType: docType, resetToDefault: true });
+      setSelections(updatedSel);
+      draft.clear();
+      setNotice(
+        docType === 'Invoice'
+          ? 'Invoice template restored to the original protected default template.'
+          : 'Quotation template restored to default quotation layout.'
+      );
+      await loadForDocType(docType);
+    } catch (err) {
+      setApiError(asError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const save = async ({ saveAsDraft = false, activate = true } = {}) => {
+    if (isReadOnlyProtected) {
+      setApiError('The original default invoice template is protected. Choose a gallery template or click "Customize an Editable Copy" first.');
+      return;
+    }
     if (!config.name.trim() || config.name.trim().length < 2) { setApiError('Template name must contain at least 2 characters.'); return; }
     if (!saveAsDraft) {
       const validationErrors = validateTemplateSubmission(config);
       if (Object.keys(validationErrors).length) {
         setFieldErrors(validationErrors);
-        setApiError('Complete all required template details and branding settings before activating this template.');
+        setApiError('Complete all required template details and branding settings before saving this template.');
         return;
       }
     }
     setSaving(true); setApiError('');
     try {
       const request = requestFromConfig(config);
-      const targetId = templateId || activeTemplateId;
+      const targetId = activeTemplateId || templateId;
       const result = targetId
-        ? await templateApi.update(targetId, { ...request, changeDescription: saveAsDraft ? 'Saved draft template changes' : 'Completed template branding settings' })
+        ? await templateApi.update(targetId, { ...request, changeDescription: saveAsDraft ? 'Saved draft template changes' : `Updated branding for ${docType}` })
         : await templateApi.create(request);
       const savedTemplateId = targetId || result?.id || result?.Id;
       if (activate && savedTemplateId) {
         const newestVersion = result?.versions?.[0]?.versionNumber ?? result?.Versions?.[0]?.VersionNumber ?? null;
         await templateApi.activate(savedTemplateId, newestVersion);
+        const sel = await templateApi.selectDocumentTemplate({ documentType: docType, templateId: savedTemplateId });
+        setSelections(sel);
       }
-      const successMessage = activate ? 'Template saved and activated successfully.' : saveAsDraft ? 'Template saved as draft.' : 'Template branding saved.';
+      const successMessage = saveAsDraft
+        ? 'Template saved as draft.'
+        : `Branding settings saved and active for future ${docType}s.`;
       draft.clear();
+      setActiveTemplateId(savedTemplateId);
       setNotice(successMessage);
-      navigate('/templates-branding', { state: { notice: successMessage } });
     } catch (error) { setApiError(asError(error)); }
     finally { setSaving(false); }
   };
-  return <TemplatePage title="Branding settings" description={creationFlow ? 'Complete the branding details for this template.' : 'Configure company identity and brand defaults for the sample preview.'} hideNavigation={creationFlow}>
-    <div className="template-form-card">{creationFlow && <TemplateCreationSteps step={2} />}<div className="template-section-title"><div><h2>{creationFlow ? 'Step 2 – Branding Settings' : 'Organization branding'}</h2></div><Chip label="Unsaved sample" size="small" /></div>
-      {initialLoading ? (
-        <div className="template-empty" style={{ padding: '32px 0' }}><CircularProgress size={24} /> Loading company branding and logo…</div>
-      ) : (
-        <BrandingFields value={config} onChange={update} onBlur={validateField} errors={fieldErrors} onLogoChange={onLogoChange} onLogoError={onLogoError} onRemoveLogo={onRemoveLogo} />
-      )}
-      {logoBusy && <Alert severity="info">Uploading logo…</Alert>}{apiError && <Alert severity="error" onClose={() => setApiError('')}>{apiError}</Alert>}<TemplateSuccessNotice message={notice} onClose={() => setNotice('')} />
-      {logoError && <Alert severity="error" role="alert">{logoError}</Alert>}
-      <div className="template-actions">{creationFlow && <Button variant="outlined" onClick={backToDetails} disabled={saving || logoBusy}>Back</Button>}{creationFlow && <Button variant="outlined" disabled={saving || logoBusy} onClick={() => save({ saveAsDraft: true })}>{saving ? 'Saving…' : 'Save as Draft'}</Button>}<Button variant="outlined" startIcon={<VisibilityOutlined />} onClick={() => setPreviewOpen(true)} disabled={logoBusy || initialLoading}>Preview</Button><Button variant="contained" disabled={saving || logoBusy || initialLoading} onClick={() => save({ activate: true })}>{saving ? 'Saving…' : creationFlow ? 'Save & Activate' : 'Save branding'}</Button></div>
+
+  const isReadOnlyProtected = docType === 'Invoice' && Boolean(
+    config.isProtectedDefault
+    || (selections?.invoiceUseProtectedDefault && Number(activeTemplateId) === Number(selections?.invoiceTemplateId))
+  );
+
+  return <TemplatePage title="Branding & customization" description={creationFlow ? 'Complete branding details with live preview before activating.' : 'Customize colors, logo, fonts, header, and footer independently for Invoices and Quotations.'} hideNavigation={creationFlow}>
+    <TemplateSuccessNotice message={notice} onClose={() => setNotice('')} />
+    {apiError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setApiError('')}>{apiError}</Alert>}
+    {!creationFlow && (
+      <div className="template-gallery-doc-toolbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: 13 }}>Document Type:</strong>
+          <div className="template-doc-switcher" role="tablist" aria-label="Customize template for document type">
+            <button type="button" role="tab" aria-selected={docType === 'Invoice'} className={docType === 'Invoice' ? 'is-active' : ''} onClick={() => handleSwitchDocType('Invoice')}>Invoice Template</button>
+            <button type="button" role="tab" aria-selected={docType === 'Quotation'} className={docType === 'Quotation' ? 'is-active' : ''} onClick={() => handleSwitchDocType('Quotation')}>Quotation Template</button>
+          </div>
+          <TextField
+            select
+            size="small"
+            label="Selected Template"
+            value={activeTemplateId ? String(activeTemplateId) : '__default__'}
+            onChange={(e) => {
+              if (e.target.value === '__default__') handleResetToDefault();
+              else handleSelectSavedTemplateInCustomizer(e.target.value);
+            }}
+            sx={{ minWidth: 240 }}
+          >
+            {!activeTemplateId && (
+              <MenuItem value="__default__">Default {docType} Layout</MenuItem>
+            )}
+            {savedTemplates.map((t) => (
+              <MenuItem key={t.id || t.Id} value={String(t.id || t.Id)}>
+                {(t.name || t.Name) + ((t.isProtectedDefault || t.IsProtectedDefault) ? ' (Protected Default)' : '')}
+              </MenuItem>
+            ))}
+          </TextField>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button variant="outlined" size="small" onClick={() => navigate('/templates-branding')}>Browse Gallery</Button>
+          <Button variant="outlined" size="small" startIcon={<RestartAlt />} onClick={handleResetToDefault} disabled={saving || initialLoading}>
+            Reset {docType} to Default
+          </Button>
+        </div>
+      </div>
+    )}
+
+    {isReadOnlyProtected && (
+      <Alert
+        severity="info"
+        sx={{ mb: 2 }}
+        action={
+          <Button color="inherit" size="small" variant="outlined" onClick={handleCloneProtectedToCustom} disabled={saving}>
+            Customize an Editable Copy
+          </Button>
+        }
+      >
+        <strong>Protected Default Invoice Template:</strong> Your original default invoice layout is preserved unchanged. Select another gallery template or create an editable copy to customize colors, fonts, logos, and sections.
+      </Alert>
+    )}
+
+    <div className="template-branding-split">
+      <div className="template-form-card">
+        {creationFlow && <TemplateCreationSteps step={2} />}
+        <div className="template-section-title">
+          <div>
+            <h2>{creationFlow ? 'Step 2 – Branding Settings' : `${docType} Branding Settings`}</h2>
+            <p>Changes appear immediately in the live preview panel.</p>
+          </div>
+          <Chip label={isReadOnlyProtected ? 'Protected Default' : (config.name || 'Custom')} color={isReadOnlyProtected ? 'success' : 'default'} size="small" />
+        </div>
+        {initialLoading ? (
+          <div className="template-empty" style={{ padding: '32px 0' }}><CircularProgress size={24} /> Loading branding settings…</div>
+        ) : (
+          <BrandingFields
+            value={config}
+            onChange={update}
+            onBlur={validateField}
+            errors={fieldErrors}
+            onLogoChange={onLogoChange}
+            onLogoError={onLogoError}
+            onRemoveLogo={onRemoveLogo}
+            onSignatureChange={onSignatureChange}
+            onRemoveSignature={onRemoveSignature}
+            readOnlyProtected={isReadOnlyProtected}
+          />
+        )}
+        {logoBusy && <Alert severity="info" sx={{ mt: 2 }}>Uploading image…</Alert>}
+        {logoError && <Alert severity="error" role="alert" sx={{ mt: 2 }}>{logoError}</Alert>}
+        <div className="template-actions">
+          {creationFlow && <Button variant="outlined" onClick={backToDetails} disabled={saving || logoBusy}>Back</Button>}
+          {creationFlow && <Button variant="outlined" disabled={saving || logoBusy} onClick={() => save({ saveAsDraft: true, activate: false })}>{saving ? 'Saving…' : 'Save as Draft'}</Button>}
+          <Button variant="outlined" startIcon={<RestartAlt />} onClick={handleResetToDefault} disabled={saving || logoBusy || initialLoading}>
+            Reset to Default
+          </Button>
+          <Button variant="contained" disabled={saving || logoBusy || initialLoading || isReadOnlyProtected} onClick={() => save({ activate: true })}>
+            {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </div>
+
+      <aside className="template-preview-card template-live-sticky" aria-label="Live document preview">
+        <div className="template-preview-toolbar">
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Live {docType} Preview</h2>
+            <span style={{ fontSize: 12, color: '#786f67' }}>Updates immediately as you edit branding settings.</span>
+          </div>
+          <div className="template-doc-switcher">
+            <button type="button" className={previewMode === 'sample' ? 'is-active' : ''} onClick={() => setPreviewMode('sample')}>Sample Preview</button>
+            <button type="button" className={previewMode === 'actual' ? 'is-active' : ''} onClick={() => setPreviewMode('actual')}>Actual Document</button>
+          </div>
+        </div>
+        {previewMode === 'actual' && (
+          <div style={{ marginBottom: 14 }}>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label={`Select Actual ${docType}`}
+              value={selectedActualDocId}
+              disabled={actualDocsLoading}
+              onChange={(e) => setSelectedActualDocId(e.target.value)}
+            >
+              {actualDocs.length === 0 && <MenuItem value="">No {docType.toLowerCase()}s available</MenuItem>}
+              {actualDocs.map((doc) => (
+                <MenuItem key={doc.id} value={String(doc.id)}>
+                  {(doc.invoiceNumber || doc.quoteNumber || `#${doc.id}`) + ' — ' + (doc.customer?.name || doc.customerName || 'Customer')}
+                </MenuItem>
+              ))}
+            </TextField>
+          </div>
+        )}
+        <div className="template-live-preview" style={{ marginTop: 0 }}>
+          <SampleInvoicePreview
+            style={config.style}
+            config={config}
+            invoice={previewMode === 'actual' ? selectedActualDoc : null}
+            documentType={docType}
+          />
+        </div>
+        <div className="template-preview-actions-bar">
+          <Button variant="outlined" startIcon={<VisibilityOutlined />} onClick={handleOpenServerPreview} disabled={logoBusy || initialLoading}>
+            Preview PDF
+          </Button>
+          <Button variant="outlined" startIcon={<DownloadOutlined />} onClick={handleDownloadSamplePdf} disabled={serverPdfBusy || logoBusy || initialLoading}>
+            {serverPdfBusy ? 'Generating PDF…' : 'Download Sample PDF'}
+          </Button>
+          <Button variant="contained" onClick={() => save({ activate: true })} disabled={saving || logoBusy || initialLoading || isReadOnlyProtected}>
+            {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </aside>
     </div>
+
     <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} maxWidth="lg" fullWidth>
-      <DialogTitle>{config.name || 'Template'} preview</DialogTitle>
+      <DialogTitle>{config.name || docType} — Server PDF Preview</DialogTitle>
       <DialogContent dividers>
-        <SampleInvoicePreview style={config.style} config={config} />
+        {serverPdfBusy && <div className="template-empty"><CircularProgress size={24} /><span>Generating server PDF preview…</span></div>}
+        {serverPdfBlob ? (
+          <PdfPreview blob={serverPdfBlob} />
+        ) : (
+          !serverPdfBusy && <SampleInvoicePreview style={config.style} config={config} invoice={previewMode === 'actual' ? selectedActualDoc : null} documentType={docType} />
+        )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => setPreviewOpen(false)}>Back to Branding Settings</Button>
-        <Button
-          variant="outlined"
-          startIcon={<EditOutlined />}
-          onClick={() => {
-            setPreviewOpen(false);
-            backToDetails();
-          }}
-        >
-          Edit Template Details
-        </Button>
+        <Button onClick={() => setPreviewOpen(false)}>Close</Button>
+        <Button variant="outlined" startIcon={<DownloadOutlined />} onClick={handleDownloadSamplePdf}>Download Sample PDF</Button>
       </DialogActions>
     </Dialog>
   </TemplatePage>;
 }
 
-function SampleInvoicePreview({ style, config = {}, invoice = null, long = false }) {
+function SampleInvoicePreview({ style, config = {}, invoice = null, long = false, documentType = 'Invoice' }) {
+  if (!long && (isCustomizableGalleryConfig(config) || String(documentType).toLowerCase() === 'quotation')) {
+    return <LiveGalleryDocumentPreview config={config} documentType={documentType} actualDocument={invoice} />;
+  }
   config = { ...config, contact: [config.email, config.phone, config.website].filter(Boolean).join(' · ') || config.contact, bankDetails: paymentDetailsText(config) || config.bankDetails };
   const tName = config.name || '';
   const isCorner = config.templateDesign === 'Corner' || tName.includes('Template 4') || /corner/i.test(tName);
@@ -1959,6 +2784,7 @@ export function TemplatePreview() {
   const config = location.state?.config;
   const brandingTemplateId = location.state?.templateId;
   const navigate = useNavigate();
+  const [docType, setDocType] = useState('Invoice');
   const [style, setStyle] = useState(STYLES.includes(searchParams.get('style')) ? searchParams.get('style') : 'Standard');
   const [pdf, setPdf] = useState(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -1966,6 +2792,7 @@ export function TemplatePreview() {
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [invoices, setInvoices] = useState([]);
+  const [quotations, setQuotations] = useState([]);
   const [invoicesLoading, setInvoicesLoading] = useState(true);
   const [invoicesError, setInvoicesError] = useState('');
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
@@ -2023,15 +2850,25 @@ export function TemplatePreview() {
   }, [selectedTemplateId, templateOptions]);
   useEffect(() => {
     let active = true;
-    invoiceApi.getInvoices({ page: 1, pageSize: 100, sortBy: 'InvoiceDate', sortOrder: 'desc' }).then((result) => {
-      if (active) setInvoices(rowsFrom(result));
+    setInvoicesLoading(true);
+    setInvoicesError('');
+    setSelectedInvoiceId('');
+    setSelectedInvoice(null);
+    setPdf(null);
+    Promise.all([
+      invoiceApi.getInvoices({ page: 1, pageSize: 100, sortBy: 'InvoiceDate', sortOrder: 'desc' }).catch((err) => { if (docType === 'Invoice') throw err; return []; }),
+      quotationApi.list({ page: 1, pageSize: 100 }).catch(() => []),
+    ]).then(([invRes, qtRes]) => {
+      if (!active) return;
+      setInvoices(rowsFrom(invRes));
+      setQuotations(rowsFrom(qtRes?.data || qtRes));
     }).catch((error) => {
       if (active) setInvoicesError(asError(error));
     }).finally(() => {
       if (active) setInvoicesLoading(false);
     });
     return () => { active = false; };
-  }, []);
+  }, [docType]);
   useEffect(() => {
     if (!selectedInvoiceId) {
       setSelectedInvoice(null);
@@ -2044,19 +2881,23 @@ export function TemplatePreview() {
     setInvoiceError('');
     setSelectedInvoice(null);
     setPdf(null);
-    invoiceApi.getInvoiceById(selectedInvoiceId).then((invoice) => {
-      if (active) setSelectedInvoice(invoice);
+    const fetcher = docType === 'Quotation'
+      ? quotationApi.get(selectedInvoiceId).then((r) => r?.data || r)
+      : invoiceApi.getInvoiceById(selectedInvoiceId);
+    fetcher.then((doc) => {
+      if (active) setSelectedInvoice(doc);
     }).catch((error) => {
       if (active) setInvoiceError(asError(error));
     }).finally(() => {
       if (active) setInvoiceLoading(false);
     });
     return () => { active = false; };
-  }, [selectedInvoiceId]);
+  }, [selectedInvoiceId, docType]);
   const previewConfig = selectedTemplate ? configFromTemplate(selectedTemplate, true) : emptyConfig;
+  const activeDocOptions = docType === 'Quotation' ? quotations : invoices;
   const renderPdf = async () => {
     if (!selectedInvoice || !selectedTemplate) {
-      setPreviewError('Select an invoice and a saved template before generating the PDF preview.');
+      setPreviewError(`Select a ${docType.toLowerCase()} and a saved template before generating the PDF preview.`);
       return;
     }
     setPreviewBusy(true);
@@ -2064,7 +2905,10 @@ export function TemplatePreview() {
     setPdf(null);
     try {
       const requestConfig = { ...emptyConfig, ...previewConfig, style };
-      const blob = await templateApi.preview({ ...requestFromConfig(requestConfig), customSampleData: invoiceSnapshotFromInvoice(selectedInvoice) });
+      const payload = docType === 'Quotation'
+        ? { ...requestFromConfig(requestConfig), documentType: 'Quotation', quotationId: Number(selectedInvoice.id) }
+        : { ...requestFromConfig(requestConfig), documentType: 'Invoice', customSampleData: invoiceSnapshotFromInvoice(selectedInvoice) };
+      const blob = await templateApi.preview(payload);
       setPdf(blob);
     } catch (error) { setPreviewError(asError(error)); }
     finally { setPreviewBusy(false); }
@@ -2084,12 +2928,16 @@ export function TemplatePreview() {
     } catch (error) { setSubmitError(asError(error)); }
     finally { setSubmitBusy(false); }
   };
-  return <TemplatePage title="Template preview" description="Select an invoice and saved template to generate the server PDF preview.">
-    <section className="template-preview-card"><div className="template-section-title"><div><h2>Invoice PDF preview</h2></div></div>
+  return <TemplatePage title="Template preview" description="Select an invoice or quotation and a saved template to generate the server PDF preview.">
+    <section className="template-preview-card"><div className="template-section-title"><div><h2>{docType} PDF preview</h2></div></div>
       <div className="template-preview-controls">
-        <TextField label="Select Invoice" select value={selectedInvoiceId} onChange={(event) => setSelectedInvoiceId(event.target.value)} size="small" disabled={invoicesLoading} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
-          <MenuItem value="">{invoicesLoading ? 'Loading invoices…' : 'Select an invoice'}</MenuItem>
-          {invoices.map((invoice) => <MenuItem key={invoice.id} value={String(invoice.id)}>{(invoice.invoiceNumber || 'Draft #' + invoice.id) + ' - ' + (invoice.customer?.name || 'Customer')}</MenuItem>)}
+        <div className="template-doc-switcher" role="tablist" aria-label="Preview document type">
+          <button type="button" className={docType === 'Invoice' ? 'is-active' : ''} onClick={() => setDocType('Invoice')}>Invoice</button>
+          <button type="button" className={docType === 'Quotation' ? 'is-active' : ''} onClick={() => setDocType('Quotation')}>Quotation</button>
+        </div>
+        <TextField label={`Select ${docType}`} select value={selectedInvoiceId} onChange={(event) => setSelectedInvoiceId(event.target.value)} size="small" disabled={invoicesLoading} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
+          <MenuItem value="">{invoicesLoading ? `Loading ${docType.toLowerCase()}s…` : `Select a ${docType.toLowerCase()}`}</MenuItem>
+          {activeDocOptions.map((doc) => <MenuItem key={doc.id} value={String(doc.id)}>{(doc.invoiceNumber || doc.quoteNumber || 'Draft #' + doc.id) + ' - ' + (doc.customer?.name || doc.customerName || 'Customer')}</MenuItem>)}
         </TextField>
         <TextField label="Select Template" select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)} size="small" disabled={templatesLoading} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
           <MenuItem value="">{templatesLoading ? 'Loading templates…' : 'Select a template'}</MenuItem>
@@ -2101,13 +2949,13 @@ export function TemplatePreview() {
           <Button
             variant="outlined"
             startIcon={<EditOutlined />}
-            onClick={() => navigate(`/templates-branding/${selectedTemplateId || brandingTemplateId}/edit`)}
+            onClick={() => navigate(`/templates-branding/branding?docType=${docType}&templateId=${selectedTemplateId || brandingTemplateId}`)}
           >
-            Edit Template
+            Customize Template
           </Button>
         )}
       </div>
-      {invoicesError && <Alert severity="error">Unable to load invoices: {invoicesError}</Alert>}{templatesError && <Alert severity="error">Unable to load templates: {templatesError}</Alert>}{selectedTemplateError && <Alert severity="error">Unable to load the selected template: {selectedTemplateError}</Alert>}{!invoicesLoading && !invoicesError && !invoices.length && <div className="template-empty"><strong>No invoices available.</strong><span>Create an invoice to preview it with this template.</span></div>}{!templatesLoading && !templatesError && !templateOptions.length && <div className="template-empty"><strong>No templates available.</strong><span>Create a template before generating a PDF preview.</span></div>}{invoiceError && <Alert severity="error">Unable to load the selected invoice: {invoiceError}</Alert>}{invoiceLoading && <div className="template-inline-loading"><CircularProgress size={20} /><span>Loading selected invoice…</span></div>}{selectedTemplateLoading && <div className="template-inline-loading"><CircularProgress size={20} /><span>Loading selected template…</span></div>}{previewError && <Alert severity="error">{previewError}</Alert>}{submitError && <Alert severity="error" role="alert">{submitError}</Alert>}{pdf && <div className="template-live-preview"><PdfPreview blob={pdf} /></div>}
+      {invoicesError && <Alert severity="error">Unable to load documents: {invoicesError}</Alert>}{templatesError && <Alert severity="error">Unable to load templates: {templatesError}</Alert>}{selectedTemplateError && <Alert severity="error">Unable to load the selected template: {selectedTemplateError}</Alert>}{!invoicesLoading && !invoicesError && !activeDocOptions.length && <div className="template-empty"><strong>No {docType.toLowerCase()}s available.</strong><span>Create a {docType.toLowerCase()} to preview it with this template.</span></div>}{!templatesLoading && !templatesError && !templateOptions.length && <div className="template-empty"><strong>No templates available.</strong><span>Create a template before generating a PDF preview.</span></div>}{invoiceError && <Alert severity="error">Unable to load the selected {docType.toLowerCase()}: {invoiceError}</Alert>}{invoiceLoading && <div className="template-inline-loading"><CircularProgress size={20} /><span>Loading selected {docType.toLowerCase()}…</span></div>}{selectedTemplateLoading && <div className="template-inline-loading"><CircularProgress size={20} /><span>Loading selected template…</span></div>}{previewError && <Alert severity="error">{previewError}</Alert>}{submitError && <Alert severity="error" role="alert">{submitError}</Alert>}{pdf && <div className="template-live-preview"><PdfPreview blob={pdf} /></div>}
       {config && <div className="template-actions"><Button variant="outlined" onClick={backToBranding} disabled={submitBusy}>Back to Branding Settings</Button><Button variant="contained" onClick={submit} disabled={submitBusy}>{submitBusy ? 'Submitting…' : 'Submit Template'}</Button></div>}
     </section>
   </TemplatePage>;

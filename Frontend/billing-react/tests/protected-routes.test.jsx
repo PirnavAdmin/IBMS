@@ -100,6 +100,20 @@ test('an offline browser gets a network message while retaining its session for 
   }
 });
 
+test('an offline browser getting a proxy 502/503 still shows offline network message', async () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  let view;
+  try {
+    view = await mount(() => Promise.reject({ response: { status: 502 } }), 'valid-token');
+    assert.match(view.host.textContent, /No internet connection/);
+    assert.ok(view.host.querySelector('[data-connection-state=offline] svg'));
+  } finally {
+    if (view) await view.close();
+    if (original) Object.defineProperty(navigator, 'onLine', original); else delete navigator.onLine;
+  }
+});
+
 for (const status of [500, 502, 503, 504]) test(`server ${status} shows server unavailable without logging out`, async () => {
   const view = await mount(() => Promise.reject({ response: { status } }), 'valid-token');
   try {

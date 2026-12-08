@@ -936,6 +936,50 @@ public class PaymentManagementTests
     }
 
     [Fact]
+    public async Task CreatePayment_DateEarlierThanInvoiceDate_IsRejected()
+    {
+        var ctx = new TestContext();
+        var invoice = await ctx.SeedInvoiceAsync(totalAmount: 1000m);
+
+        var res = await ctx.PaymentService.CreatePaymentAsync(
+            Tenant1,
+            new CreatePaymentRequest
+            {
+                InvoiceId = invoice.Id,
+                Amount = 500m,
+                Method = "Cash",
+                PaymentDate = invoice.InvoiceDate.AddDays(-1)
+            },
+            "admin@ibms.com");
+
+        Assert.False(res.IsSuccess);
+        Assert.Equal("PAYMENT_DATE_BEFORE_INVOICE_DATE", res.ErrorCode);
+    }
+
+    [Fact]
+    public async Task CreatePayment_BankNameWithSpecialCharacters_IsRejected()
+    {
+        var ctx = new TestContext();
+        var invoice = await ctx.SeedInvoiceAsync(totalAmount: 1000m);
+
+        var res = await ctx.PaymentService.CreatePaymentAsync(
+            Tenant1,
+            new CreatePaymentRequest
+            {
+                InvoiceId = invoice.Id,
+                Amount = 500m,
+                Method = "BankTransfer",
+                Reference = "REF-BANK-1",
+                BankName = "canara bank 123^%$#*$",
+                PaymentDate = invoice.InvoiceDate
+            },
+            "admin@ibms.com");
+
+        Assert.False(res.IsSuccess);
+        Assert.Equal("INVALID_BANK_NAME", res.ErrorCode);
+    }
+
+    [Fact]
     public async Task CreatePayment_WhenNotificationServiceProvided_DispatchesPaymentReceivedNotification()
     {
         var context = new TestContext();

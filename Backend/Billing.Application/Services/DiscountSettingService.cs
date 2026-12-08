@@ -9,6 +9,7 @@ namespace Billing.Application.Services;
 
 public class DiscountSettingService : IDiscountSettingService
 {
+    private const decimal MaxFixedDiscountValue = 999_999_999.99m;
     private readonly IDiscountSettingRepository _repository;
     private readonly IAuditLogRepository? _auditLogRepository;
     private readonly IRoleRepository? _roleRepository;
@@ -105,6 +106,10 @@ public class DiscountSettingService : IDiscountSettingService
             {
                 return ApiResponse<DiscountConfigurationDto>.Fail("Validation failed", "Maximum discount percentage cannot exceed 100%.");
             }
+            if (!string.Equals(setting.MaximumType, "Percentage", StringComparison.OrdinalIgnoreCase) && request.MaximumValue.Value > MaxFixedDiscountValue)
+            {
+                return ApiResponse<DiscountConfigurationDto>.Fail("Validation failed", "Maximum discount value cannot exceed 999,999,999.99.");
+            }
             setting.MaximumValue = request.MaximumValue.Value;
         }
 
@@ -134,6 +139,22 @@ public class DiscountSettingService : IDiscountSettingService
 
         if (request.Roles != null && request.Roles.Count > 0)
         {
+            var isPercentage = string.Equals(setting.MaximumType, "Percentage", StringComparison.OrdinalIgnoreCase);
+            foreach (var role in request.Roles)
+            {
+                if (role.Maximum < 0)
+                {
+                    return ApiResponse<DiscountConfigurationDto>.Fail("Validation failed", $"Maximum discount for role '{role.Role}' must be non-negative.");
+                }
+                if (isPercentage && role.CanApply && role.Maximum > 100)
+                {
+                    return ApiResponse<DiscountConfigurationDto>.Fail("Validation failed", $"Maximum discount percentage for role '{role.Role}' cannot exceed 100%.");
+                }
+                if (!isPercentage && role.CanApply && role.Maximum > MaxFixedDiscountValue)
+                {
+                    return ApiResponse<DiscountConfigurationDto>.Fail("Validation failed", $"Maximum discount value for role '{role.Role}' cannot exceed 999,999,999.99.");
+                }
+            }
             setting.RolesJson = JsonSerializer.Serialize(request.Roles);
         }
 

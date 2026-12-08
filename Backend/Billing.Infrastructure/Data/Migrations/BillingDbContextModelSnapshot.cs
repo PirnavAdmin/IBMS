@@ -2361,6 +2361,15 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("TemplateConfigJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("TemplateId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TemplateVersionId")
+                        .HasColumnType("int");
+
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
 
@@ -2925,6 +2934,43 @@ namespace Billing.Infrastructure.Migrations
                             Status = "Active",
                             TenantCode = "tenant-default"
                         });
+                });
+
+            modelBuilder.Entity("Billing.Domain.Entities.TenantDocumentPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("InvoiceTemplateId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("InvoiceUseProtectedDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
+                    b.Property<int?>("QuotationTemplateId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("tenantdocumentpreferences", (string)null);
                 });
 
             modelBuilder.Entity("Billing.Domain.Entities.TenantEmailSetting", b =>
@@ -3853,6 +3899,17 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Template");
+                });
+
+            modelBuilder.Entity("Billing.Domain.Entities.TenantDocumentPreference", b =>
+                {
+                    b.HasOne("Billing.Domain.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Billing.Domain.Entities.TenantEmailSetting", b =>

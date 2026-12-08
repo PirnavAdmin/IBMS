@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Charges;
@@ -8,6 +9,8 @@ namespace Billing.Application.Services;
 
 public class ChargeSettingService : IChargeSettingService
 {
+    private static readonly Regex ValidChargeNameRegex = new(@"^[A-Za-z0-9\s\-_.&/]+$", RegexOptions.Compiled);
+    private static readonly Regex ValidChargeCodeRegex = new(@"^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
     private readonly IChargeRepository _chargeRepository;
     private readonly IAuditLogRepository? _auditLogRepository;
 
@@ -66,7 +69,25 @@ public class ChargeSettingService : IChargeSettingService
             return ApiResponse<ChargeConfigurationDto>.Fail("Status must be either 'Active' or 'Inactive'.", errorCode: "VALIDATION_ERROR");
         }
 
-        var code = request.Code.Trim().ToUpperInvariant();
+        var trimmedName = (request.Name ?? string.Empty).Trim();
+        if (trimmedName.Length < 2 || trimmedName.Length > 128)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge name must be 2 to 128 characters.", errorCode: "VALIDATION_ERROR");
+        }
+        if (!ValidChargeNameRegex.IsMatch(trimmedName))
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge name can only contain letters, numbers, spaces, and - _ . & /.", errorCode: "VALIDATION_ERROR");
+        }
+
+        var code = (request.Code ?? string.Empty).Trim().ToUpperInvariant();
+        if (code.Length < 2 || code.Length > 64)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge code must be 2 to 64 characters.", errorCode: "VALIDATION_ERROR");
+        }
+        if (!ValidChargeCodeRegex.IsMatch(code))
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge code can only contain letters, numbers, hyphens (-), and underscores (_).", errorCode: "VALIDATION_ERROR");
+        }
         var existing = await _chargeRepository.GetByCodeAsync(code, tenantId);
         if (existing != null)
         {
@@ -81,6 +102,15 @@ public class ChargeSettingService : IChargeSettingService
         if (!Enum.TryParse<ChargeCalculationType>(request.CalculationType, true, out var parsedCalcType))
         {
             parsedCalcType = ChargeCalculationType.Fixed;
+        }
+
+        if (request.Amount <= 0m || request.Amount > 99_999_999.99m)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge value must be greater than 0 and cannot exceed 99,999,999.99.", errorCode: "VALIDATION_ERROR");
+        }
+        if (parsedCalcType == ChargeCalculationType.Percentage && request.Amount > 100m)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge percentage cannot exceed 100.", errorCode: "VALIDATION_ERROR");
         }
 
         var charge = new ChargeConfiguration
@@ -157,9 +187,27 @@ public class ChargeSettingService : IChargeSettingService
             }
         }
 
+        var trimmedName = (request.Name ?? string.Empty).Trim();
+        if (trimmedName.Length < 2 || trimmedName.Length > 128)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge name must be 2 to 128 characters.", errorCode: "VALIDATION_ERROR");
+        }
+        if (!ValidChargeNameRegex.IsMatch(trimmedName))
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge name can only contain letters, numbers, spaces, and - _ . & /.", errorCode: "VALIDATION_ERROR");
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Code))
         {
             var code = request.Code.Trim().ToUpperInvariant();
+            if (code.Length < 2 || code.Length > 64)
+            {
+                return ApiResponse<ChargeConfigurationDto>.Fail("Charge code must be 2 to 64 characters.", errorCode: "VALIDATION_ERROR");
+            }
+            if (!ValidChargeCodeRegex.IsMatch(code))
+            {
+                return ApiResponse<ChargeConfigurationDto>.Fail("Charge code can only contain letters, numbers, hyphens (-), and underscores (_).", errorCode: "VALIDATION_ERROR");
+            }
             if (!string.Equals(charge.Code, code, StringComparison.OrdinalIgnoreCase))
             {
                 var existing = await _chargeRepository.GetByCodeAsync(code, tenantId);
@@ -179,6 +227,15 @@ public class ChargeSettingService : IChargeSettingService
         if (!Enum.TryParse<ChargeCalculationType>(request.CalculationType, true, out var parsedCalcType))
         {
             parsedCalcType = charge.CalculationType;
+        }
+
+        if (request.Amount <= 0m || request.Amount > 99_999_999.99m)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge value must be greater than 0 and cannot exceed 99,999,999.99.", errorCode: "VALIDATION_ERROR");
+        }
+        if (parsedCalcType == ChargeCalculationType.Percentage && request.Amount > 100m)
+        {
+            return ApiResponse<ChargeConfigurationDto>.Fail("Charge percentage cannot exceed 100.", errorCode: "VALIDATION_ERROR");
         }
 
         charge.Name = request.Name.Trim();

@@ -926,6 +926,7 @@ test('Record payment preserves fractions, compares the exact fresh balance and b
     try {
       await flush();
       const amount = mounted.host.querySelector('input[type="number"]');
+      assert.equal(amount.getAttribute('step'), 'any');
       const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
       assert.ok(method);
       await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
@@ -958,6 +959,92 @@ test('Record payment preserves fractions, compares the exact fresh balance and b
       finish(); await flush();
       assert.match(mounted.host.textContent, /Persisted payment route/);
     } finally { finish(); await mounted.close(); }
+  });
+});
+
+test('Record payment blocks dates earlier than the invoice date', async () => {
+  const datedBalance = {
+    invoiceId: invoice.id,
+    customerId: invoice.customerId,
+    invoiceNumber: 'INV-DATE-1',
+    customerName: customer.name,
+    currency: invoice.currency,
+    invoiceDate: '2026-12-03T00:00:00Z',
+    invoiceTotal: 100,
+    previouslyPaid: 0,
+    currentOutstanding: 100,
+    isEligibleForPayment: true,
+  };
+  const sent = [];
+  await mock(paymentService, {
+    getEligibleInvoices: async () => [datedBalance],
+    getInvoiceBalance: async () => datedBalance,
+    createPayment: async dto => { sent.push(dto); return { id: 10 }; },
+  }, async () => {
+    const mounted = await mount(<RecordPayment />, { pathname: '/payments/new', state: { invoiceId: invoice.id } }, '/payments/new', <Route path="/payments/:id" element={<div>Saved</div>} />);
+    try {
+      await flush();
+      const dateInput = mounted.host.querySelector('#payment-date');
+      const amount = mounted.host.querySelector('input[type="number"]');
+      assert.equal(amount.getAttribute('step'), 'any');
+      const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
+      await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
+      await click([...document.querySelectorAll('[role="option"]')].find(el => el.textContent === 'Cash'));
+      await input(amount, '50');
+      await input(dateInput, '02/12/2026');
+      await click(button('Review Payment'));
+      assert.equal(button('Confirm Payment'), undefined);
+      assert.equal(sent.length, 0);
+      assert.match(mounted.host.textContent, /cannot be earlier than the Invoice Date/i);
+
+      await input(dateInput, '03/12/2026');
+      await click(button('Review Payment'));
+      assert.ok(button('Confirm Payment'));
+    } finally { await mounted.close(); }
+  });
+});
+
+test('Record payment rejects special characters in Bank Name', async () => {
+  const datedBalance = {
+    invoiceId: invoice.id,
+    customerId: invoice.customerId,
+    invoiceNumber: 'INV-BANK-1',
+    customerName: customer.name,
+    currency: invoice.currency,
+    invoiceDate: '2026-12-03T00:00:00Z',
+    invoiceTotal: 100,
+    previouslyPaid: 0,
+    currentOutstanding: 100,
+    isEligibleForPayment: true,
+  };
+  const sent = [];
+  await mock(paymentService, {
+    getEligibleInvoices: async () => [datedBalance],
+    getInvoiceBalance: async () => datedBalance,
+    createPayment: async dto => { sent.push(dto); return { id: 11 }; },
+  }, async () => {
+    const mounted = await mount(<RecordPayment />, { pathname: '/payments/new', state: { invoiceId: invoice.id } }, '/payments/new', <Route path="/payments/:id" element={<div>Saved</div>} />);
+    try {
+      await flush();
+      const amount = mounted.host.querySelector('input[type="number"]');
+      assert.equal(amount.getAttribute('step'), 'any');
+      const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
+      await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
+      await click([...document.querySelectorAll('[role="option"]')].find(el => el.textContent === 'Bank Transfer'));
+      await input(amount, '50');
+      const refInput = mounted.host.querySelector('#payment-reference');
+      const bankInput = mounted.host.querySelector('#payment-bankName');
+      await input(refInput, 'REF-101');
+      await input(bankInput, 'canara bank 123^%$#*$');
+      await click(button('Review Payment'));
+      assert.equal(button('Confirm Payment'), undefined);
+      assert.equal(sent.length, 0);
+      assert.match(mounted.host.textContent, /Bank Name can only contain letters, numbers, spaces/i);
+
+      await input(bankInput, 'Canara Bank');
+      await click(button('Review Payment'));
+      assert.ok(button('Confirm Payment'));
+    } finally { await mounted.close(); }
   });
 });
 

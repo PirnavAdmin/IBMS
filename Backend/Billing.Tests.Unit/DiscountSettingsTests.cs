@@ -353,4 +353,26 @@ public class DiscountSettingsTests
         var adminValid = await svc.ValidateMaxDiscountAsync(new ValidateDiscountRequest { Role = "TenantAdmin", Value = 40.0m }, tenantId: 1);
         Assert.True(adminValid.Data!.IsValid);
     }
+
+    [Fact]
+    public async Task UpdateDiscountConfiguration_ExceedsMaxFixedDiscountValue_IsRejected()
+    {
+        var svc = new DiscountSettingService(
+            new FakeDiscountSettingRepository(),
+            NullLogger<DiscountSettingService>.Instance,
+            _auditLogRepository);
+
+        var res = await svc.UpdateDiscountConfigurationAsync(
+            new UpdateDiscountConfigurationRequest
+            {
+                Status = "Active",
+                MaximumType = "Fixed Amount",
+                MaximumValue = 21555554222m
+            },
+            tenantId: 1,
+            userName: "admin@ibms.com");
+
+        Assert.False(res.Success);
+        Assert.Contains("999,999,999.99", res.Message);
+    }
 }

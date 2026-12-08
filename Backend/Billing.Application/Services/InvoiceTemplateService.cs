@@ -25,6 +25,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     private readonly ITaxRepository? _taxRepository;
     private readonly IQuotationRepository? _quotationRepository;
     private readonly ITenantRepository? _tenantRepository;
+    private readonly ITenantDocumentPreferenceRepository? _preferenceRepository;
+    private readonly IQuotationPdfEngine? _quotationPdfEngine;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -42,7 +44,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         IAuditLogRepository? auditLogRepo = null,
         ITaxRepository? taxRepository = null,
         IQuotationRepository? quotationRepository = null,
-        ITenantRepository? tenantRepository = null)
+        ITenantRepository? tenantRepository = null,
+        ITenantDocumentPreferenceRepository? preferenceRepository = null,
+        IQuotationPdfEngine? quotationPdfEngine = null)
     {
         _templateRepository = templateRepository;
         _snapshotRepository = snapshotRepository;
@@ -54,6 +58,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         _taxRepository = taxRepository;
         _quotationRepository = quotationRepository;
         _tenantRepository = tenantRepository;
+        _preferenceRepository = preferenceRepository;
+        _quotationPdfEngine = quotationPdfEngine;
     }
 
     public async Task<PagedResult<InvoiceTemplateDto>> GetTemplatesAsync(TemplateFilterRequest filter, int tenantId, CancellationToken ct = default)
@@ -514,6 +520,20 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         template.UpdatedBy = user;
         await _templateRepository.UpdateAsync(template);
 
+        if (_preferenceRepository != null)
+        {
+            var existingPref = await _preferenceRepository.GetByTenantIdAsync(tenantId, ct);
+            await _preferenceRepository.UpsertAsync(new TenantDocumentPreference
+            {
+                TenantId = tenantId,
+                InvoiceTemplateId = template.Id,
+                InvoiceUseProtectedDefault = IsProtectedDefaultTemplate(template),
+                QuotationTemplateId = existingPref?.QuotationTemplateId,
+                UpdatedAtUtc = DateTime.UtcNow,
+                UpdatedBy = user
+            }, ct);
+        }
+
         await RecordAuditAsync(tenantId, "Template Set as Default", "InvoiceTemplate", template.Id.ToString(), user, $"Set '{template.Name}' version v{version.VersionNumber} as the default invoice PDF template.", ct);
 
         return MapToDto(template);
@@ -570,10 +590,22 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         return true;
     }
 
-    public Task<byte[]> GeneratePreviewPdfAsync(TemplatePreviewRequest request, int tenantId, CancellationToken ct = default)
+    public async Task<byte[]> GeneratePreviewPdfAsync(TemplatePreviewRequest request, int tenantId, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.QuotationId.HasValue && request.QuotationId.Value > 0 && _quotationRepository != null)
+        {
+            var quotation = await _quotationRepository.GetByIdAsync(request.QuotationId.Value, tenantId);
+            if (quotation == null)
+                throw new KeyNotFoundException($"Quotation with ID {request.QuotationId.Value} not found.");
+
+            request.DocumentType = "Quotation";
+            request.CustomSampleData = BuildQuotationSnapshotDto(quotation, request.Layout);
+        }
+
         var pdfBytes = _pdfEngine.GeneratePreviewPdf(request);
-        return Task.FromResult(pdfBytes);
+        return pdfBytes;
     }
 
     public async Task<InvoicePdfResponse> GenerateInvoicePdfAsync(GenerateInvoicePdfRequest request, int tenantId, string user, CancellationToken ct = default)
@@ -610,7 +642,23 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             template = await _templateRepository.GetByIdAsync(request.OverrideTemplateId.Value, tenantId, includeVersions: true);
         }
 
+        if (template == null && _preferenceRepository != null)
+        {
+            var pref = await _preferenceRepository.GetByTenantIdAsync(tenantId, ct);
+            if (pref != null && !pref.InvoiceUseProtectedDefault && pref.InvoiceTemplateId.HasValue)
+            {
+                var selected = await _templateRepository.GetByIdAsync(pref.InvoiceTemplateId.Value, tenantId, includeVersions: true);
+                if (selected != null && selected.Status != DomainStatus.Archived)
+                    template = selected;
+            }
+            else if (pref?.InvoiceUseProtectedDefault == true)
+            {
+                template = await ResolveProtectedDefaultTemplateAsync(tenantId);
+            }
+        }
+
         template ??= await _templateRepository.GetDefaultTemplateAsync(tenantId)
+                     ?? await ResolveProtectedDefaultTemplateAsync(tenantId)
                      ?? (await _templateRepository.GetPagedListAsync(tenantId, null, null, DomainStatus.Active, 1, 1)).Items?.FirstOrDefault();
 
         TemplateVersion? version = null;
@@ -642,7 +690,10 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                               ?? await BuildSnapshotDtoAsync(invoice, tenantId);
             }
 
-            if ((request.ForceRegenerate || request.OverrideTemplateId.HasValue) && version != null)
+            var hasFrozenTemplate = !string.IsNullOrWhiteSpace(snapshot.TemplateConfigJson) && snapshot.TemplateConfigJson != "{}";
+            var isDraftInvoice = string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase);
+
+            if ((request.OverrideTemplateId.HasValue || (request.ForceRegenerate && (isDraftInvoice || !hasFrozenTemplate))) && version != null)
             {
                 versionDto = MapVersionToDto(version);
                 snapshot.TemplateVersionId = version.Id;
@@ -1009,6 +1060,269 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         };
     }
 
+    public async Task<TenantTemplateSelectionsDto> GetTemplateSelectionsAsync(int tenantId, CancellationToken ct = default)
+    {
+        if (tenantId > 0)
+        {
+            await EnsurePirnavTemplatesAsync(tenantId, ct);
+        }
+
+        var pref = _preferenceRepository != null
+            ? await _preferenceRepository.GetByTenantIdAsync(tenantId, ct)
+            : null;
+
+        var protectedDefault = await ResolveProtectedDefaultTemplateAsync(tenantId);
+        var defaultTemplate = await _templateRepository.GetDefaultTemplateAsync(tenantId);
+
+        var useProtected = pref == null
+            ? (defaultTemplate == null || IsProtectedDefaultTemplate(defaultTemplate))
+            : pref.InvoiceUseProtectedDefault;
+
+        InvoiceTemplate? selectedInvoiceTemplate = null;
+        if (useProtected)
+        {
+            selectedInvoiceTemplate = protectedDefault ?? defaultTemplate;
+        }
+        else if (pref?.InvoiceTemplateId.HasValue == true)
+        {
+            selectedInvoiceTemplate = await _templateRepository.GetByIdAsync(pref.InvoiceTemplateId.Value, tenantId, includeVersions: true);
+            if (selectedInvoiceTemplate == null || selectedInvoiceTemplate.Status == DomainStatus.Archived)
+            {
+                useProtected = true;
+                selectedInvoiceTemplate = protectedDefault ?? defaultTemplate;
+            }
+        }
+        else
+        {
+            selectedInvoiceTemplate = defaultTemplate ?? protectedDefault;
+            if (selectedInvoiceTemplate != null)
+                useProtected = IsProtectedDefaultTemplate(selectedInvoiceTemplate);
+        }
+
+        InvoiceTemplate? selectedQuotationTemplate = null;
+        if (pref?.QuotationTemplateId.HasValue == true)
+        {
+            var candidate = await _templateRepository.GetByIdAsync(pref.QuotationTemplateId.Value, tenantId, includeVersions: true);
+            if (candidate != null && candidate.Status != DomainStatus.Archived)
+                selectedQuotationTemplate = candidate;
+        }
+
+        return new TenantTemplateSelectionsDto
+        {
+            InvoiceTemplateId = selectedInvoiceTemplate?.Id,
+            InvoiceTemplateName = selectedInvoiceTemplate?.Name ?? "Default Invoice Template",
+            InvoiceUseProtectedDefault = useProtected,
+            ProtectedDefaultTemplateId = protectedDefault?.Id,
+            ProtectedDefaultTemplateName = protectedDefault?.Name ?? "Standard Default Invoice",
+            InvoiceSelectedTemplate = selectedInvoiceTemplate != null ? MapToDto(selectedInvoiceTemplate) : null,
+            QuotationTemplateId = selectedQuotationTemplate?.Id,
+            QuotationTemplateName = selectedQuotationTemplate?.Name ?? "Default Quotation Layout",
+            QuotationUsesDefault = selectedQuotationTemplate == null,
+            QuotationSelectedTemplate = selectedQuotationTemplate != null ? MapToDto(selectedQuotationTemplate) : null
+        };
+    }
+
+    public async Task<TenantTemplateSelectionsDto> SelectTemplateForDocumentAsync(SelectDocumentTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var docType = (request.DocumentType ?? string.Empty).Trim();
+        var isInvoice = string.Equals(docType, "Invoice", StringComparison.OrdinalIgnoreCase);
+        var isQuotation = string.Equals(docType, "Quotation", StringComparison.OrdinalIgnoreCase);
+        if (!isInvoice && !isQuotation)
+            throw new InvalidOperationException("DocumentType must be either 'Invoice' or 'Quotation'.");
+
+        if (tenantId > 0)
+        {
+            await EnsurePirnavTemplatesAsync(tenantId, ct);
+        }
+
+        var existingPref = _preferenceRepository != null
+            ? await _preferenceRepository.GetByTenantIdAsync(tenantId, ct)
+            : null;
+
+        var pref = new TenantDocumentPreference
+        {
+            TenantId = tenantId,
+            InvoiceTemplateId = existingPref?.InvoiceTemplateId,
+            InvoiceUseProtectedDefault = existingPref?.InvoiceUseProtectedDefault ?? true,
+            QuotationTemplateId = existingPref?.QuotationTemplateId,
+            UpdatedAtUtc = DateTime.UtcNow,
+            UpdatedBy = user
+        };
+
+        if (isInvoice)
+        {
+            if (request.ResetToDefault || !request.TemplateId.HasValue)
+            {
+                var protectedDefault = await ResolveProtectedDefaultTemplateAsync(tenantId);
+                pref.InvoiceUseProtectedDefault = true;
+                pref.InvoiceTemplateId = protectedDefault?.Id;
+                if (protectedDefault != null)
+                {
+                    await _templateRepository.ClearDefaultTemplateAsync(tenantId, protectedDefault.Id, ct);
+                    var activeVer = ResolveActiveVersion(protectedDefault)
+                        ?? protectedDefault.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                    protectedDefault.IsDefault = true;
+                    protectedDefault.Status = DomainStatus.Active;
+                    if (activeVer != null)
+                    {
+                        activeVer.Status = DomainStatus.Active;
+                        protectedDefault.ActiveVersionId = activeVer.Id;
+                        protectedDefault.CurrentVersionNumber = activeVer.VersionNumber;
+                    }
+                    protectedDefault.UpdatedAtUtc = DateTime.UtcNow;
+                    protectedDefault.UpdatedBy = user;
+                    await _templateRepository.UpdateAsync(protectedDefault);
+                }
+                await RecordAuditAsync(tenantId, "Invoice Template Reset to Default", "InvoiceTemplate", (protectedDefault?.Id ?? 0).ToString(), user, "Restored protected default invoice template.", ct);
+            }
+            else
+            {
+                var template = await _templateRepository.GetByIdAsync(request.TemplateId.Value, tenantId, includeVersions: true);
+                if (template == null || template.Status == DomainStatus.Archived)
+                    throw new KeyNotFoundException($"Template with ID {request.TemplateId.Value} not found.");
+
+                var activeVer = ResolveActiveVersion(template)
+                    ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                if (activeVer != null && activeVer.Status != DomainStatus.Active)
+                {
+                    activeVer.Status = DomainStatus.Active;
+                    await _templateRepository.UpdateVersionAsync(activeVer);
+                    template.ActiveVersionId = activeVer.Id;
+                    template.CurrentVersionNumber = activeVer.VersionNumber;
+                }
+
+                template.Status = DomainStatus.Active;
+                await _templateRepository.ClearDefaultTemplateAsync(tenantId, template.Id, ct);
+                template.IsDefault = true;
+                template.UpdatedAtUtc = DateTime.UtcNow;
+                template.UpdatedBy = user;
+                await _templateRepository.UpdateAsync(template);
+
+                pref.InvoiceTemplateId = template.Id;
+                pref.InvoiceUseProtectedDefault = IsProtectedDefaultTemplate(template);
+
+                await RecordAuditAsync(tenantId, "Invoice Template Selected", "InvoiceTemplate", template.Id.ToString(), user, $"Selected template '{template.Name}' for future Invoices.", ct);
+            }
+        }
+        else
+        {
+            if (request.ResetToDefault || !request.TemplateId.HasValue)
+            {
+                pref.QuotationTemplateId = null;
+                await RecordAuditAsync(tenantId, "Quotation Template Reset to Default", "InvoiceTemplate", "0", user, "Restored built-in default Quotation layout.", ct);
+            }
+            else
+            {
+                var template = await _templateRepository.GetByIdAsync(request.TemplateId.Value, tenantId, includeVersions: true);
+                if (template == null || template.Status == DomainStatus.Archived)
+                    throw new KeyNotFoundException($"Template with ID {request.TemplateId.Value} not found.");
+
+                var activeVer = ResolveActiveVersion(template)
+                    ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                if (activeVer != null && activeVer.Status != DomainStatus.Active)
+                {
+                    activeVer.Status = DomainStatus.Active;
+                    await _templateRepository.UpdateVersionAsync(activeVer);
+                    template.ActiveVersionId = activeVer.Id;
+                    template.CurrentVersionNumber = activeVer.VersionNumber;
+                }
+
+                if (template.Status != DomainStatus.Active)
+                {
+                    template.Status = DomainStatus.Active;
+                    template.UpdatedAtUtc = DateTime.UtcNow;
+                    template.UpdatedBy = user;
+                    await _templateRepository.UpdateAsync(template);
+                }
+
+                pref.QuotationTemplateId = template.Id;
+                await RecordAuditAsync(tenantId, "Quotation Template Selected", "InvoiceTemplate", template.Id.ToString(), user, $"Selected template '{template.Name}' for future Quotations.", ct);
+            }
+        }
+
+        if (_preferenceRepository != null)
+        {
+            await _preferenceRepository.UpsertAsync(pref, ct);
+        }
+
+        return await GetTemplateSelectionsAsync(tenantId, ct);
+    }
+
+    public async Task<byte[]> GetQuotationPdfBytesAsync(Quotation quotation, int tenantId, bool freezeIfIssued = false, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(quotation);
+
+        var engine = _quotationPdfEngine ?? throw new InvalidOperationException("Quotation PDF engine is not configured.");
+        var tenant = quotation.Tenant ?? (_tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId) : null);
+
+        if (quotation.Status != Domain.Enums.QuotationStatus.Draft && !string.IsNullOrWhiteSpace(quotation.TemplateConfigJson))
+        {
+            if (string.Equals(quotation.TemplateConfigJson, "__BUILT_IN_DEFAULT__", StringComparison.Ordinal))
+            {
+                return engine.GenerateQuotationPdf(quotation, tenant, null);
+            }
+
+            var frozenVersion = DeserializeConfig<TemplateVersionDto>(quotation.TemplateConfigJson);
+            return engine.GenerateQuotationPdf(quotation, tenant, frozenVersion);
+        }
+
+        TemplateVersionDto? versionDto = null;
+        int? selectedTemplateId = null;
+        int? selectedVersionId = null;
+
+        if (_preferenceRepository != null)
+        {
+            var pref = await _preferenceRepository.GetByTenantIdAsync(tenantId, ct);
+            if (pref?.QuotationTemplateId.HasValue == true)
+            {
+                var template = await _templateRepository.GetByIdAsync(pref.QuotationTemplateId.Value, tenantId, includeVersions: true);
+                if (template != null && template.Status != DomainStatus.Archived)
+                {
+                    var version = ResolveActiveVersion(template)
+                        ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                    if (version != null)
+                    {
+                        selectedTemplateId = template.Id;
+                        selectedVersionId = version.Id;
+                        versionDto = MapVersionToDto(version, true);
+                    }
+                }
+            }
+        }
+
+        if (freezeIfIssued && quotation.Status != Domain.Enums.QuotationStatus.Draft && string.IsNullOrWhiteSpace(quotation.TemplateConfigJson))
+        {
+            quotation.TemplateId = selectedTemplateId;
+            quotation.TemplateVersionId = selectedVersionId;
+            quotation.TemplateConfigJson = versionDto != null
+                ? JsonSerializer.Serialize(versionDto, JsonOpts)
+                : "__BUILT_IN_DEFAULT__";
+
+            if (_quotationRepository != null)
+            {
+                try
+                {
+                    var tracked = await _quotationRepository.GetByIdForUpdateAsync(quotation.Id, tenantId);
+                    if (tracked != null && string.IsNullOrWhiteSpace(tracked.TemplateConfigJson))
+                    {
+                        tracked.TemplateId = quotation.TemplateId;
+                        tracked.TemplateVersionId = quotation.TemplateVersionId;
+                        tracked.TemplateConfigJson = quotation.TemplateConfigJson;
+                        await _quotationRepository.UpdateAsync(tracked);
+                    }
+                }
+                catch
+                {
+                    // Non-blocking snapshot freeze if already detached/in-memory in unit test
+                }
+            }
+        }
+
+        return engine.GenerateQuotationPdf(quotation, tenant, versionDto);
+    }
+
     private async Task RecordAuditAsync(int tenantId, string action, string entityName, string entityId, string user, string changes, CancellationToken ct)
     {
         if (_auditLogRepo == null) return;
@@ -1304,6 +1618,120 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             ?? activeVersions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
     }
 
+    private static bool IsProtectedDefaultTemplate(InvoiceTemplate t)
+    {
+        var bySystem = string.Equals(t.CreatedBy, "SystemSeed", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(t.CreatedBy, "System", StringComparison.OrdinalIgnoreCase);
+        return bySystem && (
+            string.Equals(t.Name, "Pirnav Standard Invoice", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.Name, "Standard Corporate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<InvoiceTemplate?> ResolveProtectedDefaultTemplateAsync(int tenantId)
+    {
+        var (all, _) = await _templateRepository.GetPagedListAsync(tenantId, null, null, DomainStatus.Active, 1, 100);
+        if (all == null || all.Count == 0)
+            return null;
+
+        return all.FirstOrDefault(t => t.IsDefault && IsProtectedDefaultTemplate(t))
+            ?? all.FirstOrDefault(t => string.Equals(t.Name, "Pirnav Standard Invoice", StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault(t => string.Equals(t.Name, "Standard Corporate", StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault(IsProtectedDefaultTemplate);
+    }
+
+    private static InvoiceSnapshotDto BuildQuotationSnapshotDto(Quotation quotation, LayoutConfigDto layout)
+    {
+        var customer = quotation.Customer;
+        var currency = !string.IsNullOrWhiteSpace(customer?.Currency) ? customer.Currency.Trim().ToUpperInvariant() : (layout.CurrencyCode ?? "INR");
+        var symbol = currency switch { "USD" => "$", "EUR" => "€", "GBP" => "£", _ => "₹" };
+        var billingAddress = FormatCustomerBillingAddress(customer);
+
+        var items = (quotation.Items ?? Array.Empty<QuotationItem>())
+            .OrderBy(i => i.Id)
+            .Select(i => new InvoiceItemSnapshotDto
+            {
+                ItemId = i.Id,
+                ItemName = !string.IsNullOrWhiteSpace(i.Product?.Name) ? i.Product.Name : (!string.IsNullOrWhiteSpace(i.Description) ? i.Description : "Quotation Item"),
+                Description = i.Description ?? i.Product?.Description,
+                HsnSacCode = i.HSNSAC,
+                Quantity = i.Quantity,
+                Unit = i.Product?.Unit ?? "Unit",
+                UnitPrice = i.UnitPrice,
+                DiscountType = i.DiscountType,
+                DiscountRate = i.DiscountRate,
+                DiscountAmount = i.DiscountAmount,
+                TaxType = i.TaxType,
+                TaxRatePercent = i.TaxRate ?? 0m,
+                TaxAmount = i.TaxAmount,
+                LineTotal = i.TotalAmount
+            }).ToList();
+
+        var breakdowns = new List<TaxBreakdownSnapshotDto>();
+        if (quotation.TaxAmount > 0m)
+        {
+            var rated = items.Where(i => i.TaxRatePercent > 0m && i.TaxAmount > 0m).ToList();
+            if (rated.Count > 0)
+            {
+                foreach (var grp in rated.GroupBy(i => i.TaxRatePercent))
+                {
+                    var groupTax = grp.Sum(x => x.TaxAmount);
+                    var groupTaxable = Math.Round(Math.Max(0m, grp.Sum(x => x.LineTotal - x.TaxAmount)), 2, MidpointRounding.AwayFromZero);
+                    var halfRate = grp.Key / 2m;
+                    var cgst = Math.Round(groupTax / 2m, 2, MidpointRounding.AwayFromZero);
+                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = cgst });
+                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = groupTax - cgst });
+                }
+            }
+            else
+            {
+                var taxable = Math.Max(0m, quotation.Subtotal - quotation.DiscountAmount);
+                var cgst = Math.Round(quotation.TaxAmount / 2m, 2, MidpointRounding.AwayFromZero);
+                breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = 0m, TaxableAmount = taxable, TaxAmount = cgst });
+                breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = 0m, TaxableAmount = taxable, TaxAmount = quotation.TaxAmount - cgst });
+            }
+        }
+
+        return new InvoiceSnapshotDto
+        {
+            InvoiceId = quotation.Id,
+            InvoiceNumber = quotation.QuoteNumber,
+            TenantId = quotation.TenantId,
+            DocumentType = "Quotation",
+            IncludePayOnlineLink = false,
+            IssueDate = quotation.QuotationDate,
+            DueDate = quotation.ValidUntil > DateTime.MinValue ? quotation.ValidUntil : quotation.QuotationDate.AddDays(15),
+            Status = quotation.Status.ToString(),
+            Currency = currency,
+            CurrencySymbol = symbol,
+            Reference = quotation.Reference,
+            Notes = quotation.Notes,
+            TermsAndConditions = quotation.TermsAndConditions,
+            Customer = new CustomerSnapshotDto
+            {
+                CustomerId = quotation.CustomerId,
+                CustomerName = !string.IsNullOrWhiteSpace(customer?.CompanyName) ? customer.CompanyName : (customer?.Name ?? "Valued Customer"),
+                CustomerCode = customer?.CustomerCode,
+                Email = customer?.Email,
+                Phone = customer?.Phone,
+                TaxId = customer?.TaxId,
+                BillingAddress = billingAddress,
+                ShippingAddress = billingAddress
+            },
+            Items = items,
+            Subtotal = quotation.Subtotal,
+            TotalDiscount = quotation.DiscountAmount,
+            TotalTax = quotation.TaxAmount,
+            TotalAdditionalCharges = quotation.ChargesAmount,
+            GrandTotal = quotation.TotalAmount,
+            AmountPaid = 0m,
+            BalanceDue = quotation.TotalAmount,
+            TaxBreakdowns = breakdowns,
+            AdditionalCharges = quotation.ChargesAmount > 0m
+                ? new List<ChargeSnapshotDto> { new() { ChargeName = "Additional Charges", Amount = quotation.ChargesAmount } }
+                : new List<ChargeSnapshotDto>()
+        };
+    }
+
     private static InvoiceTemplateDto MapToDto(InvoiceTemplate t)
     {
         var activeVersion = ResolveActiveVersion(t);
@@ -1317,6 +1745,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             Style = (ContractStyle)t.Style,
             Status = (ContractStatus)t.Status,
             IsDefault = t.IsDefault,
+            IsProtectedDefault = IsProtectedDefaultTemplate(t),
             CurrentVersionNumber = activeVersion?.VersionNumber ?? t.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault()?.VersionNumber ?? t.CurrentVersionNumber,
             ActiveVersionId = activeVersion?.Id,
             ActiveVersion = activeVersion != null ? MapVersionToDto(activeVersion, true) : null,
