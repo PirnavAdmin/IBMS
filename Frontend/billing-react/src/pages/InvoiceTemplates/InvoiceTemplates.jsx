@@ -1582,11 +1582,6 @@ const validatePaymentField = (key, value) => {
   if (key === 'paymentDetails') return text ? '' : 'Enter the payment details for this payment method.';
   return '';
 };
-const shouldValidatePaymentField = (key, config) => paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key)
-  || key === 'upiId';
-const validateConfiguredPaymentField = (key, value, config) => key === 'upiId' && !value.trim() && config.paymentMethod !== 'UPI'
-  ? ''
-  : validatePaymentField(key, value);
 const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Transfer'
   ? ['accountHolderName', 'bankName', 'accountNumber', 'ifscCode', 'branch']
   : method === 'UPI' ? ['upiId']
@@ -1594,6 +1589,7 @@ const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Trans
       : [];
 const validateConfiguredPaymentField = (key, value, method, provider) => {
   const required = paymentFieldsForMethod(method, provider).includes(key);
+  if (key === 'upiId' && !String(value || '').trim() && !required) return '';
   if (['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key) && !required && !String(value || '').trim()) return '';
   return validatePaymentField(key, value);
 };
