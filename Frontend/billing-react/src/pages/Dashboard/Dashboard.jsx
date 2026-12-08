@@ -41,7 +41,9 @@ export const DashboardSearchResults = ({ invoices, payments, invoicesAllowed, pa
   const pending = (invoicesAllowed && invoices.isPending) || (paymentsAllowed && payments.isPending);
   const invoiceCount = filterDashboardRecords(invoiceRows, searchQuery).length;
   const paymentCount = filterDashboardRecords(paymentRows, searchQuery).length;
+  const noMatches = !pending && !error && (invoicesAllowed || paymentsAllowed) && !(invoicesAllowed && invoices.isError) && !(paymentsAllowed && payments.isError) && invoiceCount === 0 && paymentCount === 0;
   return <section id="dashboard-search-results" className="premium-search-results" aria-label="Search results">
+    {noMatches && <p className="premium-search-no-matches" role="status">No invoices or payments match “{searchQuery.trim()}” in the selected date range{currency ? ' and currency' : ''}.</p>}
     <header className="premium-search-heading"><div><h2>Search results</h2><p role="status">{error || (pending ? 'Searching records…' : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} · ${paymentCount} ${paymentCount === 1 ? 'payment' : 'payments'}`)}{!error && !pending && (currency ? ' in the selected date range and currency.' : ' in the selected date range.')}</p></div><button type="button" onClick={onClear}>Clear search</button></header>
     {!error && <div className="premium-details"><DashboardRecords title="Invoices" query={invoices} allowed={invoicesAllowed} rows={invoiceRows} type="invoices" searchQuery={searchQuery} recent={false} currency={currency} /><DashboardRecords title="Payments" query={payments} allowed={paymentsAllowed} rows={paymentRows} type="payments" searchQuery={searchQuery} recent={false} currency={currency} /></div>}
   </section>;

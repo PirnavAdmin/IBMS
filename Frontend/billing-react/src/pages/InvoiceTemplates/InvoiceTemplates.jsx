@@ -5,6 +5,7 @@ import { FilterSelectField } from '../../components/FilterSelectField';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { displayDate as formatPreviewDate, displayDateTime as formatDateTime } from '../../utils/localDate';
 import { useDraftState, useFormDraft } from '../../context/FormDraftContext';
+import { INDIAN_NETBANKING_BANKS } from '../../constants/indianBanks';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -44,8 +45,7 @@ import ToggleOff from '@mui/icons-material/ToggleOff';
 import ToggleOn from '@mui/icons-material/ToggleOn';
 import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { invoiceApi, templateApi } from 'billing-api-client';
-import { quotationApi } from 'billing-api-client/quotationApi.js';
+import { invoiceApi, quotationApi, templateApi } from 'billing-api-client';
 import {
   PROFESSIONAL_FONTS,
   HEADER_LAYOUT_OPTIONS,
@@ -1505,17 +1505,17 @@ const SAMPLE_TEMPLATE_DESIGNS = [
   { id: 'wave-clean', name: 'Wave Clean', description: 'Corporate Wave layout with a top accent bar, bold invoice header, clean table, and prominent totals.', canDelete: true, isCustom: true, config: { ...emptyConfig, name: 'Wave Clean', style: 'Professional', company: 'Your Company Name', primary: '#137E88', secondary: '#F0F9FA', accent: '#0D9488', fontFamily: 'Segoe UI', logoPosition: 'left', templateDesign: 'WaveClean', usePirnavStandardLayout: false } },
 ];
 
-const validateContactField = (key, value) => {
+const validateContactField = (key, value, { required = true } = {}) => {
   const text = value.trim();
   if (key === 'email') {
-    if (!text) return 'Email address is required.';
-    return validateUserEmail(text);
+    if (!text) return required ? 'Email address is required.' : '';
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? '' : 'Enter a valid email address.';
   }
   if (key === 'phone') {
-    if (!text) return 'Phone number is required.';
+    if (!text) return required ? 'Phone number is required.' : '';
     if (!/^[\d\s()+-]+$/.test(text)) return 'Phone number can contain only digits, spaces, parentheses, hyphens, and +.';
-    const normalized = text.replace(/[\s()-]/g, '');
-    return /^(?:\+91)?[6-9]\d{9}$/.test(normalized) ? '' : 'Enter a 10-digit Indian mobile number, optionally prefixed with +91.';
+    const digitsOnly = text.replace(/\D/g, '');
+    return digitsOnly.length >= 7 && digitsOnly.length <= 15 ? '' : 'Enter a valid phone number (7 to 15 digits).';
   }
   if (key === 'website') {
     if (!text) return '';
@@ -1527,9 +1527,46 @@ const validateContactField = (key, value) => {
   return '';
 };
 
+const validateInvoiceHeader = (value) => {
+  const text = String(value || '');
+  if (text.length > 120) return 'Header text must be 120 characters or fewer.';
+  return /^[\p{L}\p{N}\s.,!?"'():;&+#\/-]{0,120}$/u.test(text)
+    ? ''
+    : 'Use letters, numbers, spaces, and common punctuation only.';
+};
+
+const supportedNetBankingBanks = new Set(INDIAN_NETBANKING_BANKS.map((name) => name.toLocaleLowerCase()));
+const validateNetBankingBanks = (value) => {
+  const text = String(value || '').trim();
+  if (!text || text.toLocaleLowerCase() === 'all indian banks') return '';
+  const names = text.split(',').map((name) => name.trim());
+  if (names.some((name) => !name)) return 'Enter bank names separated by commas, without empty entries.';
+  const invalid = names.filter((name) => !supportedNetBankingBanks.has(name.toLocaleLowerCase()));
+  return invalid.length
+    ? `Unsupported bank name: ${invalid.join(', ')}. Use a supported bank name or leave blank for all Indian banks.`
+    : '';
+};
+
 const validatePaymentField = (key, value) => {
   const text = value.trim();
-  if (key === 'accountHolderName' || key === 'bankName' || key === 'branch') return text ? '' : 'This field is required for bank transfer.';
+  if (key === 'accountHolderName') {
+    if (!text) return 'This field is required for bank transfer.';
+    return /^(?=.*\p{L})[\p{L}\p{M} .’'&-]{2,100}$/u.test(text)
+      ? ''
+      : 'Account holder name can contain letters, spaces, apostrophes, hyphens, periods, and ampersands only.';
+  }
+  if (key === 'bankName') {
+    if (!text) return 'This field is required for bank transfer.';
+    return /^(?=.*\p{L})[\p{L}\p{M} .&'-]{2,100}$/u.test(text)
+      ? ''
+      : 'Bank name can contain letters, spaces, periods, hyphens, and ampersands only.';
+  }
+  if (key === 'branch') {
+    if (!text) return 'This field is required for bank transfer.';
+    return /^(?=.*\p{L})[\p{L}\p{N} .,'&()\/-]{2,100}$/u.test(text)
+      ? ''
+      : 'Enter a valid branch name using letters, numbers, spaces, and common punctuation.';
+  }
   if (key === 'accountNumber') return /^\d{9,18}$/.test(text) ? '' : 'Enter an account number with 9 to 18 digits.';
   if (key === 'ifscCode') return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(text.toUpperCase()) ? '' : 'Enter a valid IFSC code, for example SBIN0001234.';
   if (key === 'upiId') return /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(text) ? '' : 'Enter a valid UPI ID, for example name@bank.';
@@ -1555,7 +1592,12 @@ const paymentFieldsForMethod = (method, provider = '') => method === 'Bank Trans
   : method === 'UPI' ? ['upiId']
     : method === 'Credit/Debit Card' ? ['paymentProvider', ...(provider === 'Other' ? ['providerName'] : []), 'securePaymentLink', 'cardPaymentInstructions']
       : [];
-const validateTemplateSubmission = (config) => {
+const validateConfiguredPaymentField = (key, value, method, provider) => {
+  const required = paymentFieldsForMethod(method, provider).includes(key);
+  if (['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key) && !required && !String(value || '').trim()) return '';
+  return validatePaymentField(key, value);
+};
+const validateTemplateSubmission = (config, { requireContact = true } = {}) => {
   const errors = {};
   const nameError = validateTemplateName(config.name);
   if (nameError) errors.name = nameError;
@@ -1564,13 +1606,33 @@ const validateTemplateSubmission = (config) => {
   const addressError = validateCompanyAddress(config.address);
   if (addressError) errors.address = addressError;
   ['email', 'phone', 'website'].forEach((key) => {
-    const error = validateContactField(key, config[key] || '');
+    const error = validateContactField(key, config[key] || '', { required: requireContact && key !== 'website' });
     if (error) errors[key] = error;
   });
-  [...new Set([...paymentFieldsForMethod(config.paymentMethod, config.paymentProvider), ...(config.upiId?.trim() ? ['upiId'] : [])])].forEach((key) => {
+  const headerError = validateInvoiceHeader(config.header);
+  if (headerError) errors.header = headerError;
+  paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).forEach((key) => {
     const error = validatePaymentField(key, config[key] || '');
     if (error) errors[key] = error;
   });
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('ifscCode') && config.ifscCode?.trim()) {
+    const error = validatePaymentField('ifscCode', config.ifscCode);
+    if (error) errors.ifscCode = error;
+  }
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('branch') && config.branch?.trim()) {
+    const error = validatePaymentField('branch', config.branch);
+    if (error) errors.branch = error;
+  }
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('accountHolderName') && config.accountHolderName?.trim()) {
+    const error = validatePaymentField('accountHolderName', config.accountHolderName);
+    if (error) errors.accountHolderName = error;
+  }
+  if (!paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes('bankName') && config.bankName?.trim()) {
+    const error = validatePaymentField('bankName', config.bankName);
+    if (error) errors.bankName = error;
+  }
+  const banksError = validateNetBankingBanks(config.netBankingBanks);
+  if (banksError) errors.netBankingBanks = banksError;
   return errors;
 };
 
@@ -1663,48 +1725,11 @@ function BrandingFields({
         )}
       </div>
     )}
-    <div className="template-fields template-logo-controls">
-      <TextField label="Logo position" select {...text('logoPosition')}><MenuItem value="left">Left</MenuItem><MenuItem value="center">Center</MenuItem><MenuItem value="right">Right</MenuItem></TextField>
-      <TextField label="Logo width (px)" type="number" inputProps={{ min: 48, max: 240 }} value={value.logoWidth} disabled={readOnlyProtected} onChange={(event) => onChange('logoWidth', Math.min(240, Math.max(48, Number(event.target.value) || 48)))} />
-    </div>
-    <FormControlLabel
-      sx={{ mt: 1 }}
-      control={<Checkbox checked={value.showLogo !== false} onChange={(event) => onChange('showLogo', event.target.checked)} />}
-      label="Display logo in document header"
-    />
-
-    <section className="template-colors-section" aria-labelledby="template-colors-heading">
-      <h3 id="template-colors-heading">Colors</h3>
-      <div className="template-color-fields is-three-colors">
-        <TemplateColorControl label="Primary Color" value={value.primary} onChange={(nextColor) => onChange('primary', nextColor)} onBlur={() => onBlur?.('primary', value.primary)} />
-        <TemplateColorControl label="Secondary Color" value={value.secondary} onChange={(nextColor) => onChange('secondary', nextColor)} onBlur={() => onBlur?.('secondary', value.secondary)} />
-        <TemplateColorControl label="Accent Color" value={value.accent || '#D97706'} onChange={(nextColor) => onChange('accent', nextColor)} onBlur={() => onBlur?.('accent', value.accent)} />
-      </div>
-    </section>
-    {colorContrast(value.primary) < 4.5 && <Alert severity="warning" role="status" sx={{ mt: 1.5 }}>This primary color may have low contrast against white. Review the live preview for readability.</Alert>}
-
-    <h3>Typography &amp; Layout</h3>
-    <div className="template-fields">
-      <TextField label="Font Family" select value={value.fontFamily || 'Segoe UI'} disabled={readOnlyProtected} onChange={(event) => onChange('fontFamily', event.target.value)} fullWidth>
-        {PROFESSIONAL_FONTS.map((font) => (
-          <MenuItem key={font.value} value={font.value} style={{ fontFamily: font.css }}>{font.label}</MenuItem>
-        ))}
-      </TextField>
-      <TextField label="Header Layout" select value={value.headerLayout || 'split'} disabled={readOnlyProtected} onChange={(event) => onChange('headerLayout', event.target.value)} fullWidth>
-        {HEADER_LAYOUT_OPTIONS.map((opt) => (
-          <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
-        ))}
-      </TextField>
-      <TextField label="Layout Style" select value={value.templateDesign || 'GalleryStandard'} disabled={readOnlyProtected} onChange={(event) => onChange('templateDesign', event.target.value)} fullWidth>
-        {GALLERY_LAYOUT_DESIGNS.map((opt) => (
-          <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
-        ))}
-        <MenuItem value="Standard">Standard Classic</MenuItem>
-        <MenuItem value="Corner">Corner Badge Legacy</MenuItem>
-      </TextField>
-      <TextField label="Header Tagline / Message" placeholder="e.g. Official Tax Invoice · Quality Assured" {...text('header')} multiline minRows={2} fullWidth />
-    </div>
-
+    <div className="template-fields template-logo-controls"><TextField label="Logo position" select {...text('logoPosition')}><MenuItem value="left">Left</MenuItem><MenuItem value="center">Center</MenuItem><MenuItem value="right">Right</MenuItem></TextField><TextField label="Logo preview width (px)" type="number" inputProps={{ min: 48, max: 240 }} value={value.logoWidth} onChange={(event) => onChange('logoWidth', Math.min(240, Math.max(48, Number(event.target.value) || 48)))} /></div>
+    <section className="template-colors-section" aria-labelledby="template-colors-heading"><h3 id="template-colors-heading">Template Colors</h3><div className="template-color-fields"><TemplateColorControl label="Primary Color" value={value.primary} onChange={(nextColor) => onChange('primary', nextColor)} onBlur={() => onBlur?.('primary', value.primary)} /><TemplateColorControl label="Accent Color" value={value.secondary} onChange={(nextColor) => onChange('secondary', nextColor)} onBlur={() => onBlur?.('secondary', value.secondary)} /></div></section>
+    {colorContrast(value.primary) < 4.5 && <Alert severity="warning" role="status">This primary color may have low contrast against white. Review the sample preview for readability.</Alert>}
+    <h3>Invoice content</h3><div className="template-fields"><TextField label="Header text" {...text('header')} multiline minRows={2} fullWidth /></div>
+    
     <div style={{ marginTop: 24, marginBottom: 24, padding: 20, border: '1px solid #e2e8f0', borderRadius: 12, backgroundColor: '#ffffff' }}>
       <h3 style={{ margin: '0 0 8px 0', fontSize: '1.1rem', color: '#1e293b' }}>Payment Methods &amp; Instructions</h3>
       <FormControlLabel
@@ -1740,17 +1765,17 @@ function BrandingFields({
             <MenuItem value="PayU NetBanking">PayU NetBanking</MenuItem>
             <MenuItem value="Direct Bank Corporate Portal">Direct Bank Corporate Portal</MenuItem>
           </TextField>
-          <TextField label="NetBanking Banks (Optional — leave blank for All Indian Banks)" placeholder="Leave blank for all banks in India, or enter comma-separated bank names" helperText="All RBI-licensed Indian banks are listed in the checkout dropdown when left blank." {...text('netBankingBanks')} fullWidth />
+          <TextField label="NetBanking Banks (Optional — leave blank for All Indian Banks)" inputProps={{ maxLength: 4000 }} error={Boolean(errors.netBankingBanks)} helperText={errors.netBankingBanks || 'Enter supported bank names separated by commas, or leave blank for all Indian banks.'} placeholder="Leave blank for all banks in India, or enter comma-separated bank names" {...text('netBankingBanks')} fullWidth />
           <TextField label="Internet Banking Instructions" placeholder="Select your bank at checkout and authorize via Retail or Corporate NetBanking OTP." {...text('netBankingInstructions')} multiline minRows={2} fullWidth />
         </div>
         <h5 style={{ margin: '12px 0 6px 0', color: '#334155' }}>🏦 Settlement / Receiving Bank Account (Optional for PDF &amp; Receipts)</h5>
         <p style={{ margin: '0 0 12px 0', fontSize: '0.8rem', color: '#64748b' }}>Account information printed on invoice PDFs and settlement receipts.</p>
         <div className="template-fields">
-          <TextField label="Account Holder Name" {...text('accountHolderName')} fullWidth />
-          <TextField label="Bank Name" {...text('bankName')} fullWidth />
+          <TextField label="Account Holder Name" inputProps={{ maxLength: 100 }} error={Boolean(errors.accountHolderName)} helperText={errors.accountHolderName} {...text('accountHolderName')} fullWidth />
+          <TextField label="Bank Name" inputProps={{ maxLength: 100 }} error={Boolean(errors.bankName)} helperText={errors.bankName} {...text('bankName')} fullWidth />
           <TextField label="Account Number" inputProps={{ inputMode: 'numeric', pattern: '[0-9]*', maxLength: 18 }} error={Boolean(errors.accountNumber)} helperText={errors.accountNumber} {...text('accountNumber')} fullWidth />
           <TextField label="IFSC Code" inputProps={{ maxLength: 11 }} error={Boolean(errors.ifscCode)} helperText={errors.ifscCode} {...text('ifscCode')} fullWidth />
-          <TextField label="Branch" {...text('branch')} fullWidth />
+          <TextField label="Branch" inputProps={{ maxLength: 100 }} error={Boolean(errors.branch)} helperText={errors.branch} {...text('branch')} fullWidth />
         </div>
       </div>
 
@@ -1966,9 +1991,16 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
         setActiveTemplateId(null);
         const comp = brandingData?.companyDetails || brandingData?.CompanyDetails || {};
         const brand = brandingData?.branding || brandingData?.Branding || {};
+        const baseFallbackName = targetDocType === 'Quotation' ? 'Custom Quotation Template' : 'Custom Invoice Template';
+        const usedNames = new Set(allSaved.map((t) => String(t.name || t.Name || '').trim().toLowerCase()));
+        let uniqueFallbackName = baseFallbackName;
+        let suffix = 2;
+        while (usedNames.has(uniqueFallbackName.toLowerCase())) {
+          uniqueFallbackName = `${baseFallbackName} ${suffix++}`;
+        }
         setConfig({
           ...emptyConfig,
-          name: targetDocType === 'Quotation' ? 'Custom Quotation Template' : 'Custom Invoice Template',
+          name: uniqueFallbackName,
           templateDesign: 'GalleryStandard',
           usePirnavStandardLayout: false,
           usePirnavSidebarLayout: false,
@@ -2125,11 +2157,15 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
       return next;
     });
     if (['email', 'phone', 'website'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateContactField(key, value) }));
-    if (shouldValidatePaymentField(key, config)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config) }));
+    if (key === 'header') setFieldErrors((current) => ({ ...current, header: validateInvoiceHeader(value) }));
+    if (key === 'netBankingBanks') setFieldErrors((current) => ({ ...current, netBankingBanks: validateNetBankingBanks(value) }));
+    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
   };
   const validateField = (key, value) => {
     if (['email', 'phone', 'website'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateContactField(key, value) }));
-    if (shouldValidatePaymentField(key, config)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config) }));
+    if (key === 'header') setFieldErrors((current) => ({ ...current, header: validateInvoiceHeader(value) }));
+    if (key === 'netBankingBanks') setFieldErrors((current) => ({ ...current, netBankingBanks: validateNetBankingBanks(value) }));
+    if (paymentFieldsForMethod(config.paymentMethod, config.paymentProvider).includes(key) || ['ifscCode', 'branch', 'accountHolderName', 'bankName'].includes(key)) setFieldErrors((current) => ({ ...current, [key]: validateConfiguredPaymentField(key, value, config.paymentMethod, config.paymentProvider) }));
   };
   const uploadAndSetImage = async (file, urlKey, nameKey) => {
     setLogoError('');
@@ -2252,6 +2288,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
   };
 
   const save = async ({ saveAsDraft = false, activate = true } = {}) => {
+    if (saving) return;
     if (isReadOnlyProtected) {
       setApiError('The original default invoice template is protected. Choose a gallery template or click "Customize an Editable Copy" first.');
       return;
@@ -2285,7 +2322,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
       return;
     }
     if (!saveAsDraft) {
-      const validationErrors = validateTemplateSubmission(config);
+      const validationErrors = validateTemplateSubmission(config, { requireContact: false });
       if (Object.keys(validationErrors).length) {
         setFieldErrors(validationErrors);
         setApiError('Complete all required template details and branding settings before saving this template.');

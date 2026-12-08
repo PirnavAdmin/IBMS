@@ -25,6 +25,25 @@ const ratePayload = values => ({
   effectiveFrom: values.effectiveFrom || null, effectiveTo: values.effectiveTo || null, status: values.status,
 });
 
+export function toProductTaxCategoryOptions(rates, fallbackCategories = ['Not Applicable', 'GST 5%', 'GST 12%', 'GST 18%', 'GST 28%', 'Other']) {
+  const active = (Array.isArray(rates) ? rates : []).filter(
+    r => r && String(r.status ?? 'Active').toLowerCase() === 'active'
+  );
+  if (active.length === 0) return fallbackCategories;
+
+  const sorted = [...active].sort((a, b) => Number(a.priority || 0) - Number(b.priority || 0));
+  const labels = sorted
+    .map(r => {
+      const name = String(r.name || '').trim();
+      if (name) return name;
+      const type = uiType(r.taxType ?? r.type ?? 'GST');
+      return `${type} ${Number(r.rate ?? 0)}%`;
+    })
+    .filter(label => label && !['not applicable', 'other'].includes(label.toLowerCase()));
+
+  return ['Not Applicable', ...new Set(labels), 'Other'];
+}
+
 export const taxApi = {
   getSettings: () => apiClient.get(endpoint),
   createRate: payload => apiClient.post(ratesEndpoint, payload),

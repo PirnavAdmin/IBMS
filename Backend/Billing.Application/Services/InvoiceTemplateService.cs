@@ -254,12 +254,15 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
     public async Task<InvoiceTemplateDto> CreateTemplateAsync(CreateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
     {
-        var validName = ValidateTemplateName(request.Name);
-        ValidateCompanyName(request.CompanyDetails?.CompanyName);
-        ValidateCompanyAddress(request.CompanyDetails?.Address);
-        ValidateCompanyEmail(request.CompanyDetails?.Email);
-        if (await _templateRepository.ExistsByNameAsync(validName, tenantId))
-            throw new InvalidOperationException($"An invoice template with the name '{validName}' already exists.");
+        ValidateInvoiceHeader(request.Terms);
+        ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAccountHolderName(request.PaymentInstructions);
+        ValidateBankName(request.PaymentInstructions);
+        ValidateIfscCode(request.PaymentInstructions);
+        ValidateBranchName(request.PaymentInstructions);
+        ValidateNetBankingBanks(request.PaymentInstructions);
+        if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId))
+            throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
         var template = new InvoiceTemplate
         {
@@ -304,18 +307,27 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         return MapToDto(template);
     }
 
-    public async Task<InvoiceTemplateDto> UpdateTemplateAsync(int id, UpdateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
+    public Task<InvoiceTemplateDto> UpdateTemplateAsync(int id, UpdateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
+        => UpdateTemplateCoreAsync(id, request, tenantId, user, allowProtectedCompanySync: false, ct);
+
+    private async Task<InvoiceTemplateDto> UpdateTemplateCoreAsync(int id, UpdateTemplateRequest request, int tenantId, string user, bool allowProtectedCompanySync, CancellationToken ct = default)
     {
-        var validName = ValidateTemplateName(request.Name);
-        ValidateCompanyName(request.CompanyDetails?.CompanyName);
-        ValidateCompanyAddress(request.CompanyDetails?.Address);
-        ValidateCompanyEmail(request.CompanyDetails?.Email);
+        ValidateInvoiceHeader(request.Terms);
+        ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAccountHolderName(request.PaymentInstructions);
+        ValidateBankName(request.PaymentInstructions);
+        ValidateIfscCode(request.PaymentInstructions);
+        ValidateBranchName(request.PaymentInstructions);
+        ValidateNetBankingBanks(request.PaymentInstructions);
         var template = await _templateRepository.GetByIdAsync(id, tenantId, includeVersions: true);
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (await _templateRepository.ExistsByNameAsync(validName, tenantId, excludeId: id))
-            throw new InvalidOperationException($"An invoice template with the name '{validName}' already exists.");
+        if (!allowProtectedCompanySync && IsProtectedDefaultTemplate(template))
+            throw new InvalidOperationException("The protected default invoice template cannot be modified directly. Use Duplicate / Customize an Editable Copy instead.");
+
+        if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId, excludeId: id))
+            throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
         template.Name = validName;
         template.Description = request.Description;
@@ -393,6 +405,86 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         return MapToDto(template);
     }
 
+    private static void ValidateIfscCode(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var ifscCode = paymentInstructions?.IfscCode?.Trim();
+        if (!string.IsNullOrEmpty(ifscCode)
+            && !Regex.IsMatch(ifscCode, "^[A-Z]{4}0[A-Z0-9]{6}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid IFSC code, for example SBIN0001234.");
+        }
+    }
+
+    private static void ValidateInvoiceHeader(TermsConfigDto? terms)
+    {
+        var header = terms?.HeaderText;
+        if (header != null
+            && (header.Length > 120 || !Regex.IsMatch(header, @"^[\p{L}\p{N}\s.,!?""'():;&+#/-]{0,120}$", RegexOptions.CultureInvariant)))
+        {
+            throw new InvalidOperationException("Header text must be 120 characters or fewer and use letters, numbers, spaces, and common punctuation only.");
+        }
+    }
+
+    private static void ValidatePhoneNumber(CompanyDetailsConfigDto? companyDetails)
+    {
+        var phone = companyDetails?.Phone?.Trim();
+        if (string.IsNullOrEmpty(phone)) return;
+
+        var normalized = phone.Replace("(", string.Empty).Replace(")", string.Empty).Replace("-", string.Empty);
+        if (!Regex.IsMatch(phone, @"^[0-9()+-]+$", RegexOptions.CultureInvariant)
+            || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
+        }
+    }
+
+    private static void ValidateAccountHolderName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var accountHolderName = paymentInstructions?.AccountHolderName?.Trim();
+        if (!string.IsNullOrEmpty(accountHolderName)
+            && !Regex.IsMatch(accountHolderName, @"^(?=.*\p{L})[\p{L}\p{M} .’'&-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Account holder name can contain letters, spaces, apostrophes, hyphens, periods, and ampersands only.");
+        }
+    }
+
+    private static void ValidateBankName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var bankName = paymentInstructions?.BankName?.Trim();
+        if (!string.IsNullOrEmpty(bankName)
+            && !Regex.IsMatch(bankName, @"^(?=.*\p{L})[\p{L}\p{M} .&'-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Bank name can contain letters, spaces, periods, hyphens, and ampersands only.");
+        }
+    }
+
+    private static void ValidateBranchName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var branch = paymentInstructions?.Branch?.Trim();
+        if (!string.IsNullOrEmpty(branch)
+            && !Regex.IsMatch(branch, @"^(?=.*\p{L})[\p{L}\p{N} .,'&()/\-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Enter a valid branch name using letters, numbers, spaces, and common punctuation.");
+        }
+    }
+
+    private static void ValidateNetBankingBanks(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var banks = paymentInstructions?.NetBankingBanks?.Trim();
+        if (string.IsNullOrEmpty(banks) || string.Equals(banks, "All Indian Banks", StringComparison.OrdinalIgnoreCase)) return;
+        if (banks.Length > 4000)
+        {
+            throw new InvalidOperationException("NetBanking bank names must be 4,000 characters or fewer.");
+        }
+
+        var names = banks.Split(',', StringSplitOptions.TrimEntries);
+        if (names.Any(name => string.IsNullOrWhiteSpace(name)
+            || !Regex.IsMatch(name, @"^(?=.*\p{L})[\p{L}\p{N} .&()/-]{2,100}$", RegexOptions.CultureInvariant)))
+        {
+            throw new InvalidOperationException("Enter valid bank names separated by commas. Bank names must contain letters and use supported punctuation only.");
+        }
+    }
+
     public async Task<InvoiceTemplateDto> DuplicateTemplateAsync(int id, DuplicateTemplateRequest request, int tenantId, string user, CancellationToken ct = default)
     {
         var source = await _templateRepository.GetByIdAsync(id, tenantId, includeVersions: true);
@@ -418,6 +510,21 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             CreatedAtUtc = DateTime.UtcNow
         };
 
+        var clonedLayoutJson = sourceVersion?.LayoutJson ?? "{}";
+        if (IsProtectedDefaultTemplate(source))
+        {
+            var layoutDto = DeserializeConfig<LayoutConfigDto>(clonedLayoutJson);
+            layoutDto.UsePirnavStandardLayout = false;
+            layoutDto.UsePirnavSidebarLayout = false;
+            if (string.IsNullOrWhiteSpace(layoutDto.TemplateDesign)
+                || (!layoutDto.TemplateDesign.StartsWith("Gallery", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(layoutDto.TemplateDesign, "WaveClean", StringComparison.OrdinalIgnoreCase)))
+            {
+                layoutDto.TemplateDesign = "GalleryStandard";
+            }
+            clonedLayoutJson = JsonSerializer.Serialize(layoutDto, JsonOpts);
+        }
+
         var initialVersion = new TemplateVersion
         {
             TenantId = tenantId,
@@ -426,7 +533,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             VersionDescription = $"Initial version cloned from {source.Name} v{sourceVersion?.VersionNumber ?? 1}",
             BrandingJson = sourceVersion?.BrandingJson ?? "{}",
             CompanyDetailsJson = sourceVersion?.CompanyDetailsJson ?? "{}",
-            LayoutJson = sourceVersion?.LayoutJson ?? "{}",
+            LayoutJson = clonedLayoutJson,
             PaymentInstructionsJson = sourceVersion?.PaymentInstructionsJson ?? "{}",
             TermsJson = sourceVersion?.TermsJson ?? "{}",
             CreatedBy = user,
@@ -530,12 +637,17 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
+        if (IsProtectedDefaultTemplate(template))
+            throw new InvalidOperationException("The protected default invoice template cannot be deactivated.");
+
         template.Status = DomainStatus.Inactive;
         template.IsDefault = false;
         template.UpdatedAtUtc = DateTime.UtcNow;
         template.UpdatedBy = user;
 
         await _templateRepository.UpdateAsync(template);
+
+        await ClearSelectionsReferencingTemplateAsync(tenantId, id, user, ct);
 
         await RecordAuditAsync(tenantId, "Template Deactivated", "InvoiceTemplate", template.Id.ToString(), user, $"Deactivated template '{template.Name}'", ct);
 
@@ -561,7 +673,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (template.IsDefault)
+        if (template.IsDefault || IsProtectedDefaultTemplate(template))
             throw new InvalidOperationException("Default system invoice template cannot be deleted. Please set another template as default first.");
 
         template.Status = DomainStatus.Archived;
@@ -570,9 +682,43 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
         await _templateRepository.UpdateAsync(template);
 
+        await ClearSelectionsReferencingTemplateAsync(tenantId, id, user, ct);
+
         await RecordAuditAsync(tenantId, "Template Archived", "InvoiceTemplate", id.ToString(), user, $"Archived template '{template.Name}'", ct);
 
         return true;
+    }
+
+    private async Task ClearSelectionsReferencingTemplateAsync(int tenantId, int templateId, string user, CancellationToken ct)
+    {
+        if (_preferenceRepository == null) return;
+        var pref = await _preferenceRepository.GetByTenantIdAsync(tenantId, ct);
+        if (pref == null) return;
+
+        var changed = false;
+        if (pref.InvoiceTemplateId == templateId)
+        {
+            var protectedDefault = await ResolveProtectedDefaultTemplateAsync(tenantId);
+            pref.InvoiceTemplateId = protectedDefault?.Id;
+            pref.InvoiceUseProtectedDefault = true;
+            if (protectedDefault != null && !protectedDefault.IsDefault)
+            {
+                protectedDefault.IsDefault = true;
+                await _templateRepository.UpdateAsync(protectedDefault);
+            }
+            changed = true;
+        }
+        if (pref.QuotationTemplateId == templateId)
+        {
+            pref.QuotationTemplateId = null;
+            changed = true;
+        }
+        if (changed)
+        {
+            pref.UpdatedAtUtc = DateTime.UtcNow;
+            pref.UpdatedBy = user;
+            await _preferenceRepository.UpsertAsync(pref, ct);
+        }
     }
 
     public async Task<byte[]> GeneratePreviewPdfAsync(TemplatePreviewRequest request, int tenantId, CancellationToken ct = default)
@@ -999,7 +1145,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             Sections = activeVersion.Layout?.Sections ?? new Dictionary<string, bool>()
         };
 
-        var updated = await UpdateTemplateAsync(dto.Id, updateRequest, tenantId, user, ct);
+        var updated = await UpdateTemplateCoreAsync(dto.Id, updateRequest, tenantId, user, allowProtectedCompanySync: true, ct);
 
         var newestVersion = updated.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
         if (newestVersion != null && !newestVersion.IsCurrent)
@@ -1164,19 +1310,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             }
             else
             {
-                var template = await _templateRepository.GetByIdAsync(request.TemplateId.Value, tenantId, includeVersions: true);
-                if (template == null || template.Status == DomainStatus.Archived)
-                    throw new KeyNotFoundException($"Template with ID {request.TemplateId.Value} not found.");
-
-                var activeVer = ResolveActiveVersion(template)
-                    ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
-                if (activeVer != null && activeVer.Status != DomainStatus.Active)
-                {
-                    activeVer.Status = DomainStatus.Active;
-                    await _templateRepository.UpdateVersionAsync(activeVer);
-                    template.ActiveVersionId = activeVer.Id;
-                    template.CurrentVersionNumber = activeVer.VersionNumber;
-                }
+                var template = await GetSelectableTemplateAsync(request.TemplateId.Value, tenantId);
 
                 template.Status = DomainStatus.Active;
                 await _templateRepository.ClearDefaultTemplateAsync(tenantId, template.Id, ct);
@@ -1200,19 +1334,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             }
             else
             {
-                var template = await _templateRepository.GetByIdAsync(request.TemplateId.Value, tenantId, includeVersions: true);
-                if (template == null || template.Status == DomainStatus.Archived)
-                    throw new KeyNotFoundException($"Template with ID {request.TemplateId.Value} not found.");
-
-                var activeVer = ResolveActiveVersion(template)
-                    ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
-                if (activeVer != null && activeVer.Status != DomainStatus.Active)
-                {
-                    activeVer.Status = DomainStatus.Active;
-                    await _templateRepository.UpdateVersionAsync(activeVer);
-                    template.ActiveVersionId = activeVer.Id;
-                    template.CurrentVersionNumber = activeVer.VersionNumber;
-                }
+                var template = await GetSelectableTemplateAsync(request.TemplateId.Value, tenantId);
 
                 if (template.Status != DomainStatus.Active)
                 {
@@ -1233,6 +1355,27 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         }
 
         return await GetTemplateSelectionsAsync(tenantId, ct);
+    }
+
+    private async Task<InvoiceTemplate> GetSelectableTemplateAsync(int templateId, int tenantId)
+    {
+        var template = await _templateRepository.GetByIdAsync(templateId, tenantId, includeVersions: true);
+        if (template == null || template.Status == DomainStatus.Archived)
+            throw new KeyNotFoundException($"Template with ID {templateId} not found.");
+        if (template.Status == DomainStatus.Inactive)
+            throw new InvalidOperationException("Inactive templates cannot be selected. Activate the template first.");
+
+        var activeVer = ResolveActiveVersion(template)
+            ?? template.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+        if (activeVer != null && activeVer.Status != DomainStatus.Active)
+        {
+            activeVer.Status = DomainStatus.Active;
+            await _templateRepository.UpdateVersionAsync(activeVer);
+            template.ActiveVersionId = activeVer.Id;
+            template.CurrentVersionNumber = activeVer.VersionNumber;
+        }
+
+        return template;
     }
 
     public async Task<byte[]> GetQuotationPdfBytesAsync(Quotation quotation, int tenantId, bool freezeIfIssued = false, CancellationToken ct = default)

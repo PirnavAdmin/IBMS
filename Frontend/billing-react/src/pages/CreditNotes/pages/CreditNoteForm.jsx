@@ -112,17 +112,22 @@ export function CreditNoteForm() {
       && String(selectedInvoiceData.customerId) !== String(customerContextId)
       ? null
       : selectedInvoiceData;
+  const eligibleItems = (selectedInvoice?.items || []).filter(item => Number(item.remainingQuantity) > 0);
+  const remainingQuantity = eligibleItems.reduce((total, item) => total + Number(item.remainingQuantity), 0);
+  const requiresFullCredit = !id && Boolean(selectedInvoice)
+    && (eligibleItems.length === 1 || remainingQuantity === 1);
   useEffect(() => {
     const invoiceKey = String(invoiceId || '');
-    if (!invoiceKey || id || !selectedSummaryQuery.isSuccess || !selectedInvoice || autoFullCreditInvoice.current === invoiceKey) return;
-    autoFullCreditInvoice.current = invoiceKey;
-    const eligibleItems = (selectedInvoice.items || []).filter(item => Number(item.remainingQuantity) > 0);
-    const remainingQuantity = eligibleItems.reduce((total, item) => total + Number(item.remainingQuantity), 0);
-    if (eligibleItems.length === 1 || remainingQuantity === 1) {
+    if (!invoiceKey || id || !selectedSummaryQuery.isSuccess || !selectedInvoice) return;
+    if (requiresFullCredit) {
+      autoFullCreditInvoice.current = invoiceKey;
       setType('Full');
       setQuantities(creditQuantitiesForScope(selectedInvoice.items, 'Full'));
+      return;
     }
-  }, [id, invoiceId, selectedInvoice, selectedSummaryQuery.isSuccess, setQuantities, setType]);
+    if (autoFullCreditInvoice.current === invoiceKey) return;
+    autoFullCreditInvoice.current = invoiceKey;
+  }, [id, invoiceId, selectedInvoice, requiresFullCredit, selectedSummaryQuery.isSuccess, setQuantities, setType]);
   const priorRefundsQuery = useQuery({
     queryKey: ['creditNotes', 'invoiceRefundHistory', invoiceId],
     queryFn: () => creditNoteService.getPreviouslyRefundedAmount(invoiceId),
@@ -225,6 +230,11 @@ export function CreditNoteForm() {
 
   const setLineQuantity = (item, value, normalize = false) => {
     autoFullCreditInvoice.current = String(invoiceId || '');
+    if (requiresFullCredit) {
+      setType('Full');
+      setQuantities(creditQuantitiesForScope(selectedInvoice?.items || [], 'Full'));
+      return;
+    }
     const validation = validateCreditQuantity(value, item.remainingQuantity);
     // Native number inputs allow typing or pasting values above `max`.
     // Clamp those immediately so the credit quantity cannot exceed the
@@ -249,6 +259,7 @@ export function CreditNoteForm() {
   };
 
   const chooseCreditType = (nextType) => {
+    if (requiresFullCredit && nextType === 'Partial') return;
     autoFullCreditInvoice.current = String(invoiceId || '');
     setType(nextType);
     if (selectedInvoice) setQuantities(creditQuantitiesForScope(selectedInvoice.items, nextType));
@@ -323,7 +334,7 @@ export function CreditNoteForm() {
           </div>}
 
           {step === 1 && <div className="cn-form-section"><div className="cn-section-title"><span className="cn-section-icon"><SavingsOutlined /></span><div><h2>Choose credit scope &amp; items</h2><p>Set credit quantities within the remaining invoice quantities.</p></div></div>
-            <div className="cn-credit-type-select"><span>Credit scope</span><div>{['Partial', 'Full'].map((option) => <button key={option} type="button" className={type === option ? 'selected' : ''} onClick={() => chooseCreditType(option)}><strong>{option} credit</strong><small>{option === 'Full' ? 'Credit all remaining eligible invoice quantities' : 'Choose specific items and quantities'}</small></button>)}</div></div>
+            <div className="cn-credit-type-select"><span>Credit scope</span><div>{['Partial', 'Full'].map((option) => <button key={option} type="button" disabled={requiresFullCredit && option === 'Partial'} className={type === option ? 'selected' : ''} onClick={() => chooseCreditType(option)}><strong>{option} credit</strong><small>{option === 'Full' ? 'Credit all remaining eligible invoice quantities' : requiresFullCredit ? 'Unavailable when only one eligible item or quantity remains' : 'Choose specific items and quantities'}</small></button>)}</div></div>
             <TableContainer className="ibms-table-frame cn-lines-table"><Table size="small"><TableHead><TableRow><TableCell><span className="cn-header-label">Item / service · HSN/SAC</span></TableCell><TableCell align="center"><span className="cn-header-label">Original<br />qty</span></TableCell><TableCell align="center"><span className="cn-header-label">Previously<br />credited</span></TableCell><TableCell align="center"><span className="cn-header-label">Available<br />qty</span></TableCell><TableCell align="center"><span className="cn-header-label">Unit<br />price</span></TableCell><TableCell align="center"><span className="cn-header-label">Discount</span></TableCell><TableCell align="center"><span className="cn-header-label">Tax</span></TableCell><TableCell align="center"><span className="cn-header-label">Credit<br />qty</span></TableCell><TableCell align="center"><span className="cn-header-label">Credit<br />total</span></TableCell></TableRow></TableHead><TableBody>{(selectedInvoice?.items || []).map((item) => { const validation = quantityValidation.get(item.id) || validateCreditQuantity('', item.remainingQuantity); const quantity = validation.quantity; const selectedItem = selectedItems.find((selected) => selected.id === item.id); const lineAmounts = creditLineAmounts(item, quantity); const lineTotal = selectedItem ? displayedLineTotal(selectedItem, selectedItems, totals) : lineAmounts.total; const previousQty = Math.max(0, item.quantity - item.remainingQuantity); return <TableRow key={item.id} className={!item.remainingQuantity ? 'cn-line-fully-credited' : ''}><TableCell><strong title={item.description}>{item.description}</strong><small className="cn-sub-cell">{item.code}</small></TableCell><TableCell align="center">{item.quantity}</TableCell><TableCell align="center">{item.previouslyCreditedQuantity ?? previousQty}</TableCell><TableCell align="center">{item.remainingQuantity > 0 ? item.remainingQuantity : <span className="cn-fully-credited">Fully credited</span>}</TableCell><TableCell align="center">{money(item.unitPrice, selectedInvoice.currency)}</TableCell><TableCell align="center">{money(lineAmounts.discount || 0, selectedInvoice.currency)}</TableCell><TableCell align="center">{item.taxRate == null ? 'Unavailable' : `${item.taxRate}%`}</TableCell><TableCell align="center"><TextField disabled={!item.remainingQuantity} error={!validation.valid} helperText={!validation.valid ? validation.error : ' '} type="number" size="small" placeholder="0" value={quantities[item.id] ?? ''} inputProps={{ min: 0, max: item.remainingQuantity, step: 'any', autoComplete: 'off', name: `credit-quantity-${item.id}`, 'aria-label': `Quantity to credit for ${item.description}` }} onChange={(event) => setLineQuantity(item, event.target.value)} onBlur={(event) => setLineQuantity(item, event.target.value, true)} /></TableCell><TableCell align="right"><strong>{money(lineTotal, selectedInvoice.currency)}</strong></TableCell></TableRow>; })}</TableBody></Table></TableContainer>
             {invoiceWarnings.length > 0 && <div className="cn-tax-warning" role="alert"><strong>Invoice financial data needs review</strong><ul>{invoiceWarnings.map((item) => <li key={item.id}>{item.description}: {item.warning}</li>)}</ul></div>}
             <div className={`cn-eligibility-message ${totals.total > eligibleAmount ? 'warning' : ''}`}>
