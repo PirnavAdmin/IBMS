@@ -209,6 +209,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     {
         ValidateInvoiceHeader(request.Terms);
         ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAccountHolderName(request.PaymentInstructions);
+        ValidateBankName(request.PaymentInstructions);
         ValidateIfscCode(request.PaymentInstructions);
         ValidateBranchName(request.PaymentInstructions);
         ValidateNetBankingBanks(request.PaymentInstructions);
@@ -265,6 +267,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     {
         ValidateInvoiceHeader(request.Terms);
         ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAccountHolderName(request.PaymentInstructions);
+        ValidateBankName(request.PaymentInstructions);
         ValidateIfscCode(request.PaymentInstructions);
         ValidateBranchName(request.PaymentInstructions);
         ValidateNetBankingBanks(request.PaymentInstructions);
@@ -384,6 +388,26 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
         {
             throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
+        }
+    }
+
+    private static void ValidateAccountHolderName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var accountHolderName = paymentInstructions?.AccountHolderName?.Trim();
+        if (!string.IsNullOrEmpty(accountHolderName)
+            && !Regex.IsMatch(accountHolderName, @"^(?=.*\p{L})[\p{L}\p{M} .’'&-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Account holder name can contain letters, spaces, apostrophes, hyphens, periods, and ampersands only.");
+        }
+    }
+
+    private static void ValidateBankName(PaymentInstructionsConfigDto? paymentInstructions)
+    {
+        var bankName = paymentInstructions?.BankName?.Trim();
+        if (!string.IsNullOrEmpty(bankName)
+            && !Regex.IsMatch(bankName, @"^(?=.*\p{L})[\p{L}\p{M} .&'-]{2,100}$", RegexOptions.CultureInvariant))
+        {
+            throw new InvalidOperationException("Bank name can contain letters, spaces, periods, hyphens, and ampersands only.");
         }
     }
 
