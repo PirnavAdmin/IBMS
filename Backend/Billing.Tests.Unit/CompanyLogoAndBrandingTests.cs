@@ -169,7 +169,8 @@ public class CompanyLogoAndBrandingTests
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
             new Claim("TenantId", "1"),
-            new Claim(ClaimTypes.Name, "AdminUser")
+            new Claim(ClaimTypes.Name, "AdminUser"),
+            new Claim(ClaimTypes.Role, "TenantAdmin")
         }, "mock"));
         controller.ControllerContext = new ControllerContext
         {
@@ -208,7 +209,8 @@ public class CompanyLogoAndBrandingTests
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
             new Claim("TenantId", "1"),
-            new Claim(ClaimTypes.Name, "AdminUser")
+            new Claim(ClaimTypes.Name, "AdminUser"),
+            new Claim(ClaimTypes.Role, "TenantAdmin")
         }, "mock"));
         controller.ControllerContext = new ControllerContext
         {

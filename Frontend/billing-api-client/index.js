@@ -7,6 +7,7 @@ export * from './categoryApi.js';
 export * from './numberingApi.js';
 export * from './templateApi.js';
 export * from './invoiceApi.js';
+export * from './quotationApi.js';
 export * from './financialApi.js';
 export { default as authApi } from './authApi.js';
 export { default as customerApi } from './customerApi.js';

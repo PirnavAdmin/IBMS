@@ -19,6 +19,7 @@
 .payment-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-top: 20px; min-width: 0; box-shadow: var(--shadow-card); }
 .payment-panel h2 { font-size: 19px; color: var(--primary); margin: 0 0 20px; font-weight: 650; }
 .payment-panel h2:not(:first-child) { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
+.payments-page .bd-dashboard-error h2 { margin: 0; padding: 0; border: 0; }
 .payment-panel p { color: var(--text-secondary); }
 .payment-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
 .payment-filters > * { min-width: 0; }

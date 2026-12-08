@@ -35,7 +35,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetTemplates([FromQuery] TemplateFilterRequest filter, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         var result = await _templateService.GetTemplatesAsync(filter ?? new TemplateFilterRequest(), tenantId.Value, ct);
         return Ok(ApiResponse<PagedResult<InvoiceTemplateDto>>.Ok(result, "Templates retrieved successfully."));
@@ -50,7 +50,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetTemplateById([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         try
         {
@@ -72,7 +72,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetTemplateVersions([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         try
         {
@@ -94,7 +94,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> CreateTemplate([FromBody] CreateTemplateRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -119,7 +119,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> UpdateTemplate([FromRoute] int id, [FromBody] UpdateTemplateRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -148,7 +148,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> DuplicateTemplate([FromRoute] int id, [FromBody] DuplicateTemplateRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -172,11 +172,12 @@ public class InvoiceTemplatesController : ControllerBase
     /// </summary>
     [HttpPatch("{id:int}/activate")]
     [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ActivateTemplate([FromRoute] int id, [FromQuery] int? version, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -189,6 +190,10 @@ public class InvoiceTemplatesController : ControllerBase
         {
             return NotFound(ApiResponse<InvoiceTemplateDto>.Fail(ex.Message));
         }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<InvoiceTemplateDto>.Fail(ex.Message));
+        }
     }
 
     /// <summary>
@@ -200,7 +205,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> SetDefaultTemplate([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         try
         {
@@ -222,11 +227,12 @@ public class InvoiceTemplatesController : ControllerBase
     /// </summary>
     [HttpPatch("{id:int}/deactivate")]
     [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<InvoiceTemplateDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeactivateTemplate([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -238,6 +244,10 @@ public class InvoiceTemplatesController : ControllerBase
         catch (KeyNotFoundException ex)
         {
             return NotFound(ApiResponse<InvoiceTemplateDto>.Fail(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<InvoiceTemplateDto>.Fail(ex.Message));
         }
     }
 
@@ -251,7 +261,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> DeleteTemplate([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
 
@@ -274,12 +284,12 @@ public class InvoiceTemplatesController : ControllerBase
     /// Renders a dynamic live sample PDF preview binary directly from client-side customization options.
     /// </summary>
     [HttpPost("preview")]
-    [Produces("application/pdf")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PreviewTemplatePdf([FromBody] TemplatePreviewRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         try
         {
@@ -299,28 +309,35 @@ public class InvoiceTemplatesController : ControllerBase
     /// Renders a PDF preview for an existing saved template by ID.
     /// </summary>
     [HttpGet("{id:int}/preview")]
-    [Produces("application/pdf")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PreviewSavedTemplatePdf([FromRoute] int id, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
-        var template = await _templateService.GetTemplateByIdAsync(id, tenantId.Value, ct);
-        var previewVersion = template.Versions.OrderByDescending(version => version.VersionNumber).FirstOrDefault()
-            ?? template.ActiveVersion;
-        var previewRequest = new TemplatePreviewRequest
+        try
         {
-            Style = template.Style,
-            Branding = previewVersion?.Branding ?? new BrandingConfigDto(),
-            CompanyDetails = previewVersion?.CompanyDetails ?? new CompanyDetailsConfigDto(),
-            Layout = previewVersion?.Layout ?? new LayoutConfigDto(),
-            PaymentInstructions = previewVersion?.PaymentInstructions ?? new PaymentInstructionsConfigDto(),
-            Terms = previewVersion?.Terms ?? new TermsConfigDto()
-        };
+            var template = await _templateService.GetTemplateByIdAsync(id, tenantId.Value, ct);
+            var previewVersion = template.Versions.OrderByDescending(version => version.VersionNumber).FirstOrDefault()
+                ?? template.ActiveVersion;
+            var previewRequest = new TemplatePreviewRequest
+            {
+                Style = template.Style,
+                Branding = previewVersion?.Branding ?? new BrandingConfigDto(),
+                CompanyDetails = previewVersion?.CompanyDetails ?? new CompanyDetailsConfigDto(),
+                Layout = previewVersion?.Layout ?? new LayoutConfigDto(),
+                PaymentInstructions = previewVersion?.PaymentInstructions ?? new PaymentInstructionsConfigDto(),
+                Terms = previewVersion?.Terms ?? new TermsConfigDto()
+            };
 
-        var pdfBytes = await _templateService.GeneratePreviewPdfAsync(previewRequest, tenantId.Value, ct);
-        return File(pdfBytes, "application/pdf", $"{template.Name}_Preview.pdf");
+            var pdfBytes = await _templateService.GeneratePreviewPdfAsync(previewRequest, tenantId.Value, ct);
+            return File(pdfBytes, "application/pdf", $"{template.Name}_Preview.pdf");
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ApiResponse<object>.Fail(ex.Message));
+        }
     }
 
     /// <summary>
@@ -334,7 +351,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> UploadLogo([FromForm] TemplateLogoUploadForm form, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var file = form?.File ?? (Request.HasFormContentType ? Request.Form.Files.FirstOrDefault() : null);
 
@@ -451,7 +468,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetTemplateSelections(CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         var selections = await _templateService.GetTemplateSelectionsAsync(tenantId.Value, ct);
         return Ok(ApiResponse<TenantTemplateSelectionsDto>.Ok(selections, "Template selections retrieved successfully."));
@@ -467,7 +484,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> SelectDocumentTemplate([FromBody] SelectDocumentTemplateRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         try
         {
@@ -493,7 +510,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetCompanyBranding(CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         var branding = await _templateService.GetCompanyBrandingAsync(tenantId.Value, ct);
         return Ok(ApiResponse<CompanyBrandingDto>.Ok(branding, "Company branding retrieved successfully."));
@@ -523,7 +540,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> UpdateCompanyBranding([FromBody] UpdateCompanyBrandingRequest request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanManageTemplates()) return Forbid();
 
         var user = GetUserName();
         var branding = await _templateService.UpdateCompanyBrandingAsync(request, tenantId.Value, user, ct);
@@ -539,7 +556,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GenerateInvoicePdf([FromRoute] int id, [FromBody] GenerateInvoicePdfRequest? request, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         var user = GetUserName();
         var req = request ?? new GenerateInvoicePdfRequest { InvoiceId = id };
@@ -561,7 +578,6 @@ public class InvoiceTemplatesController : ControllerBase
     /// </summary>
     [HttpGet("/api/v1/invoices/{id:int}/pdf")]
     [AllowAnonymous]
-    [Produces("application/pdf")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DownloadInvoicePdf(
@@ -599,7 +615,7 @@ public class InvoiceTemplatesController : ControllerBase
     public async Task<IActionResult> GetAuditLogs([FromQuery] int? templateId, CancellationToken ct)
     {
         var tenantId = GetTenantId();
-        if (!tenantId.HasValue) return Forbid();
+        if (!tenantId.HasValue || !CanViewTemplates()) return Forbid();
 
         var logs = await _templateService.GetAuditLogsAsync(templateId, tenantId.Value, ct);
         return Ok(ApiResponse<List<TemplateAuditLogDto>>.Ok(logs, "Template audit records retrieved successfully."));
@@ -624,6 +640,51 @@ public class InvoiceTemplatesController : ControllerBase
         }
 
         return null;
+    }
+
+    private bool CanViewTemplates()
+    {
+        if (User.IsInRole("SuperAdmin") || User.IsInRole("TenantAdmin") || User.IsInRole("Admin") || User.IsInRole("BillingManager"))
+            return true;
+
+        if (User.IsInRole("Customer") || User.IsInRole("Viewer"))
+            return false;
+
+        var perms = GetUserPermissions();
+        return perms.Any(p =>
+            string.Equals(p, "settings.view", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "settings.manage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "invoices.view", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "invoices.manage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "quotations.view", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "quotations.manage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "audit.view", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "all", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "*", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool CanManageTemplates()
+    {
+        if (User.IsInRole("SuperAdmin") || User.IsInRole("TenantAdmin") || User.IsInRole("Admin"))
+            return true;
+
+        if (User.IsInRole("Customer") || User.IsInRole("Viewer"))
+            return false;
+
+        var perms = GetUserPermissions();
+        return perms.Any(p =>
+            string.Equals(p, "settings.manage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "invoices.manage", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "all", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p, "*", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private List<string> GetUserPermissions()
+    {
+        return User.FindAll("permissions")
+            .Concat(User.FindAll("permission"))
+            .SelectMany(c => (c.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .ToList();
     }
 
     private string GetUserName()

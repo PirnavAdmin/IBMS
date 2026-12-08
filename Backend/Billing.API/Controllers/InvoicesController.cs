@@ -158,9 +158,6 @@ public class InvoicesController : ControllerBase
         if (request == null)
             return BadRequest(ApiResponse<Invoice>.Fail("Request cannot be null."));
 
-        if (request.TenantId > 0 && request.TenantId != tenantId.Value)
-            return Forbid();
-
         request.TenantId = tenantId.Value;
 
         var result = await _invoiceService.CreateDraftAsync(request, tenantId.Value, User.Identity?.Name);
@@ -181,8 +178,7 @@ public class InvoicesController : ControllerBase
         if (request == null)
             return BadRequest(ApiResponse<Invoice>.Fail("Request cannot be null."));
 
-        if (request.TenantId > 0 && request.TenantId != tenantId.Value)
-            return Forbid();
+        request.TenantId = tenantId.Value;
 
         var result = await _invoiceService.UpdateDraftAsync(id, request, tenantId.Value, User.Identity?.Name);
         
