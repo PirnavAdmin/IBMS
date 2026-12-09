@@ -14,6 +14,7 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
 import Refresh from '@mui/icons-material/Refresh';
@@ -138,14 +139,14 @@ export function AuditActivity() {
       {error ? <DashboardErrorState title={forbidden ? 'Access denied' : unauthorized ? 'Sign-in required' : 'Unable to load audit activity'}
         message={forbidden ? 'Your account does not have access to this tenant’s audit history.' : unauthorized ? 'Please sign in again to view audit activity.' : errorPresentation(error.userMessage || error.message)}
         onRetry={forbidden || unauthorized ? undefined : () => setRefresh(value => value + 1)} /> : <>
-        <TableContainer className="ibms-table-frame"><Table aria-label="Audit activity history">
+        <TableContainer className="ibms-table-frame"><Table className="audit-activity-table" aria-label="Audit activity history">
           <TableHead><TableRow>{['Event', 'Date and time (IST)', 'Performed by', 'Module / entity', 'Changes / result', 'Actions'].map(label => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
           <TableBody>{loading ? Array.from({ length: 6 }, (_, index) => <TableRow key={index}>{Array.from({ length: 6 }, (_, cell) => <TableCell key={cell}><Skeleton /></TableCell>)}</TableRow>)
-            : rows.map(row => <TableRow key={row.id} hover><TableCell><Chip size="small" label={auditEventLabel(row.action)} className="audit-event" /></TableCell>
+            : rows.map(row => { const changeText = row.changes ? formatAuditChanges(row.changes) : 'No description recorded'; return <TableRow key={row.id} hover><TableCell><Chip size="small" label={auditEventLabel(row.action)} className="audit-event" /></TableCell>
               <TableCell className="audit-date">{auditDate(row.timestamp)}</TableCell><TableCell>{row.userName || '—'}</TableCell>
               <TableCell><strong>{row.entityName || '—'}</strong>{row.entityId && <span className="audit-entity-id">Record #{row.entityId}</span>}</TableCell>
-              <TableCell><span className="audit-changes">{row.changes ? formatAuditChanges(row.changes) : 'No description recorded'}</span></TableCell>
-              <TableCell><IconButton size="small" aria-label={`View audit event ${row.id}`} onClick={() => setSelected(row)}><MoreVert fontSize="small" /></IconButton></TableCell></TableRow>)}
+              <TableCell><Tooltip title={changeText} placement="top-start" enterDelay={300} slotProps={{ tooltip: { sx: { maxWidth: 520, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, lineHeight: 1.5 } } }}><span className="audit-changes" tabIndex={0}>{changeText}</span></Tooltip></TableCell>
+              <TableCell className="audit-actions-cell"><IconButton size="small" aria-label={`View audit event ${row.id}`} onClick={() => setSelected(row)}><MoreVert fontSize="small" /></IconButton></TableCell></TableRow>; })}
             {!loading && !rows.length && <TableRow><TableCell colSpan={6}><div className="audit-empty"><HistoryOutlined /><h3>{searchQuery.trim() ? 'No matches on this page' : filtered ? 'No matching activity' : 'No audit activity yet'}</h3>
               <p>{searchQuery.trim() ? 'Try another header search or move to another page.' : filtered ? 'Adjust or clear the filters to see more activity.' : 'Recorded activity will appear here when available.'}</p></div></TableCell></TableRow>}
           </TableBody>

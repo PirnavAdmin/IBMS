@@ -94,7 +94,7 @@ button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20
 .cn-date-filter .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: #8b572f; }
 .cn-date-filter input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .72; filter: sepia(.45) saturate(.8); }
 .cn-clear-filter { color: #805332 !important; }
-.cn-list-page .cn-filter-bar { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, .95fr) minmax(0, .95fr) minmax(0, 1fr); align-items: center; }
+.cn-list-page .cn-filter-bar { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, .95fr) minmax(0, .95fr) minmax(0, 1fr); align-items: center; margin: 14px 18px; padding: 12px; border: 1px solid #e4d6c7; border-radius: 10px; background: #fcfaf8; }
 .cn-list-page .cn-filter-bar > .cn-search { grid-column: auto; width: 100%; min-width: 0; max-width: none; }
 .cn-list-page .cn-filter-bar > .cn-status-filter { width: 100%; min-width: 0; }
 .cn-list-page .cn-filter-bar > .date-range-control { width: 100%; min-width: 0; }
