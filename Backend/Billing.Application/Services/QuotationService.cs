@@ -198,7 +198,6 @@ public class QuotationService : IQuotationService
         }
 
         await _quotationRepository.AddAsync(quotation);
-        quotation.Customer = customer;
 
         if (_auditLogRepository != null)
         {
@@ -230,7 +229,7 @@ public class QuotationService : IQuotationService
             }
         }
 
-        return ApiResponse<QuotationDetailResponse>.Ok(MapToDetailResponse(quotation), "Quotation draft created successfully.");
+        return ApiResponse<QuotationDetailResponse>.Ok(MapToDetailResponse(quotation, customer), "Quotation draft created successfully.");
     }
 
     public async Task<ApiResponse<QuotationDetailResponse>> UpdateDraftAsync(int id, UpdateQuotationRequest request, int tenantId, string? userId = null)
@@ -322,7 +321,6 @@ public class QuotationService : IQuotationService
         quotation.RowVersion = DateTime.UtcNow;
 
         await _quotationRepository.UpdateAsync(quotation);
-        quotation.Customer = customer;
 
         if (_auditLogRepository != null)
         {
@@ -354,7 +352,7 @@ public class QuotationService : IQuotationService
             }
         }
 
-        return ApiResponse<QuotationDetailResponse>.Ok(MapToDetailResponse(quotation), "Quotation draft updated successfully.");
+        return ApiResponse<QuotationDetailResponse>.Ok(MapToDetailResponse(quotation, customer), "Quotation draft updated successfully.");
     }
 
     private async Task<ApiResponse<bool>?> ApplyCurrencyAndTotalsAsync(
@@ -683,8 +681,9 @@ public class QuotationService : IQuotationService
         };
     }
 
-    private static QuotationDetailResponse MapToDetailResponse(Quotation q)
+    private static QuotationDetailResponse MapToDetailResponse(Quotation q, Customer? customerOverride = null)
     {
+        var customer = customerOverride ?? q.Customer;
         var currencyCode = ResolveQuotationCurrencyCode(q);
         var baseCode = string.IsNullOrWhiteSpace(q.BaseCurrencyCode) ? "INR" : q.BaseCurrencyCode.Trim().ToUpperInvariant();
 
@@ -694,11 +693,11 @@ public class QuotationService : IQuotationService
             TenantId = q.TenantId,
             QuoteNumber = q.QuoteNumber,
             CustomerId = q.CustomerId,
-            CustomerName = q.Customer?.Name ?? string.Empty,
-            CustomerCode = q.Customer?.CustomerCode,
-            CustomerEmail = q.Customer?.Email,
-            CustomerPhone = q.Customer?.Phone,
-            CustomerAddress = q.Customer?.Address,
+            CustomerName = customer?.Name ?? string.Empty,
+            CustomerCode = customer?.CustomerCode,
+            CustomerEmail = customer?.Email,
+            CustomerPhone = customer?.Phone,
+            CustomerAddress = customer?.Address,
             QuotationDate = q.QuotationDate,
             ValidUntil = q.ValidUntil,
             Reference = q.Reference,
