@@ -94,6 +94,8 @@ public class ProductService : IProductService
             DiscountAllowed = request.DiscountAllowed,
             DiscountPercent = request.DiscountPercent ?? 0.00m,
             Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim(),
+            ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim(),
+            IsVisibleToCustomers = request.IsVisibleToCustomers,
             CreatedAtUtc = DateTime.UtcNow,
             RowVersion = DateTime.UtcNow
         };
@@ -207,6 +209,8 @@ public class ProductService : IProductService
         product.DiscountAllowed = request.DiscountAllowed;
         product.DiscountPercent = request.DiscountPercent ?? 0.00m;
         product.Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim();
+        product.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
+        product.IsVisibleToCustomers = request.IsVisibleToCustomers;
         product.UpdatedAtUtc = DateTime.UtcNow;
         product.RowVersion = DateTime.UtcNow;
 
@@ -672,6 +676,8 @@ public class ProductService : IProductService
             FinalUnitPrice = finalUnitPrice,
             Status = p.Status,
             IsActive = p.IsActive,
+            ImageUrl = p.ImageUrl,
+            IsVisibleToCustomers = p.IsVisibleToCustomers,
             CreatedAtUtc = p.CreatedAtUtc,
             UpdatedAtUtc = p.UpdatedAtUtc,
             RowVersion = Convert.ToBase64String(BitConverter.GetBytes(p.RowVersion.Ticks)),

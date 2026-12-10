@@ -127,6 +127,61 @@ export const customerApi = {
       return null;
     }
   },
+
+  getCustomerInvitations: async (params = {}) => {
+    try {
+      const response = await apiClient.get(API_ENDPOINTS.CUSTOMERS.INVITATIONS, { params });
+      const res = ensureSuccess(response);
+      return res?.data ?? res;
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to load customer invitations.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  createCustomerInvitation: async (data) => {
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.CUSTOMERS.INVITATIONS, data);
+      return ensureSuccess(response);
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to send customer invitation.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  resendCustomerInvitation: async (id) => {
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.CUSTOMERS.RESEND_INVITATION(id));
+      return ensureSuccess(response);
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to resend customer invitation.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  revokeCustomerInvitation: async (id) => {
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.CUSTOMERS.REVOKE_INVITATION(id));
+      return ensureSuccess(response);
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to revoke customer invitation.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  validateCustomerInvitation: async (token) => {
+    try {
+      const response = await apiClient.get(API_ENDPOINTS.CUSTOMERS.PUBLIC_INVITATION(token), { skipAuthRedirect: true });
+      return ensureSuccess(response);
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Unable to validate invitation link.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
+
+  acceptCustomerInvitation: async (token, data) => {
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.CUSTOMERS.ACCEPT_INVITATION(token), data, { skipAuthRedirect: true });
+      return ensureSuccess(response);
+    } catch (err) {
+      throw Object.assign(new Error(parseCustomerError(err, 'Failed to complete registration.')), { code: err.code, status: err.response?.status ?? err.status });
+    }
+  },
 };
 
 export default customerApi;

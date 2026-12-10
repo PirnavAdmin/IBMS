@@ -14,4 +14,11 @@ public interface IQuotationActionService
     Task<ApiResponse<QuotationPublicDecisionResult>> ProcessCustomerDecisionAsync(string token, string action, int tenantId);
     Task<ApiResponse<QuotationPublicDecisionResult>> GetCustomerDecisionPreviewAsync(string token, string action, int tenantId)
         => ProcessCustomerDecisionAsync(token, action, tenantId);
+    Task<ApiResponse<QuotationPublicDecisionResult>> CustomerDecisionAsync(
+        int quotationId,
+        int tenantId,
+        int customerId,
+        string action,
+        string? reason,
+        string? actorName = null);
 }

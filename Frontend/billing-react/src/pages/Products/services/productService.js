@@ -39,6 +39,8 @@ export function normalizeProduct(raw) {
     category: typeof name === 'string' ? name : '',
     type: raw.type || 'Product',
     status: typeof raw.isActive === 'boolean' ? (raw.isActive ? 'Active' : 'Inactive') : raw.status || 'Unknown',
+    imageUrl: raw.imageUrl || '',
+    isVisibleToCustomers: raw.isVisibleToCustomers !== undefined && raw.isVisibleToCustomers !== null ? Boolean(raw.isVisibleToCustomers) : true,
     hsnSac: raw.hsnSacCode ?? raw.hsnSac ?? '',
     discountPercentage: raw.discountPercent ?? raw.DiscountPercent ?? raw.discountPercentage ?? '',
     defaultFinalPrice,
@@ -67,7 +69,7 @@ const productPayload = data => {
   // Product PUT documents rowVersion; preserve it from GET while sending only writable fields.
   const payload = Object.fromEntries([
     'productCode', 'name', 'description', 'type', 'unit', 'price', 'currency',
-    'taxCategory', 'category', 'discountAllowed', 'status', 'rowVersion',
+    'taxCategory', 'category', 'discountAllowed', 'status', 'imageUrl', 'isVisibleToCustomers', 'rowVersion',
     'pricingPlans', 'weeklyPrice', 'monthlyPrice', 'quarterlyPrice', 'halfYearlyPrice', 'yearlyPrice',
   ].filter(key => data[key] !== undefined).map(key => [key, data[key]]));
   return { ...payload, categoryId, discountPercent: data.discountPercentage ?? data.discountPercent, hsnSacCode: (data.hsnSac ?? data.hsnSacCode ?? '').trim() };
@@ -90,6 +92,7 @@ export const productApiService = {
   createProduct: data => productApi.createProduct(productPayload(data)),
   updateProduct: (id, data) => productApi.updateProduct(id, productPayload(data)),
   getNextProductCode: () => productApi.getNextProductCode(),
+  uploadImage: (file) => productApi.uploadImage(file),
 };
 
 export const productService = productApiService;

@@ -72,6 +72,14 @@ public class Invoice
 
     public bool IncludePayOnlineButton { get; set; } = true;
 
+    public decimal? MinimumPaymentAmount { get; set; }
+
+    public decimal? MinimumPaymentPercentage { get; set; }
+
+    public bool OnlinePaymentEnabled => IncludePayOnlineButton;
+
+    public string PaymentMode => AllowPartialPayments ? "Partial" : "Full";
+
     public string? Notes { get; set; }
 
     public string? TermsAndConditions { get; set; }

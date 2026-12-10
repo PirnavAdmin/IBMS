@@ -36,6 +36,10 @@ public class Product
 
     public string Status { get; set; } = "Active";
 
+    public string? ImageUrl { get; set; }
+
+    public bool IsVisibleToCustomers { get; set; } = true;
+
     [NotMapped]
     public bool IsActive
     {

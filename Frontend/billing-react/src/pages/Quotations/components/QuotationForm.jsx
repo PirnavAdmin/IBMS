@@ -174,7 +174,7 @@ export function buildInitialQuotationDraft(initial, products = []) {
 }
 
 export function QuotationForm({ initial, customers = [], products = [], configuredCharges = [], configuredTaxes = [], configuredDiscounts = [], discountConfiguration = null, onSave, onCancel, onBack, onNotice, readOnly = false }) {
-  const draftKey = `quotation:${initial?.id || 'new'}`;
+  const draftKey = `quotation:${initial?.id || (initial?.purchaseRequestId ? `pr-${initial.purchaseRequestId}` : 'new')}`;
   const draft = useFormDraft(draftKey);
   const cancel = () => { draft.clear(); onCancel?.(); };
   const initialDraft = useMemo(() => buildInitialQuotationDraft(initial, products), [initial, products]);
@@ -211,7 +211,12 @@ export function QuotationForm({ initial, customers = [], products = [], configur
     let active = true;
     currencyService.getCompanySettings()
       .then(cfg => {
-        if (active && cfg?.baseCurrencyCode) setBaseCurrency(cfg.baseCurrencyCode);
+        if (!active) return;
+        const resolvedBase = cfg?.baseCurrencyCode || 'INR';
+        setBaseCurrency(resolvedBase);
+        if (!initial?.id && initial?.purchaseRequestId && form.currencyCode && form.currencyCode !== resolvedBase) {
+          resolveFxRate(form.currencyCode, resolvedBase);
+        }
       })
       .catch(() => {});
     return () => { active = false; };

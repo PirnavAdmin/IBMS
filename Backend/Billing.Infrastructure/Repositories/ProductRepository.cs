@@ -143,6 +143,11 @@ public class ProductRepository : IProductRepository
             queryable = queryable.Where(p => p.Status.ToLower() == status);
         }
 
+        if (query.IsVisibleToCustomers.HasValue)
+        {
+            queryable = queryable.Where(p => p.IsVisibleToCustomers == query.IsVisibleToCustomers.Value);
+        }
+
         var sortBy = query.SortBy?.Trim().ToLowerInvariant() ?? "createdat";
         var isDescending = string.Equals(query.SortOrder, "desc", StringComparison.OrdinalIgnoreCase) ||
                            string.IsNullOrWhiteSpace(query.SortOrder);

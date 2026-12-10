@@ -28,7 +28,7 @@ import { Link } from 'react-router-dom';
 import { displayDate } from '../../../utils/localDate';
 import { formatQuotationTimestamp } from '../utils/quotationDates';
 import { apiClient } from 'billing-api-client/apiClient.js';
-import { hasPermission } from '../../../utils/permissionUtils';
+import { hasPermission, isCustomerPortalRole } from '../../../utils/permissionUtils';
 import { currency, currencyDecimals, currencySymbol, lineTotals, quotationTotals } from '../utils/quotationCalculations';
 import { QuotationStatusBadge } from '../components/QuotationStatusBadge';
 
@@ -337,12 +337,14 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     if (!invoiceRef.current) return;
     window.print();
   };
+  const isCustomer = isCustomerPortalRole();
   const actions = <div className="quote-header-actions">
     <button className="quote-btn secondary" aria-pressed={preview} onClick={() => setPreview(value => !value)}>{preview ? <><ArrowBack /> Back to details</> : <><VisibilityOutlined /> View quotation</>}</button>
-    {quotation.status === 'Draft' && canEditQuotes && <><button className="quote-btn secondary" onClick={() => onEdit(quotation)}>Edit</button><button className="quote-btn primary" onClick={() => onAction('send', quotation)}>Send</button></>}
-    {quotation.status === 'Sent' && canApproveQuotes && <button className="quote-btn primary" onClick={() => onAction('approve', quotation)}>Approve</button>}
-    {quotation.status === 'Approved' && <button className="quote-btn primary" onClick={() => onAction('convert', quotation)}>Convert to Invoice</button>}
-    {['Draft', 'Sent', 'Approved'].includes(quotation.status) && <button className="quote-btn danger" onClick={() => onAction('cancel', quotation)}>Cancel</button>}
+    {!isCustomer && quotation.status === 'Draft' && canEditQuotes && <><button className="quote-btn secondary" onClick={() => onEdit(quotation)}>Edit</button><button className="quote-btn primary" onClick={() => onAction('send', quotation)}>Send</button></>}
+    {isCustomer && quotation.status === 'Sent' && <><button className="quote-btn primary" onClick={() => onAction('customer-approve', quotation)}>Approve Quotation</button><button className="quote-btn danger" onClick={() => onAction('customer-decline', quotation)}>Decline Quotation</button></>}
+    {!isCustomer && quotation.status === 'Sent' && canApproveQuotes && <button className="quote-btn primary" onClick={() => onAction('approve', quotation)}>Approve</button>}
+    {!isCustomer && quotation.status === 'Approved' && <button className="quote-btn primary" onClick={() => onAction('convert', quotation)}>Convert to Invoice</button>}
+    {!isCustomer && ['Draft', 'Sent', 'Approved'].includes(quotation.status) && <button className="quote-btn danger" onClick={() => onAction('cancel', quotation)}>Cancel</button>}
   </div>;
 
   return <main className={`quotation-page quotation-details-page${preview ? ' is-preview' : ''}`}>
@@ -363,6 +365,7 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
           <div><dt><CalendarTodayOutlined aria-hidden="true" />Quote date</dt><dd>{displayDate(quotation.quotationDate)}</dd></div>
           <div><dt><EventAvailableOutlined aria-hidden="true" />Valid until</dt><dd>{displayDate(quotation.validUntil)}</dd></div>
           <div><dt><PaymentsOutlined aria-hidden="true" />Currency</dt><dd>{quoteCurrency}{isForeignCurrency ? ` (1 ${baseCurrency} = ${Number(quotation.exchangeRate).toFixed(6)} ${quoteCurrency})` : ''}</dd></div>
+          {quotation.customerDecisionReason && <div><dt><GavelOutlined aria-hidden="true" />Customer Decline Reason</dt><dd style={{ color: '#991B1B', fontWeight: 600 }}>{quotation.customerDecisionReason}</dd></div>}
           {quotation.status === 'Converted' && quotation.convertedInvoiceId != null && <div className="quote-converted-reference"><dt><ReceiptLongOutlined aria-hidden="true" />Invoice reference</dt><dd>{hasPermission('invoices.view') ? <Link to={`/invoices/${quotation.convertedInvoiceId}`}>Invoice #{quotation.convertedInvoiceId} <span aria-hidden="true">&#8599;</span></Link> : `Invoice #${quotation.convertedInvoiceId}`}</dd></div>}
         </dl>
       </section>

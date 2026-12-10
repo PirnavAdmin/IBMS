@@ -19,6 +19,28 @@ export const productApi = {
     }
   },
 
+  getCustomerCatalog: async (params = {}) => {
+    try {
+      const response = await apiClient.get(API_ENDPOINTS.PRODUCTS.CUSTOMER_CATALOG, { params });
+      return ensureSuccess(response);
+    } catch (err) {
+      throw productRequestError(err, 'Failed to load catalog.');
+    }
+  },
+
+  uploadImage: async (file) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await apiClient.post(API_ENDPOINTS.PRODUCTS.UPLOAD_IMAGE, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return ensureSuccess(response);
+    } catch (err) {
+      throw productRequestError(err, 'Failed to upload product image.');
+    }
+  },
+
   getProductById: async (id) => {
     try {
       const endpoint = API_ENDPOINTS.PRODUCTS.BY_ID(encodeURIComponent(id));

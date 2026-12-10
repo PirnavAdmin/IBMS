@@ -107,6 +107,11 @@ public class QuotationRepository : IQuotationRepository
             query = query.Where(q => q.CustomerId == filter.CustomerId.Value);
         }
 
+        if (filter.ExcludeDrafts)
+        {
+            query = query.Where(q => q.Status != QuotationStatus.Draft);
+        }
+
         // Date Range Filters
         if (filter.FromDate.HasValue)
         {

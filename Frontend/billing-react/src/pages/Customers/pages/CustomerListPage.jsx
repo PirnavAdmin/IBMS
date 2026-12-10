@@ -4,6 +4,8 @@ import { hasPermission } from "../../../utils/permissionUtils";
 import { printCustomerList } from '../utils/customerReports';
 import { CustomerCardDetails } from "../components/CustomerCardDetails";
 import { CustomerEmailLink } from "../components/CustomerEmailLink";
+import { CustomerInvitationsPanel } from "../components/CustomerInvitationsPanel";
+import { InviteCustomerModal } from "../components/InviteCustomerModal";
 import { FeedbackSnackbar } from '../../../components/FeedbackSnackbar';
 import { FilterSelectField } from '../../../components/FilterSelectField';
 import { WorkspacePagination } from '../../../components/WorkspacePagination';
@@ -46,6 +48,7 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import PersonOffOutlined from '@mui/icons-material/PersonOffOutlined';
 import Search from '@mui/icons-material/Search';
+import MailOutline from '@mui/icons-material/MailOutline';
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
@@ -319,6 +322,21 @@ export function CustomerListPage() {
     setSearch("");
     setUrl(view === "total" ? {} : view === "outstanding" ? { outstanding: "Has Outstanding" } : { status: view });
   };
+  const activeTab = url.get("tab") === "invitations" ? "invitations" : "customers";
+  const setActiveTab = (tab) => {
+    setUrl(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (tab === "invitations") next.set("tab", "invitations");
+        else next.delete("tab");
+        return next;
+      },
+      { replace: true }
+    );
+  };
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [invitationRefreshKey, setInvitationRefreshKey] = useState(0);
+  const canInviteCustomer = hasPermission('customers.create') || hasPermission('customers.manage');
   const [notice, setNotice] = useState(location.state?.customerNotice || "");
   useEffect(() => {
     if (location.state?.customerNotice)
@@ -361,6 +379,14 @@ export function CustomerListPage() {
               Print
             </Button>
 
+          {canInviteCustomer && <Button
+            variant="outlined"
+            startIcon={<MailOutline />}
+            onClick={() => setInviteOpen(true)}
+          >
+            Invite Customer
+          </Button>}
+
           {(hasPermission('customers.create') || hasPermission('customers.manage')) && <Button
             variant="contained"
             startIcon={<Add />}
@@ -370,6 +396,41 @@ export function CustomerListPage() {
           </Button>}
         </div>
       </header>
+      <div
+        role="tablist"
+        aria-label="Customer views"
+        className="customer-view-tabs"
+      >
+        <Button
+          role="tab"
+          aria-selected={activeTab === 'customers'}
+          variant={activeTab === 'customers' ? 'contained' : 'text'}
+          size="small"
+          className={`customer-view-tab${activeTab === 'customers' ? ' is-active' : ''}`}
+          onClick={() => setActiveTab('customers')}
+        >
+          Customers
+        </Button>
+        <Button
+          role="tab"
+          aria-selected={activeTab === 'invitations'}
+          variant={activeTab === 'invitations' ? 'contained' : 'text'}
+          size="small"
+          className={`customer-view-tab${activeTab === 'invitations' ? ' is-active' : ''}`}
+          startIcon={<MailOutline fontSize="small" />}
+          onClick={() => setActiveTab('invitations')}
+        >
+          Invitations
+        </Button>
+      </div>
+      {activeTab === 'invitations' ? (
+        <CustomerInvitationsPanel
+          refreshKey={invitationRefreshKey}
+          onFeedback={(msg) => setNotice(msg)}
+          onInviteClick={canInviteCustomer ? () => setInviteOpen(true) : undefined}
+        />
+      ) : (
+      <>
       <section className="customer-stats" aria-label="Customer summary">
         {[
           {
@@ -717,6 +778,17 @@ export function CustomerListPage() {
           </>
         )}
       </section>
+      </>
+      )}
+      <InviteCustomerModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        onInvited={(msg) => {
+          setInviteOpen(false);
+          setInvitationRefreshKey((prev) => prev + 1);
+          setNotice(msg || 'Invitation sent successfully.');
+        }}
+      />
       <Dialog
         className="customer-reason-dialog"
         open={!!inactiveDetails}

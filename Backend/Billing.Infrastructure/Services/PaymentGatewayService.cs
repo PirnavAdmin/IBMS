@@ -62,6 +62,20 @@ public class PaymentGatewayService : IPaymentGatewayService
             return ApiResponse<PaymentOrderDto>.Fail("Invoice has no outstanding balance.");
         }
 
+        if (!invoice.IncludePayOnlineButton)
+        {
+            return ApiResponse<PaymentOrderDto>.Fail(
+                "Online payment is disabled for this invoice.",
+                errorCode: "ONLINE_PAYMENT_DISABLED");
+        }
+
+        if (string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(invoice.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(invoice.Status, "Voided", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApiResponse<PaymentOrderDto>.Fail($"Invoice in '{invoice.Status}' status cannot accept online payments.");
+        }
+
         var invoiceCurrency = invoice.GetCurrency();
         if (!string.IsNullOrWhiteSpace(request.Currency) &&
             !string.Equals(request.Currency.Trim(), invoiceCurrency, StringComparison.OrdinalIgnoreCase))
@@ -71,10 +85,42 @@ public class PaymentGatewayService : IPaymentGatewayService
                 errorCode: "CURRENCY_MISMATCH");
         }
 
-        var rawAmountToPay = request.Amount.HasValue && request.Amount.Value > 0 && request.Amount.Value <= invoice.BalanceAmount
-            ? request.Amount.Value
-            : invoice.BalanceAmount;
-        var amountToPay = CurrencyCatalog.Round(rawAmountToPay, invoiceCurrency);
+        var effectiveBalance = CurrencyCatalog.Round(invoice.BalanceAmount, invoiceCurrency);
+        var effectiveMinPayment = ResolveEffectiveMinimumPayment(invoice, invoiceCurrency);
+
+        decimal amountToPay;
+        if (!invoice.AllowPartialPayments)
+        {
+            if (request.Amount.HasValue && request.Amount.Value > 0m)
+            {
+                var requestedRounded = CurrencyCatalog.Round(request.Amount.Value, invoiceCurrency);
+                if (requestedRounded != effectiveBalance)
+                {
+                    return ApiResponse<PaymentOrderDto>.Fail(
+                        $"Partial payments are disabled for this invoice. Full balance of {invoiceCurrency} {effectiveBalance:N2} is required.",
+                        errorCode: "FULL_PAYMENT_REQUIRED");
+                }
+            }
+            amountToPay = effectiveBalance;
+        }
+        else
+        {
+            if (request.Amount.HasValue)
+            {
+                var requestedRounded = CurrencyCatalog.Round(request.Amount.Value, invoiceCurrency);
+                if (requestedRounded <= 0m)
+                    return ApiResponse<PaymentOrderDto>.Fail("Payment amount must be greater than zero.");
+                if (requestedRounded > effectiveBalance)
+                    return ApiResponse<PaymentOrderDto>.Fail($"Payment amount cannot exceed outstanding balance of {invoiceCurrency} {effectiveBalance:N2}.", errorCode: "EXCEEDS_BALANCE");
+                if (effectiveMinPayment > 0m && requestedRounded < effectiveMinPayment)
+                    return ApiResponse<PaymentOrderDto>.Fail($"Minimum allowed payment for this invoice is {invoiceCurrency} {effectiveMinPayment:N2}.", errorCode: "MINIMUM_PAYMENT_NOT_MET");
+                amountToPay = requestedRounded;
+            }
+            else
+            {
+                amountToPay = effectiveBalance;
+            }
+        }
         var isInr = string.Equals(invoiceCurrency, "INR", StringComparison.OrdinalIgnoreCase);
 
         var gatewaySettings = await LoadGatewaySettingAsync(tenantId);
@@ -327,6 +373,10 @@ public class PaymentGatewayService : IPaymentGatewayService
             LastPaymentDate = lastPaymentDate,
             BalanceAmount = invoice.BalanceAmount,
             AllowPartialPayments = invoice.AllowPartialPayments,
+            IncludePayOnlineButton = invoice.IncludePayOnlineButton,
+            MinimumPaymentAmount = invoice.MinimumPaymentAmount,
+            MinimumPaymentPercentage = invoice.MinimumPaymentPercentage,
+            EffectiveMinimumPaymentAmount = effectiveMinPayment,
             Status = invoice.Status,
             Currency = invoiceCurrency,
             BaseCurrencyCode = string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode) ? "INR" : invoice.BaseCurrencyCode.Trim().ToUpperInvariant(),
@@ -368,6 +418,18 @@ public class PaymentGatewayService : IPaymentGatewayService
         if (invoice == null)
         {
             return ApiResponse<PaymentDetailDto>.Fail("Invoice not found.");
+        }
+
+        if (!invoice.IncludePayOnlineButton)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail(
+                "Online payment is disabled for this invoice.",
+                errorCode: "ONLINE_PAYMENT_DISABLED");
+        }
+
+        if (invoice.BalanceAmount <= 0m)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail("Invoice has already been fully paid.");
         }
 
         var gatewaySettings = await LoadGatewaySettingAsync(tenantId);
@@ -423,6 +485,25 @@ public class PaymentGatewayService : IPaymentGatewayService
         var paymentId = string.IsNullOrWhiteSpace(request.PaymentId) ? $"pay_{Guid.NewGuid():N}"[..20] : request.PaymentId.Trim();
         var rawAmount = request.Amount > 0 ? request.Amount : invoice.BalanceAmount;
         var amount = CurrencyCatalog.Round(rawAmount, invoiceCurrency);
+        var effectiveBalanceVerify = CurrencyCatalog.Round(invoice.BalanceAmount, invoiceCurrency);
+        var effectiveMinVerify = ResolveEffectiveMinimumPayment(invoice, invoiceCurrency);
+
+        if (amount <= 0m)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail("Payment amount must be greater than zero.");
+        }
+        if (amount > effectiveBalanceVerify)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail($"Payment amount cannot exceed outstanding balance ({invoiceCurrency} {effectiveBalanceVerify:N2}).", errorCode: "EXCEEDS_BALANCE");
+        }
+        if (!invoice.AllowPartialPayments && amount != effectiveBalanceVerify)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail($"Partial payments are disabled for this invoice. Full balance of {invoiceCurrency} {effectiveBalanceVerify:N2} is required.", errorCode: "FULL_PAYMENT_REQUIRED");
+        }
+        if (invoice.AllowPartialPayments && effectiveMinVerify > 0m && amount < effectiveMinVerify)
+        {
+            return ApiResponse<PaymentDetailDto>.Fail($"Minimum allowed payment for this invoice is {invoiceCurrency} {effectiveMinVerify:N2}.", errorCode: "MINIMUM_PAYMENT_NOT_MET");
+        }
 
         var isInternetBanking = string.Equals(request.Gateway, "InternetBanking", StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(request.Gateway, "NetBanking", StringComparison.OrdinalIgnoreCase);
@@ -519,6 +600,10 @@ public class PaymentGatewayService : IPaymentGatewayService
     public async Task<byte[]> GenerateInvoiceQrCodeAsync(int tenantId, int invoiceId)
     {
         var invoice = await _invoiceRepository.GetByIdAsync(invoiceId, tenantId);
+        if (invoice != null && !invoice.IncludePayOnlineButton)
+        {
+            throw new InvalidOperationException("Online payment is disabled for this invoice.");
+        }
         var invoiceCurrency = invoice?.GetCurrency() ?? "INR";
         if (!string.Equals(invoiceCurrency, "INR", StringComparison.OrdinalIgnoreCase))
         {
@@ -832,6 +917,24 @@ public class PaymentGatewayService : IPaymentGatewayService
         if (string.IsNullOrWhiteSpace(signature)) return false;
         var expected = ComputeHmacSha256Hex(keySecret, $"{orderId}|{paymentId}");
         return FixedTimeEqualsHex(expected, signature.Trim());
+    }
+
+    private static decimal ResolveEffectiveMinimumPayment(Invoice invoice, string currency)
+    {
+        if (!invoice.AllowPartialPayments)
+            return CurrencyCatalog.Round(invoice.BalanceAmount, currency);
+
+        var absMin = invoice.MinimumPaymentAmount.HasValue && invoice.MinimumPaymentAmount.Value > 0m
+            ? CurrencyCatalog.Round(invoice.MinimumPaymentAmount.Value, currency)
+            : 0m;
+        var pctMin = invoice.MinimumPaymentPercentage.HasValue && invoice.MinimumPaymentPercentage.Value > 0m
+            ? CurrencyCatalog.Round(invoice.TotalAmount * (invoice.MinimumPaymentPercentage.Value / 100m), currency)
+            : 0m;
+
+        var combinedMin = Math.Max(absMin, pctMin);
+        if (combinedMin <= 0m) return 0m;
+        var balance = CurrencyCatalog.Round(invoice.BalanceAmount, currency);
+        return Math.Min(combinedMin, balance);
     }
 
     private static bool FixedTimeEqualsHex(string a, string b)

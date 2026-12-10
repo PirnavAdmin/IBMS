@@ -6,6 +6,8 @@ import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import Chip from '@mui/material/Chip';
+import { purchaseRequestApi } from 'billing-api-client';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
 import Button from '@mui/material/Button';
 import Add from '@mui/icons-material/Add';
@@ -47,6 +49,7 @@ export function ProductList() {
   const [exportError, setExportError] = useState('');
   useSearchCommit(search, value => setParams(previous => searchParams(previous, value)));
   const catalog = useQuery({ queryKey: ['products', 'metadata'], queryFn: ({ signal }) => productService.getCatalogMetadata({ signal }), staleTime: 60000 });
+  const pendingPrQuery = useQuery({ queryKey: ['purchase-requests', 'pending-count'], queryFn: () => purchaseRequestApi.getPendingCount(), staleTime: 30000 });
   const query = useQuery({ queryKey: ['products', 'list', params], queryFn: ({ signal }) => productService.getProducts(params, { signal }), placeholderData: keepPreviousData });
   const change = patch => setParams(previous => ({ ...previous, ...patch, pageNumber: 1 }));
   const clear = () => { setSearch(''); setParams(previous => ({ ...initialParams, pageSize: previous.pageSize })); };
@@ -75,8 +78,14 @@ export function ProductList() {
   };
 
   return <main className="product-page product-list-page">
-    <Breadcrumbs aria-label="Breadcrumb"><span>Products &amp; Services</span><span>Product List</span></Breadcrumbs>
     <Breadcrumbs aria-label="Breadcrumb"><span>Billing</span><span>Products &amp; Services</span></Breadcrumbs>
+    <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+      <Button component={Link} to="/products" variant="contained" size="small" style={{ textTransform: 'none' }}>Catalog Items</Button>
+      <Button component={Link} to="/products/purchase-requests" variant="outlined" size="small" style={{ textTransform: 'none' }}>
+        Product Purchase Requests
+        {Number(pendingPrQuery.data) > 0 && <Chip size="small" label={pendingPrQuery.data} sx={{ ml: 1, height: 18, fontSize: 11, fontWeight: 700, bgcolor: '#FEF3C7', color: '#92400E' }} />}
+      </Button>
+    </div>
     <header className="product-heading"><div><span className="product-eyebrow">YOUR BILLING CATALOG</span><h1>Products &amp; Services</h1><p>Manage products and services used for billing and invoicing.</p></div><div className="product-row-actions"><Button component={Link} to="/products/categories" variant="outlined">Categories</Button><Button variant="outlined" className="billing-pdf-button" startIcon={<PrintOutlined />} disabled={exporting || loading || Boolean(error)} onClick={exportPdf}>{exporting ? 'Preparing Print...' : 'Print'}</Button>{(hasPermission('products.create') || hasPermission('products.manage')) && <Button component={Link} to="/products/new" variant="contained" startIcon={<Add />}>Add Product</Button>}</div></header>
     <FeedbackSnackbar message={notice} onClose={() => setNotice('')} />
     <ProductSummaryCards summary={catalog.data?.summary} selected={selectedCard} onSelect={selectCard} />

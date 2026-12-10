@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Billing.API.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Microsoft.AspNetCore.Authorization;
@@ -113,6 +114,7 @@ public class ProductsController : ControllerBase
             resolvedIsActive = parsedActive;
         }
 
+        var isCustomerUser = User.IsCustomerPortalUser();
         var query = new ProductQueryParameters
         {
             PageNumber = pageNumber,
@@ -120,8 +122,9 @@ public class ProductsController : ControllerBase
             Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
             Category = string.IsNullOrWhiteSpace(category) ? null : category.Trim(),
             CategoryId = categoryId,
-            Status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(),
-            IsActive = resolvedIsActive,
+            Status = isCustomerUser ? "Active" : (string.IsNullOrWhiteSpace(status) ? null : status.Trim()),
+            IsActive = isCustomerUser ? true : resolvedIsActive,
+            IsVisibleToCustomers = isCustomerUser ? true : null,
             Type = string.IsNullOrWhiteSpace(type) ? null : type.Trim(),
             SortBy = string.IsNullOrWhiteSpace(sortBy) ? "createdAt" : sortBy.Trim(),
             SortOrder = string.IsNullOrWhiteSpace(sortOrder) ? "desc" : sortOrder.Trim()
@@ -129,6 +132,114 @@ public class ProductsController : ControllerBase
 
         var result = await _productService.GetProductsAsync(query, tenantId);
         return Ok(result);
+    }
+
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [HttpGet("customer-catalog")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<ProductDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetCustomerCatalog(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 24,
+        [FromQuery] string? search = null,
+        [FromQuery] string? category = null,
+        [FromQuery] int? categoryId = null,
+        [FromQuery] string? type = null,
+        [FromQuery] string? sortBy = "name",
+        [FromQuery] string? sortOrder = "asc")
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var query = new ProductQueryParameters
+        {
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? null : category.Trim(),
+            CategoryId = categoryId,
+            Status = "Active",
+            IsActive = true,
+            IsVisibleToCustomers = true,
+            Type = string.IsNullOrWhiteSpace(type) ? null : type.Trim(),
+            SortBy = string.IsNullOrWhiteSpace(sortBy) ? "name" : sortBy.Trim(),
+            SortOrder = string.IsNullOrWhiteSpace(sortOrder) ? "asc" : sortOrder.Trim()
+        };
+
+        var result = await _productService.GetProductsAsync(query, tenantId.Value);
+        return Ok(result);
+    }
+
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,User")]
+    [HttpPost("upload-image")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadProductImage(IFormFile? file)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue)
+        {
+            return Forbid();
+        }
+
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(ApiResponse<string>.Fail("No image file uploaded."));
+        }
+
+        if (file.Length > 2 * 1024 * 1024)
+        {
+            return BadRequest(ApiResponse<string>.Fail("Image size cannot exceed 2 MB."));
+        }
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant();
+        var allowed = new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif" };
+        if (string.IsNullOrWhiteSpace(ext) || !allowed.Contains(ext))
+        {
+            return BadRequest(ApiResponse<string>.Fail("Only PNG, JPG, JPEG, WEBP, or GIF images are allowed."));
+        }
+
+        var folder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "products", tenantId.Value.ToString());
+        Directory.CreateDirectory(folder);
+        var fileName = $"{Guid.NewGuid():N}{ext}";
+        var fullPath = Path.Combine(folder, fileName);
+
+        await using (var stream = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream);
+        }
+
+        var relativeUrl = $"/api/v1/products/images/{tenantId.Value}/{fileName}";
+        return Ok(ApiResponse<string>.Ok(relativeUrl, "Product image uploaded successfully."));
+    }
+
+    [AllowAnonymous]
+    [HttpGet("images/{tenantId:int}/{fileName}")]
+    public IActionResult GetProductImage(int tenantId, string fileName)
+    {
+        if (tenantId <= 0 || string.IsNullOrWhiteSpace(fileName) || Path.GetFileName(fileName) != fileName)
+        {
+            return NotFound();
+        }
+
+        var fullPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "products", tenantId.ToString(), fileName);
+        if (!System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            _ => "application/octet-stream"
+        };
+
+        return PhysicalFile(fullPath, contentType);
     }
 
     /// <summary>
@@ -150,6 +261,11 @@ public class ProductsController : ControllerBase
         if (!result.Success)
         {
             return NotFound(result);
+        }
+
+        if (User.IsCustomerPortalUser() && (!result.Data!.IsActive || !result.Data.IsVisibleToCustomers))
+        {
+            return NotFound(ApiResponse<ProductDto>.Fail("Product not available in customer catalog."));
         }
 
         return Ok(result);

@@ -4,6 +4,7 @@ public class InvoiceFilterRequest
 {
     public string? SearchTerm { get; set; }
     public int? CustomerId { get; set; }
+    public bool HideDrafts { get; set; }
     public string? Status { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }

@@ -16,4 +16,14 @@ public interface IInvoiceService
 
     Task<ApiResponse<bool>> DeliverInvoiceAsync(int id, int tenantId, string? userName, bool? allowPartialPayments, bool includePayOnlineButton)
         => DeliverInvoiceAsync(id, tenantId, userName, allowPartialPayments);
+
+    Task<ApiResponse<bool>> DeliverInvoiceAsync(
+        int id,
+        int tenantId,
+        string? userName,
+        bool? allowPartialPayments,
+        bool includePayOnlineButton,
+        decimal? minimumPaymentAmount,
+        decimal? minimumPaymentPercentage)
+        => DeliverInvoiceAsync(id, tenantId, userName, allowPartialPayments, includePayOnlineButton);
 }

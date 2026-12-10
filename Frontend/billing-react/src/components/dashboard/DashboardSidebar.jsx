@@ -24,8 +24,9 @@ import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import { InvoiceBillingLogo } from '../InvoiceBillingLogo';
 import { isPlatformAdmin, platformNavigation } from '../../pages/Platform/platformAccess';
-import { dashboardNavigation } from '../../data/dashboardNavigation';
-import { hasPermission } from '../../utils/permissionUtils';
+import { customerPortalNavigation, dashboardNavigation } from '../../data/dashboardNavigation';
+import { hasPermission, isCustomerPortalRole } from '../../utils/permissionUtils';
+import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
 
 const iconMap = {
   dashboard: DashboardOutlined,
@@ -34,6 +35,7 @@ const iconMap = {
   payment: PaymentsOutlined,
   customer: PeopleOutline,
   product: Inventory2Outlined,
+  'purchase-request': ShoppingBagOutlined,
   credit: RequestQuoteOutlined,
   template: BrandingWatermarkOutlined,
   numbering: FormatListNumberedOutlined,
@@ -51,7 +53,8 @@ export const DashboardSidebar = ({ activeItem, open, collapsed = false, mobile =
   const asideRef = useRef(null);
   const menuId = useId();
   const user = useCurrentUser();
-  const navigation = isPlatformAdmin(user) ? platformNavigation : dashboardNavigation;
+  const customerPortal = isCustomerPortalRole(user);
+  const navigation = isPlatformAdmin(user) ? platformNavigation : (customerPortal ? customerPortalNavigation : dashboardNavigation);
   const activeSection = navigation.find(section => section.label !== 'Overview' && section.items.some(item => item.id === activeItem))?.label;
   const [expandedSection, setExpandedSection] = useState(activeSection || 'Billing');
   useEffect(() => { if (activeSection) setExpandedSection(activeSection); }, [activeItem, activeSection]);
@@ -109,7 +112,7 @@ export const DashboardSidebar = ({ activeItem, open, collapsed = false, mobile =
     <aside ref={asideRef} id="app-primary-navigation" className={`bd-sidebar astra-sidebar ${open ? 'is-open' : ''}`} style={{ '--astra-menu-count': count || 1 }} aria-label="Primary navigation" aria-hidden={mobile && !open ? true : undefined} inert={mobile && !open ? '' : undefined} onKeyDown={keyboard}>
       <div className="astra-sidebar-header">
   
-        <button type="button" className="bd-sidebar-brand" onClick={() => onNavigate(isPlatformAdmin(user) ? '/platform/dashboard' : '/dashboard')} aria-label="Go to dashboard">
+        <button type="button" className="bd-sidebar-brand" onClick={() => onNavigate(isPlatformAdmin(user) ? '/platform/dashboard' : (customerPortal ? '/portal/products' : '/dashboard'))} aria-label="Go to dashboard">
           <InvoiceBillingLogo size={36} tone="on-dark" /><BrandName />
         </button>
         <button type="button" className="astra-collapse" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="astra-menu-content"><ChevronLeft /></button>

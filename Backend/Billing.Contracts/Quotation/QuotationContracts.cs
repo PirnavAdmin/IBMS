@@ -67,6 +67,8 @@ public class CreateQuotationRequest : IValidatableObject
     [StringLength(10, ErrorMessage = "Pricing currency code cannot exceed 10 characters.")]
     public string? PricingCurrencyCode { get; set; }
 
+    public int? PurchaseRequestId { get; set; }
+
     [Required(ErrorMessage = "At least one item is required.")]
     [MinLength(1, ErrorMessage = "At least one item is required in the quotation.")]
     public List<CreateQuotationItemRequest> Items { get; set; } = new();
@@ -112,6 +114,8 @@ public class UpdateQuotationRequest : IValidatableObject
 
     [StringLength(10, ErrorMessage = "Pricing currency code cannot exceed 10 characters.")]
     public string? PricingCurrencyCode { get; set; }
+
+    public int? PurchaseRequestId { get; set; }
 
     [Required(ErrorMessage = "At least one item is required.")]
     [MinLength(1, ErrorMessage = "At least one item is required in the quotation.")]
@@ -207,6 +211,10 @@ public class QuotationResponse
     public string? ExchangeRateProvider { get; set; }
     public DateTime? ExchangeRateTimestamp { get; set; }
     public int? ConvertedInvoiceId { get; set; }
+    public int? PurchaseRequestId { get; set; }
+    public DateTime? CustomerRespondedAtUtc { get; set; }
+    public string? CustomerDecision { get; set; }
+    public string? CustomerDecisionReason { get; set; }
     public int ItemCount { get; set; }
     public string? RowVersion { get; set; }
     public DateTime CreatedAtUtc { get; set; }
@@ -229,6 +237,7 @@ public class QuotationListFilterRequest
     public string? Search { get; set; }
     public string? Status { get; set; }
     public int? CustomerId { get; set; }
+    public bool ExcludeDrafts { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
     public string? Validity { get; set; }
@@ -260,4 +269,13 @@ public class QuotationPublicDecisionResult
     public string CompanyName { get; set; } = string.Empty;
     public string? Message { get; set; }
     public List<QuotationItemDto> Items { get; set; } = new();
+}
+
+public class AuthenticatedCustomerDecisionRequest
+{
+    [Required(ErrorMessage = "Decision action is required.")]
+    public string Action { get; set; } = string.Empty; // "Approve" or "Decline"
+
+    [StringLength(1000, ErrorMessage = "Reason cannot exceed 1000 characters.")]
+    public string? Reason { get; set; }
 }

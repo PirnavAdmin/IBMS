@@ -9,7 +9,7 @@ import {
 } from "billing-api-client";
 import { mapPayment, unwrapPayment } from "../../Payments/paymentService";
 import { phase5Api } from "../../Settings/services/phase5Api";
-import { hasPermission } from "../../../utils/permissionUtils";
+import { hasPermission, isCustomerPortalRole } from "../../../utils/permissionUtils";
 import { transportErrorMessage } from "../../../../../billing-api-client/transportError.js";
 export const INVOICE_STATUSES = [
   "Draft",
@@ -205,6 +205,15 @@ export function invoiceActions(invoice, permissions = {}) {
   if (invoice.status === "Draft" && !financialBlockers(invoice).length) {
     if (canEdit) actions.push("edit");
     if (canIssue) actions.push("issue");
+  }
+
+  if (
+    ["Issued", "Sent", "Overdue", "Partially Paid"].includes(invoice.status) &&
+    Number(invoice.balanceAmount) > 0 &&
+    isCustomerPortalRole() &&
+    invoice.includePayOnlineButton !== false
+  ) {
+    actions.push("payNow");
   }
 
   if (
