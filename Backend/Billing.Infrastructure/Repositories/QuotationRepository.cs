@@ -160,6 +160,20 @@ public class QuotationRepository : IQuotationRepository
         var entry = _context.Entry(quotation);
         if (entry.State == EntityState.Detached)
         {
+            // Update can be called with a detached quotation graph. If its
+            // Customer navigation is a different instance from the one already
+            // tracked by this context, EF throws while attaching the graph.
+            // Reuse the context's canonical instance before attaching it.
+            if (quotation.Customer != null)
+            {
+                var trackedCustomer = _context.Customers.Local
+                    .FirstOrDefault(customer => customer.Id == quotation.CustomerId);
+                if (trackedCustomer != null)
+                {
+                    quotation.Customer = trackedCustomer;
+                }
+            }
+
             _context.Quotations.Update(quotation);
         }
 

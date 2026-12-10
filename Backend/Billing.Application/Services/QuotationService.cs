@@ -268,8 +268,13 @@ public class QuotationService : IQuotationService
             }
         }
 
-        // Validate Customer
-        var customer = await _customerRepository.GetByIdAsync(request.CustomerId, tenantId);
+        // Reuse the Customer already tracked through GetByIdForUpdateAsync when
+        // the customer has not changed. Loading the same row again as a separate
+        // instance can later cause EF Core to see two Customer objects with the
+        // same key while saving the edited quotation graph.
+        var customer = quotation.CustomerId == request.CustomerId
+            ? quotation.Customer
+            : await _customerRepository.GetByIdAsync(request.CustomerId, tenantId);
         if (customer == null)
         {
             return ApiResponse<QuotationDetailResponse>.Fail("Validation error", $"Customer with ID {request.CustomerId} was not found for current organization.");
