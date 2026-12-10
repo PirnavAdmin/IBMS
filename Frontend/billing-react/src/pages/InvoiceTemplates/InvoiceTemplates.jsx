@@ -1203,7 +1203,7 @@ export function InvoiceTemplates() {
     <section className="template-list-card" aria-labelledby="template-list-heading">
       <div className="template-section-title"><div><h2 id="template-list-heading">Templates</h2></div></div>
       <div className="template-list-filters">
-        <TextField label="Search templates" placeholder="Search templates" inputProps={{ 'aria-label': 'Search templates' }} value={search} onChange={(event) => setSearch(event.target.value)} size="small" />
+        <TextField placeholder="Search templates" inputProps={{ 'aria-label': 'Search templates' }} value={search} onChange={(event) => setSearch(event.target.value)} size="small" />
         <FilterSelectField label="Status" inputProps={{ 'aria-label': 'Filter templates by status' }} select value={status} onChange={(event) => setStatus(event.target.value)} size="small"><MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></FilterSelectField>
         <FilterSelectField label="Style" inputProps={{ 'aria-label': 'Filter templates by style' }} select value={style} onChange={(event) => setStyle(event.target.value)} size="small"><MenuItem value="">All styles</MenuItem>{STYLES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
       </div>
