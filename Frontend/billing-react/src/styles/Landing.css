@@ -82,8 +82,8 @@
 .hero-trust-bar { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: #7D6E66; }
 .trust-heart { font-size: 1rem; }
 /* Hero Visual Mockup */
-.hero-mockup-wrapper { position: relative; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
-.hero-card-invoice { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1.5px solid #E7D8CB; border-radius: 20px; padding: 24px; box-shadow: 0 20px 48px -10px rgba(88, 36, 7, 0.12), 0 0 0 1px rgba(154, 79, 47, 0.05); width: 100%; max-width: 380px; box-sizing: border-box; position: relative; z-index: 1; transition: transform 0.3s; }
+.hero-mockup-wrapper { position: relative; max-width: 410px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; align-items: center; width: 100%; }
+.hero-card-invoice { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1.5px solid #E7D8CB; border-radius: 20px; padding: 26px; box-shadow: 0 20px 48px -10px rgba(88, 36, 7, 0.12), 0 0 0 1px rgba(154, 79, 47, 0.05); width: 100%; max-width: 410px; box-sizing: border-box; position: relative; z-index: 1; transition: transform 0.3s; }
 .hero-card-invoice:hover { transform: translateY(-4px); }
 .mockup-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .mockup-brand-tag { font-weight: 900; color: #9A4F2F; font-size: 1.1rem; }
@@ -96,12 +96,17 @@
 .mockup-bill-total { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 0.95rem; color: #2D211C; }
 .total-highlight { color: #9A4F2F; font-family: monospace; font-size: 1.15rem; }
 .whatsapp-sent-bubble { display: flex; align-items: center; gap: 6px; background: #EEF7EE; border: 1px solid #C3E6C3; color: #236C39; font-size: 0.72rem; font-weight: 700; padding: 6px 12px; border-radius: 99px; margin-top: 14px; width: fit-content; }
-.hero-phone-mockup { position: relative; background: #9A4F2F; border-radius: 28px; padding: 10px; box-shadow: 0 25px 50px -10px rgba(154, 79, 47, 0.35), 0 10px 20px -5px rgba(45, 33, 28, 0.2); width: 100%; max-width: 280px; box-sizing: border-box; z-index: 2; border: 2.5px solid #853E21; }
+.hero-phone-mockup { position: relative; background: #9A4F2F; border-radius: 28px; padding: 10px; box-shadow: 0 25px 50px -10px rgba(154, 79, 47, 0.35), 0 10px 20px -5px rgba(45, 33, 28, 0.2); width: 100%; max-width: 220px; box-sizing: border-box; z-index: 2; border: 2.5px solid #853E21; }
 .phone-screen { background: #ffffff; border-radius: 20px; padding: 20px 14px; text-align: center; border: 1px solid rgba(231, 216, 203, 0.7); }
 .phone-check-circle { width: 44px; height: 44px; border-radius: 50%; background: #548268; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; box-shadow: 0 6px 16px rgba(84, 130, 104, 0.22); }
 .phone-success-title { font-weight: 800 !important; color: #2D211C !important; font-size: 0.85rem !important; }
 .phone-success-amount { font-weight: 900 !important; color: #9A4F2F !important; font-size: 1.15rem !important; font-family: monospace !important; margin: 4px 0 10px !important; }
 .phone-payment-method { font-size: 0.65rem; font-weight: 700; color: #9A4F2F; background: #F5ECE3; border: 1px solid #F5ECE3; padding: 3px 8px; border-radius: 6px; display: inline-block; }
+@media (min-width: 1440px) {
+  .hero-mockup-wrapper { flex-direction: row; align-items: center; gap: 20px; max-width: none; width: 640px; margin: 0; }
+  .hero-card-invoice { flex: 0 0 400px; width: 400px; }
+  .hero-phone-mockup { flex: 0 0 220px; width: 220px; top: 28px; }
+}
 /* 3. Moving Capabilities Flashcards Ribbon */
 .capabilities-ribbon-section { padding: 26px 0 32px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid rgba(231, 216, 203, 0.7); border-bottom: 1px solid rgba(231, 216, 203, 0.7); overflow: hidden; position: relative; z-index: 1; }
 .capabilities-ribbon-label { text-align: center; margin-bottom: 14px; }
@@ -283,7 +288,6 @@
   .hero-cta-row > a { width: 100%; }
   .selected-invoice-preview .invoice-sheet-top { flex-wrap: wrap; gap: 12px; }
 }
-
 /* Decorative payment card: elevation without suggesting navigation. */
 .landing-root .hero-phone-mockup { transition: transform 210ms ease, box-shadow 210ms ease, border-color 210ms ease; }
 .landing-root .hero-phone-mockup:hover { transform: translateY(-3px); border-color: #cba57b; box-shadow: 0 29px 55px -10px #9a4f2f66, 0 12px 24px -5px #2d211c38; }

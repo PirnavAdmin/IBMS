@@ -249,6 +249,11 @@ public static class PaymentValidator
             return (false, "Payment amount must be a positive monetary value greater than zero.", "INVALID_AMOUNT");
         }
 
+        if (request.Amount > 1000000000m)
+        {
+            return (false, "Payment Amount must not exceed 1000000000.", "INVALID_AMOUNT");
+        }
+
         if (decimal.Round(request.Amount, 2) != request.Amount)
         {
             return (false, "Payment amount cannot have more than 2 decimal places.", "INVALID_AMOUNT_PRECISION");

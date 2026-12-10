@@ -21,7 +21,7 @@
 .payment-panel h2:not(:first-child) { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
 .payments-page .bd-dashboard-error h2 { margin: 0; padding: 0; border: 0; }
 .payment-panel p { color: var(--text-secondary); }
-.payment-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 20px 20px; padding: 12px; border: 1px solid var(--border, #eadfd2); border-radius: 10px; background: #fcfaf8; }
+.payment-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 12px 16px 20px; padding: 12px; border: 1px solid var(--border, #eadfd2); border-radius: 10px; background: #fcfaf8; }
 .payment-filters > * { min-width: 0; }
 .payment-filters .payment-search { flex: 0 1 280px; width: 280px; min-width: 180px; max-width: 300px; }
 .payment-filters > .MuiTextField-root:not(.payment-search) { flex: 0 0 155px; width: 155px; min-width: 140px; }

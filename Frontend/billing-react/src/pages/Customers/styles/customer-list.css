@@ -1861,7 +1861,7 @@
 
 .customers-page .customer-filters {
   padding: 16px 22px 12px;
-  background: #faf5ee;
+  background: transparent;
   gap: 16px;
   border-top: 1px solid #eee1d3;
 }

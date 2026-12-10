@@ -3,7 +3,7 @@
 
 /* Compact list filters: reveal the filter fields only when the Filters button is selected. */
 .quote-list-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: flex-start; gap: 12px; margin-bottom: 22px; padding-top: 4px; }
-.quote-inline-filters { display: grid; grid-template-columns: minmax(230px, 1.5fr) minmax(160px, 1fr) minmax(150px, .9fr) minmax(150px, .9fr) minmax(145px, .9fr) auto; align-items: center; gap: 10px; margin-bottom: 22px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
+.quote-inline-filters { display: grid; grid-template-columns: minmax(230px, 1.5fr) minmax(160px, 1fr) minmax(150px, .9fr) minmax(150px, .9fr) minmax(145px, .9fr) auto; align-items: center; gap: 10px; margin: 12px 0 20px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
 .quote-inline-filters .quote-search-group { min-width: 0; }
 .quote-inline-filters .quote-search { width: 100%; max-width: none; }
 .quote-inline-filters.quote-list-toolbar .quote-search { max-width: none; }
