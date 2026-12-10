@@ -36,7 +36,7 @@ public class CreatePaymentRequest
     public DateTime? PaymentDate { get; set; } = DateTime.UtcNow;
 
     [Required(ErrorMessage = "Payment Amount is required.")]
-    [Range(0.01, 1000000000, ErrorMessage = "Payment Amount must be greater than zero.")]
+    [Range(0.01, 1000000000, ErrorMessage = "Payment Amount must be between 0.01 and 1000000000.")]
     public decimal Amount { get; set; }
 
     [StringLength(10, ErrorMessage = "Currency code cannot exceed 10 characters.")]
@@ -49,7 +49,7 @@ public class CreatePaymentRequest
     [StringLength(64, ErrorMessage = "CustomMethodName cannot exceed 64 characters.")]
     public string? CustomMethodName { get; set; }
 
-    [StringLength(128, ErrorMessage = "Reference cannot exceed 128 characters.")]
+    [StringLength(128, ErrorMessage = "Transaction Reference ID cannot exceed 128 characters.")]
     public string? Reference { get; set; }
 
     [StringLength(128, ErrorMessage = "BankName cannot exceed 128 characters.")]

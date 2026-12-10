@@ -358,6 +358,13 @@ export function InvoiceList() {
         );
       })()}
       <section className="invoice-panel invoice-list-panel">
+        <div className="invoice-table-heading invoice-list-card-heading">
+          <div className="invoice-list-heading-title">
+            <h2>Invoices</h2>
+            <span>All customer invoices</span>
+          </div>
+          {list.data && <span className="invoice-count-badge">{list.data.totalCount} {list.data.totalCount === 1 ? "invoice" : "invoices"}</span>}
+        </div>
         <div className="invoice-filters">
           <SearchField
             className="invoice-filter-search"
@@ -495,13 +502,6 @@ export function InvoiceList() {
         />
         {canLoadList && !list.error && (
           <div className="invoice-table-card ibms-table-frame">
-            <div className="invoice-table-heading">
-              <div className="invoice-list-heading-title">
-                <h2>Invoices</h2>
-                <span>All customer invoices</span>
-              </div>
-              {list.data && <span className="invoice-count-badge">{list.data.totalCount} {list.data.totalCount === 1 ? "invoice" : "invoices"}</span>}
-            </div>
             <div
               ref={invoiceTableRef}
               className="invoice-table-scroll"

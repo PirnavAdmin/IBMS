@@ -121,7 +121,7 @@
 .premium-stat span { order: -1; color: #705A48; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.35; }
 .premium-stat i { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; background: var(--stat-icon); color: var(--stat-accent); }
 .premium-stat i svg { font-size: 18px; }
-.premium-stat strong { display: block; margin: 6px 0 2px; color: #35231C; font-size: var(--ui-kpi, clamp(14px, 0.92vw, 16px)); line-height: 1.2; font-weight: 700; letter-spacing: -.015em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.premium-stat strong { display: block; margin: 6px 0 2px; color: #35231C; font-size: var(--ui-kpi, clamp(14px, 0.98vw, 18px)); line-height: 1.2; font-weight: 700; letter-spacing: -.015em; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .premium-stat small { color: #8A7563; font-size: 10.5px; line-height: 1.4; }
 
 .premium-actions { margin-bottom: 14px; }
@@ -502,7 +502,7 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
 .app-layout .premium-dashboard .premium-stat i { width: 32px; height: 32px; border-radius: 9px; background: var(--stat-icon); color: var(--stat-accent); }
 .app-layout .premium-dashboard .premium-stat i svg { font-size: 18px; }
 .app-layout .premium-dashboard .premium-stat > strong,
-.dashboard-kpi-value { margin: 6px 0 2px; font-size: var(--ui-kpi, clamp(14px, 0.92vw, 16px)); line-height: 1.2; letter-spacing: -.015em; font-weight: 700; color: #35231C; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dashboard-kpi-value { margin: 6px 0 2px; font-size: var(--ui-kpi, clamp(14px, 0.98vw, 18px)); line-height: 1.2; letter-spacing: -.015em; font-weight: 700; color: #35231C; white-space: normal; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
 .app-layout .premium-dashboard .premium-stat-paid > strong,
 .app-layout .premium-dashboard .premium-stat-paid .dashboard-kpi-value { color: #176A3A; }
 .app-layout .premium-dashboard .premium-stat-overdue > strong,
