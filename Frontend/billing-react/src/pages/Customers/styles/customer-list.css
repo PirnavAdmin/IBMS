@@ -1816,22 +1816,43 @@
 .customer-outstanding-invoices li strong { color: #51331f; font-size: 12px; overflow-wrap: anywhere; }
 .customer-outstanding-invoices li span { display: block; margin: 0; font-size: 11px; }
 .customers-page .customer-table .MuiTableCell-body:has(.customer-outstanding-invoices) { min-width: 250px; padding: 10px 12px; text-align: left; vertical-align: top; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTable-root { width: 100%; min-width: 1320px; table-layout: fixed; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTable-root { width: 100%; min-width: 1120px; table-layout: fixed; }
 .customers-page .customer-table.is-outstanding-view .MuiTableCell-root { box-sizing: border-box; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(1) { width: 11%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(2) { width: 19%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(3) { width: 9%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(4) { width: 13%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(5) { width: 17%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(6) { width: 14%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(7) { width: 9%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(8) { width: 8%; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-root { padding: 12px 10px; vertical-align: middle; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(1),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(1) { width: 12%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(2),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(2) { width: 7%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(3),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(3) { width: 22%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(4),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(4) { width: 12%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(5),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(5) { width: 10%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(6),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(6) { width: 14%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(7),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(7) { width: 16%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(8),
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(8) { width: 7%; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-root { padding: 10px 8px; vertical-align: middle; overflow: hidden; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head { white-space: nowrap; }
 .customers-page .customer-panel .customer-table.is-outstanding-view .customer-code,
 .customers-page .customer-panel .customer-table.is-outstanding-view .customer-tax,
 .customers-page .customer-panel .customer-table.is-outstanding-view .customer-type,
 .customers-page .customer-panel .customer-table.is-outstanding-view .customer-balance { white-space: nowrap; overflow-wrap: normal; }
-.customers-page .customer-panel .customer-table.is-outstanding-view .customer-status-details { align-items: flex-start; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity { min-width: 0; width: auto; gap: 8px; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy { min-width: 0; overflow: hidden; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy a,
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-name { gap: 2px; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-name small { line-height: 1.3; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact { gap: 2px; line-height: 1.35; min-width: 0; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact a,
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-status-details { align-items: flex-start; gap: 4px; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-status-details .status-chip { min-height: 24px; padding: 0 10px; font-size: 12px; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-reason-trigger.MuiButton-root { margin-top: 0; min-height: 24px; padding: 0; font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.customers-page .customer-panel .customer-table.is-outstanding-view .customer-actions { gap: 2px; }
 
 /* Compact directory with warm filters and readable contact columns. */
 .customers-page .customer-panel-heading {
@@ -2858,3 +2879,116 @@
     margin-top: 6px;
   }
 }
+
+/* Outstanding view: compact layout overrides (must come after container rules). */
+@media screen {
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTable-root {
+    min-width: 980px;
+    width: 100%;
+    table-layout: fixed;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head,
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body {
+    padding: 8px 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(1),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(1) { width: 11%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(2),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(2) { width: 8%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(3),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(3) { width: 24%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(4),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(4) { width: 12%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(5),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(5) { width: 11%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(6),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(6) { width: 13%; white-space: nowrap; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(7),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(7) { width: 14%; }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-head:nth-child(8),
+  .customers-page .customer-panel .customer-table.is-outstanding-view .MuiTableCell-body:nth-child(8) { width: 7%; overflow: visible; }
+
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-avatar.MuiAvatar-root {
+    width: 28px;
+    height: 28px;
+    font-size: 10px;
+    flex: 0 0 28px;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy a,
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-identity-copy small {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact a,
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-contact small {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-status-details {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-reason-trigger.MuiButton-root {
+    padding: 0;
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .status-chip {
+    min-height: 22px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .customers-page .customer-panel .customer-table.is-outstanding-view .customer-row-actions {
+    gap: 0;
+    flex-wrap: nowrap;
+  }
+}
+
+/* Keep customer directory columns stable regardless of the row contents. */
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTable-root {
+  width: 100%;
+  table-layout: fixed;
+}
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root {
+  box-sizing: border-box;
+  padding-inline: 12px;
+}
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(1) { width: 12%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(2) { width: 9%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(3) { width: 18%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(4) { width: 12%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(5) { width: 11%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(6) { width: 12%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(7) { width: 19%; }
+.customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(8) { width: 7%; }
