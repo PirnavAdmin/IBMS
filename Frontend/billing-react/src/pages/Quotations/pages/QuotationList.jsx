@@ -2,9 +2,11 @@ import { useNavbarSearch } from '../../../hooks/useNavbarSearch';
 import { searchInputError } from '../../../utils/search';
 import { hasPermission, isCustomerPortalRole } from "../../../utils/permissionUtils";
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Autocomplete from '@mui/material/Autocomplete';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
 import Add from '@mui/icons-material/Add';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import CancelOutlined from '@mui/icons-material/CancelOutlined';
@@ -71,7 +73,7 @@ export function QuotationList({ quotations, customers, onCreate, onView, onEdit,
  const canApproveQuotes = !isCustomer && (typeof hasPermission === 'function' ? hasPermission('quotations.approve') || canManageQuotes : true);
  const canEditQuotes = !isCustomer && (typeof hasPermission === 'function' ? hasPermission('quotations.edit') || canManageQuotes : true);
  const canCreateQuotes = !isCustomer && (typeof hasPermission === 'function' ? hasPermission('quotations.create') || canManageQuotes : true);
- const [search,setSearch]=useState(initialViewState?.search||''); const searchError=searchInputError(search); const [filters,setFilters]=useState(initialViewState?.filters||{status:'All',customer:'',from:'',to:'',validity:'All',sortBy:'newest'}); const [applied,setApplied]=useState(initialViewState?.applied||filters); const [auditOpen,setAuditOpen]=useState(false); const [auditCategory,setAuditCategory]=useState(initialViewState?.auditCategory||auditCategories[0]); const [quotationsOpen,setQuotationsOpen]=useState(initialViewState?.quotationsOpen||false); const [sort,setSort]=useState(initialViewState?.sort||{key:'quoteNumber',direction:'asc'}); const [page,setPage]=useState(initialViewState?.page||1); const [pageSize,setPageSize]=useState(initialViewState?.pageSize||5); const [actionAnchor,setActionAnchor]=useState(null); const [actionQuote,setActionQuote]=useState(null);
+ const [search,setSearch]=useState(initialViewState?.search||''); const searchError=searchInputError(search); const [filters,setFilters]=useState(initialViewState?.filters||{status:'All',customer:'',from:'',to:'',validity:'All',sortBy:''}); const [applied,setApplied]=useState(initialViewState?.applied||filters); const [auditOpen,setAuditOpen]=useState(false); const [auditCategory,setAuditCategory]=useState(initialViewState?.auditCategory||auditCategories[0]); const [quotationsOpen,setQuotationsOpen]=useState(initialViewState?.quotationsOpen||false); const [sort,setSort]=useState(initialViewState?.sort||{key:'createdAtUtc',direction:'desc'}); const [page,setPage]=useState(initialViewState?.page||1); const [pageSize,setPageSize]=useState(initialViewState?.pageSize||5); const [actionAnchor,setActionAnchor]=useState(null); const [actionQuote,setActionQuote]=useState(null);
  useNavbarSearch(search, setSearch, 'Search quotations');
  const auditMenuRef=useRef(null);
  useExclusiveDropdown(auditOpen, setAuditOpen);
@@ -89,15 +91,18 @@ export function QuotationList({ quotations, customers, onCreate, onView, onEdit,
   setFilters(next);
   setApplied(next);
   setPage(1);
-  if (patch.sortBy) setSort({ key: 'createdAtUtc', direction: patch.sortBy === 'oldest' ? 'asc' : 'desc' });
+  if (Object.hasOwn(patch, 'sortBy')) {
+   setSort({ key: 'createdAtUtc', direction: patch.sortBy === 'oldest' ? 'asc' : 'desc' });
+  }
  };
  const resetFilters = () => {
-  const reset = { status: 'All', customer: '', from: '', to: '', validity: 'All', sortBy: 'newest' };
+  const reset = { status: 'All', customer: '', from: '', to: '', validity: 'All', sortBy: '' };
   setFilters(reset); setApplied(reset); setSearch(''); setAuditCategory(auditCategories[0]);
-  setSort({ key: 'quoteNumber', direction: 'asc' }); setPage(1);
+  setSort({ key: 'createdAtUtc', direction: 'desc' }); setPage(1);
  };
+ const customerFilterOptions = useMemo(() => [{ id: '', name: 'All Customers' }, ...customers], [customers]);
  const filtered=useMemo(()=>quotations.filter(q=>{const query=search.trim().toLowerCase(); const customer=q.customer||{}; const found=!query || [q.quoteNumber,customer.name,customer.code,customer.email,customer.mobile].some(value=>String(value || '').toLowerCase().includes(query)); const validity=applied.validity==='All'||(applied.validity==='Expired'&&isExpired(q))||(applied.validity==='Active'&&!isExpired(q)&&q.validUntil>new Date(Date.now()+7*864e5).toISOString().slice(0,10))||(applied.validity==='Expiring Soon'&&!isExpired(q)&&q.validUntil<=new Date(Date.now()+7*864e5).toISOString().slice(0,10)); return found&&(applied.status==='All'||q.status===applied.status)&&(!applied.customer||String(q.customerId)===String(applied.customer))&&(!applied.from||q.quotationDate>=applied.from)&&(!applied.to||q.quotationDate<=applied.to)&&validity&&matchesAuditCategory(q,auditCategory);}),[quotations,search,applied,auditCategory]);
- const sorted=useMemo(()=>[...filtered].sort((a,b)=>{if(sort.key==='totalAmount')return (Number(a.totalAmount)-Number(b.totalAmount))*(sort.direction==='asc'?1:-1);if(sort.key==='createdAtUtc')return compareQuotationCreations(a,b,applied.sortBy==='oldest'?'asc':'desc');if(sort.key==='updatedAtUtc')return compareQuotationUpdates(a,b,sort.direction);if(sort.key==='quoteNumber')return compareQuotationNumbers(a,b,sort.direction);const av=sort.key==='customer'?a.customer?.name||a.customerName||'':a[sort.key]; const bv=sort.key==='customer'?b.customer?.name||b.customerName||'':b[sort.key];return String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:'base'})*(sort.direction==='asc'?1:-1)}),[filtered,sort,applied.sortBy]); const currentPage=Math.min(page,Math.max(1,Math.ceil(sorted.length/pageSize))); const paged=sorted.slice((currentPage-1)*pageSize,currentPage*pageSize);
+ const sorted=useMemo(()=>[...filtered].sort((a,b)=>{if(sort.key==='totalAmount')return (Number(a.totalAmount)-Number(b.totalAmount))*(sort.direction==='asc'?1:-1);if(sort.key==='createdAtUtc')return compareQuotationCreations(a,b,sort.direction);if(sort.key==='updatedAtUtc')return compareQuotationUpdates(a,b,sort.direction);if(sort.key==='quoteNumber')return compareQuotationNumbers(a,b,sort.direction);const av=sort.key==='customer'?a.customer?.name||a.customerName||'':a[sort.key]; const bv=sort.key==='customer'?b.customer?.name||b.customerName||'':b[sort.key];return String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:'base'})*(sort.direction==='asc'?1:-1)}),[filtered,sort]); const currentPage=Math.min(page,Math.max(1,Math.ceil(sorted.length/pageSize))); const paged=sorted.slice((currentPage-1)*pageSize,currentPage*pageSize);
  useEffect(()=>{if(page!==currentPage)setPage(currentPage);},[page,currentPage]);
  const closeActionMenu=()=>{setActionAnchor(null);setActionQuote(null);};
  const performAction=(action)=>{const quote=actionQuote;closeActionMenu();if(!quote)return;if(action==='view')onView(quote);else if(action==='edit')onEdit(quote);else onAction(action,quote);};
@@ -107,10 +112,10 @@ export function QuotationList({ quotations, customers, onCreate, onView, onEdit,
   <section className="quote-card quote-list-card">
    <div className="quote-list-toolbar quote-inline-filters" role="search" aria-label="Quotation filters">
     <div className="quote-search-group"><label className="quote-search"><Search/><input aria-label="Search quotations" aria-invalid={Boolean(searchError)} placeholder="Search quotations" value={search} onChange={e=>setSearch(e.target.value)}/></label>{searchError && <small className="quote-error" role="alert">{searchError}</small>}</div>
-    {!isCustomer && <FilterSelectField select size="small" className="quote-inline-select" inputProps={{'aria-label':'Filter quotations by customer'}} value={filters.customer} onChange={event=>updateFilter({customer:event.target.value})}><MenuItem value="">All Customers</MenuItem>{customers.map(customer=><MenuItem key={customer.id} value={String(customer.id)}>{customer.name}</MenuItem>)}</FilterSelectField>}
+    {!isCustomer && <Autocomplete className="quote-inline-select quote-inline-customer" options={customerFilterOptions} getOptionLabel={customer=>customer.name||''} isOptionEqualToValue={(option,value)=>String(option.id)===String(value.id)} value={customerFilterOptions.find(customer=>String(customer.id)===String(filters.customer))||customerFilterOptions[0]} onChange={(_,customer)=>updateFilter({customer:customer?.id?String(customer.id):''})} openOnFocus autoHighlight disableClearable classes={{popper:'quote-customer-popper'}} renderInput={params=><TextField {...params} size="small" placeholder="All Customers" inputProps={{...params.inputProps,'aria-label':'Filter quotations by customer'}} />} />}
     <FilterSelectField select size="small" className="quote-inline-select quote-inline-status" inputProps={{'aria-label':'Filter quotations by status'}} value={filters.status==='All'?'':filters.status} onChange={event=>updateFilter({status:event.target.value||'All'})}><MenuItem value="">All Statuses</MenuItem>{['Draft','Sent','Approved','Declined','Cancelled','Converted'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
     <FilterSelectField select size="small" className="quote-inline-select" inputProps={{'aria-label':'Filter quotations by validity'}} value={filters.validity==='All'?'':filters.validity} onChange={event=>updateFilter({validity:event.target.value||'All'})}><MenuItem value="">All Validity</MenuItem>{['Active','Expiring Soon','Expired'].map(value=><MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
-    <FilterSelectField select size="small" className="quote-inline-select quote-inline-sort" inputProps={{'aria-label':'Sort quotations'}} value={filters.sortBy} onChange={event=>updateFilter({sortBy:event.target.value})}><MenuItem value="newest">Newest First</MenuItem><MenuItem value="oldest">Oldest First</MenuItem></FilterSelectField>
+    <FilterSelectField select size="small" className="quote-inline-select quote-inline-sort" inputProps={{'aria-label':'Sort quotations'}} value={filters.sortBy} onChange={event=>updateFilter({sortBy:event.target.value})}><MenuItem value="">Sort by date</MenuItem><MenuItem value="newest">Newest First</MenuItem><MenuItem value="oldest">Oldest First</MenuItem></FilterSelectField>
     <div className="quote-inline-actions">
      <DateRangeFilter iconOnly startDate={filters.from} endDate={filters.to} onApply={({startDate,endDate})=>updateFilter({from:startDate,to:endDate})} />
      <button className="quote-filter-reset" type="button" aria-label="Clear quotation filters" title="Clear filters" onClick={resetFilters}><RestartAlt /></button>
