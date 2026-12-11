@@ -302,6 +302,9 @@ export function ProfileSettings() {
           portalLogoName: resolvedBranding?.portalLogoName || uploadedName,
         });
       }
+      if (updated?.branding) {
+        queryClient.setQueryData(['company-branding', tenantKey], updated);
+      }
       queryClient.invalidateQueries({ queryKey: ['company-branding'] });
       setLogoNotice(
         target === 'sidebar'
@@ -324,8 +327,13 @@ export function ProfileSettings() {
         ? { sidebarLogoUrl: '', sidebarLogoName: '' }
         : { portalLogoUrl: '', portalLogoName: '' };
 
-      await templateApi.updateCompanyBranding({ branding: brandingPatch });
-      syncAppBrandingState(brandingPatch);
+      const updated = await templateApi.updateCompanyBranding({ branding: brandingPatch });
+      if (updated?.branding) {
+        applyBrandingSnapshot(updated.branding);
+        queryClient.setQueryData(['company-branding', tenantKey], updated);
+      } else {
+        syncAppBrandingState(brandingPatch);
+      }
       queryClient.invalidateQueries({ queryKey: ['company-branding'] });
       setLogoNotice(
         target === 'sidebar'
@@ -361,16 +369,21 @@ export function ProfileSettings() {
     try {
       const nextName = resetToDefault ? '' : draftBrandName.trim();
       const nextSubtitle = resetToDefault ? '' : draftBrandSubtitle.trim();
-      await templateApi.updateCompanyBranding({
+      const updated = await templateApi.updateCompanyBranding({
         branding: {
           appBrandName: nextName,
           appBrandSubtitle: nextSubtitle,
         },
       });
-      syncAppBrandingState({
-        appBrandName: nextName,
-        appBrandSubtitle: nextSubtitle,
-      });
+      if (updated?.branding) {
+        applyBrandingSnapshot(updated.branding);
+        queryClient.setQueryData(['company-branding', tenantKey], updated);
+      } else {
+        syncAppBrandingState({
+          appBrandName: nextName,
+          appBrandSubtitle: nextSubtitle,
+        });
+      }
       setEditingBrandName(false);
       queryClient.invalidateQueries({ queryKey: ['company-branding'] });
       setLogoNotice(
@@ -760,6 +773,7 @@ export function ProfileSettings() {
                   </Button>
                   {slot.url && (
                     <Button
+                      type="button"
                       variant="text"
                       size="small"
                       color="error"

@@ -3,12 +3,13 @@
 
 /* Compact list filters: reveal the filter fields only when the Filters button is selected. */
 .quote-list-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: flex-start; gap: 12px; margin-bottom: 22px; padding-top: 4px; }
-.quote-inline-filters { display: grid; grid-template-columns: minmax(250px, 1.5fr) repeat(4, minmax(125px, .8fr)) auto; align-items: center; gap: 10px; margin-bottom: 22px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
+.quote-inline-filters { display: grid; grid-template-columns: minmax(230px, 1.5fr) minmax(160px, 1fr) minmax(150px, .9fr) minmax(150px, .9fr) minmax(145px, .9fr) auto; align-items: center; gap: 10px; margin: 12px 0 20px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
 .quote-inline-filters .quote-search-group { min-width: 0; }
 .quote-inline-filters .quote-search { width: 100%; max-width: none; }
 .quote-inline-filters.quote-list-toolbar .quote-search { max-width: none; }
 .quote-inline-filters .quote-search-guidance { display: none; }
 .quote-inline-filters .quote-inline-select { width: 100%; min-width: 0; }
+.quote-inline-filters .quote-inline-select .MuiSelect-select { white-space: nowrap; }
 .quote-inline-actions { display: flex; align-items: center; gap: 8px; }
 .quote-inline-filters .date-range-filter.date-range-icon-only { width: 42px; min-width: 42px; height: 38px; min-height: 38px; padding: 0; }
 .quote-filter-reset { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 38px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--primary); cursor: pointer; }
@@ -1881,4 +1882,3 @@
 .quote-note-card .quote-overview-icon svg { font-size: 18px; }
 
 @media (max-width: 600px) { .quote-overview-card .quote-detail-list dd { padding-left: 0; } }
-@media (max-width: 700px) { .app-layout .quotation-form-page button.quote-back-link.workspace-back-button { margin-top: 8px; } }

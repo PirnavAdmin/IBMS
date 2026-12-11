@@ -1,7 +1,8 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
-import { hasPermission } from "../../utils/permissionUtils";
-import { useState } from "react";
+import { hasPermission, isCustomerPortalRole } from "../../utils/permissionUtils";
+import Chip from "@mui/material/Chip";
+import { useEffect, useState } from "react";
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -17,6 +18,8 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Radio from '@mui/material/Radio';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
+import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
@@ -66,6 +69,9 @@ export function InvoiceDetails() {
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const [paymentPolicy, setPaymentPolicy] = useState("full");
   const [includePayOnlineButton, setIncludePayOnlineButton] = useState(true);
+  const [minPaymentType, setMinPaymentType] = useState("amount");
+  const [minPaymentValue, setMinPaymentValue] = useState("");
+  const isCustomer = isCustomerPortalRole();
   const [sendSuccessOpen, setSendSuccessOpen] = useState(false);
   const [invoiceEmailSent, setInvoiceEmailSent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -88,7 +94,7 @@ export function InvoiceDetails() {
   const customer = useQuery({
     queryKey: ["customer", row?.customerId],
     queryFn: () => invoiceService.customer(row.customerId),
-    enabled: Boolean(row?.customerId) && user.permissions.view,
+    enabled: Boolean(row?.customerId) && user.permissions.view && !isCustomer && !row?.customer?.name,
     retry: false,
     staleTime: 60000,
   });
@@ -136,7 +142,30 @@ export function InvoiceDetails() {
     Number(row?.creditedAmount || 0) < Number(row?.totalAmount) &&
     (user.permissions.manage || hasPermission('creditnotes.create'));
   const canDownloadPdf = row?.status !== "Draft";
+  const canCustomerPayOnline =
+    isCustomer &&
+    ["Issued", "Sent", "Overdue", "Partially Paid"].includes(row?.status) &&
+    Number(row?.balanceAmount) > 0 &&
+    row?.includePayOnlineButton !== false;
+
+  useEffect(() => {
+    if (!sendDialogOpen || !row) return;
+    setIncludePayOnlineButton(row.includePayOnlineButton !== false);
+    setPaymentPolicy(row.allowPartialPayments === false ? "full" : "partial");
+    if (row.minimumPaymentPercentage != null && Number(row.minimumPaymentPercentage) > 0) {
+      setMinPaymentType("percentage");
+      setMinPaymentValue(String(row.minimumPaymentPercentage));
+    } else if (row.minimumPaymentAmount != null && Number(row.minimumPaymentAmount) > 0) {
+      setMinPaymentType("amount");
+      setMinPaymentValue(String(row.minimumPaymentAmount));
+    } else {
+      setMinPaymentType("amount");
+      setMinPaymentValue("");
+    }
+  }, [sendDialogOpen, row]);
+
   const canSendInvoice =
+    !isCustomer &&
     !invoiceEmailSent &&
     ["Issued", "Overdue", "Partially Paid", "Paid"].includes(
       row?.status,
@@ -189,6 +218,24 @@ export function InvoiceDetails() {
           >
             Refresh
           </Button>
+
+          {canCustomerPayOnline && (
+            <Button
+              variant="contained"
+              startIcon={<PaymentOutlined />}
+              onClick={() => navigate(`/pay/${row.id}?tenantId=${encodeURIComponent(row.tenantId || 1)}`)}
+            >
+              Pay Now
+            </Button>
+          )}
+
+          {isCustomer && Number(row?.balanceAmount) > 0 && row?.includePayOnlineButton === false && (
+            <Chip
+              size="small"
+              label="Online Payment Disabled"
+              sx={{ bgcolor: '#F3F4F6', color: '#4B5563', fontWeight: 600 }}
+            />
+          )}
 
           {canRecordPayment && (
             <Button
@@ -343,7 +390,7 @@ export function InvoiceDetails() {
               "Payments",
               "Credit Notes",
               "Communication",
-              "Audit",
+              ...(!isCustomer ? ["Audit"] : []),
             ].map((label) => (
               <Tab key={label} label={label} value={label} />
             ))}
@@ -479,8 +526,27 @@ export function InvoiceDetails() {
                         <span className="invoice-dossier-label">Currency</span>
                         <span className="invoice-dossier-value">
                           {row.currency}
+                          {row.baseCurrencyCode &&
+                          row.currency &&
+                          row.baseCurrencyCode !== row.currency &&
+                          Number(row.exchangeRate) > 0
+                            ? ` (1 ${row.baseCurrencyCode} = ${Number(row.exchangeRate).toFixed(6)} ${row.currency})`
+                            : ""}
                         </span>
                       </div>
+                      {row.baseCurrencyCode &&
+                        row.currency &&
+                        row.baseCurrencyCode !== row.currency &&
+                        Number(row.originalTotalAmount) > 0 && (
+                          <div className="invoice-dossier-field">
+                            <span className="invoice-dossier-label">
+                              Original Base Total ({row.baseCurrencyCode})
+                            </span>
+                            <span className="invoice-dossier-value">
+                              {money(row.originalTotalAmount, row.baseCurrencyCode)}
+                            </span>
+                          </div>
+                        )}
                       <div className="invoice-dossier-field">
                         <span className="invoice-dossier-label">
                           Payment Terms
@@ -539,7 +605,25 @@ export function InvoiceDetails() {
                   <div className="invoice-detail-card invoice-quick-actions-card">
                     <h3>Quick Actions</h3>
                     <div className="invoice-quick-action-buttons">
-                      {canRecordPayment && (
+                      {canCustomerPayOnline && (
+            <Button
+              variant="contained"
+              startIcon={<PaymentOutlined />}
+              onClick={() => navigate(`/pay/${row.id}?tenantId=${encodeURIComponent(row.tenantId || 1)}`)}
+            >
+              Pay Now
+            </Button>
+          )}
+
+          {isCustomer && Number(row?.balanceAmount) > 0 && row?.includePayOnlineButton === false && (
+            <Chip
+              size="small"
+              label="Online Payment Disabled"
+              sx={{ bgcolor: '#F3F4F6', color: '#4B5563', fontWeight: 600 }}
+            />
+          )}
+
+          {canRecordPayment && (
                         <Button
                           variant="contained"
                           fullWidth
@@ -781,7 +865,25 @@ export function InvoiceDetails() {
                       Payments recorded and allocated against this invoice.
                     </p>
                   </div>
-                  {canRecordPayment && (
+                  {canCustomerPayOnline && (
+            <Button
+              variant="contained"
+              startIcon={<PaymentOutlined />}
+              onClick={() => navigate(`/pay/${row.id}?tenantId=${encodeURIComponent(row.tenantId || 1)}`)}
+            >
+              Pay Now
+            </Button>
+          )}
+
+          {isCustomer && Number(row?.balanceAmount) > 0 && row?.includePayOnlineButton === false && (
+            <Chip
+              size="small"
+              label="Online Payment Disabled"
+              sx={{ bgcolor: '#F3F4F6', color: '#4B5563', fontWeight: 600 }}
+            />
+          )}
+
+          {canRecordPayment && (
                     <Button
                       variant="contained"
                       startIcon={<PaymentOutlined />}
@@ -812,7 +914,25 @@ export function InvoiceDetails() {
                           No payment transactions have been logged against this
                           invoice yet.
                         </p>
-                        {canRecordPayment && (
+                        {canCustomerPayOnline && (
+            <Button
+              variant="contained"
+              startIcon={<PaymentOutlined />}
+              onClick={() => navigate(`/pay/${row.id}?tenantId=${encodeURIComponent(row.tenantId || 1)}`)}
+            >
+              Pay Now
+            </Button>
+          )}
+
+          {isCustomer && Number(row?.balanceAmount) > 0 && row?.includePayOnlineButton === false && (
+            <Chip
+              size="small"
+              label="Online Payment Disabled"
+              sx={{ bgcolor: '#F3F4F6', color: '#4B5563', fontWeight: 600 }}
+            />
+          )}
+
+          {canRecordPayment && (
                           <Button
                             variant="contained"
                             startIcon={<PaymentOutlined />}
@@ -1349,6 +1469,31 @@ export function InvoiceDetails() {
                 sx={{ alignItems: 'flex-start' }}
               />
             </RadioGroup>
+            {includePayOnlineButton && paymentPolicy === 'partial' && (
+              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mt: 1.5, pt: 1.5, borderTop: '1px solid #E8DCCE' }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Minimum Rule"
+                  value={minPaymentType}
+                  onChange={(e) => setMinPaymentType(e.target.value)}
+                  sx={{ minWidth: 165 }}
+                >
+                  <MenuItem value="amount">Min Amount ({row?.currency || 'INR'})</MenuItem>
+                  <MenuItem value="percentage">Min Percentage (%)</MenuItem>
+                </TextField>
+                <TextField
+                  size="small"
+                  type="number"
+                  label={minPaymentType === 'percentage' ? 'Minimum (%)' : `Minimum (${row?.currency || 'INR'})`}
+                  placeholder={minPaymentType === 'percentage' ? 'e.g. 20' : 'e.g. 2000'}
+                  value={minPaymentValue}
+                  onChange={(e) => setMinPaymentValue(e.target.value)}
+                  inputProps={{ min: 0, max: minPaymentType === 'percentage' ? 100 : undefined, step: 0.01 }}
+                  sx={{ flex: 1, minWidth: 150 }}
+                />
+              </Box>
+            )}
           </Box>
           {sendError && (
             <Alert severity="error" sx={{ mt: 2 }}>
@@ -1366,12 +1511,23 @@ export function InvoiceDetails() {
             startIcon={<EmailOutlined />}
             onClick={async () => {
               if (!row || sending) return;
+              const numMin = minPaymentValue !== '' ? Number(minPaymentValue) : null;
+              if (includePayOnlineButton && paymentPolicy === 'partial' && numMin != null) {
+                if (!Number.isFinite(numMin) || numMin < 0 || (minPaymentType === 'percentage' && numMin > 100)) {
+                  setSendError(minPaymentType === 'percentage' ? 'Minimum percentage must be between 0 and 100.' : 'Minimum amount cannot be negative.');
+                  return;
+                }
+              }
               setSending(true);
               setSendError("");
               try {
                 await invoiceService.send(row.id, {
                   includePayOnlineButton,
-                  ...(includePayOnlineButton ? { allowPartialPayments: paymentPolicy === 'partial' } : {}),
+                  ...(includePayOnlineButton ? {
+                    allowPartialPayments: paymentPolicy === 'partial',
+                    ...(paymentPolicy === 'partial' && minPaymentType === 'amount' && numMin > 0 ? { minimumPaymentAmount: numMin } : {}),
+                    ...(paymentPolicy === 'partial' && minPaymentType === 'percentage' && numMin > 0 ? { minimumPaymentPercentage: numMin } : {}),
+                  } : {}),
                 });
                 setInvoiceEmailSent(true);
                 setSendDialogOpen(false);

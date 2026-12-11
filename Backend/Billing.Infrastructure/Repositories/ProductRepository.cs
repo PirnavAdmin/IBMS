@@ -20,6 +20,7 @@ public class ProductRepository : IProductRepository
         var query = _context.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
+            .Include(p => p.PricingPlans)
             .Where(p => p.Id == id);
 
         if (tenantId.HasValue && tenantId.Value > 0)
@@ -34,6 +35,7 @@ public class ProductRepository : IProductRepository
     {
         var query = _context.Products
             .Include(p => p.ProductCategory)
+            .Include(p => p.PricingPlans)
             .Where(p => p.Id == id);
 
         if (tenantId.HasValue && tenantId.Value > 0)
@@ -49,6 +51,7 @@ public class ProductRepository : IProductRepository
         var normalizedCode = productCode.Trim().ToLowerInvariant();
         var query = _context.Products
             .Include(p => p.ProductCategory)
+            .Include(p => p.PricingPlans)
             .Where(p => p.ProductCode.ToLower() == normalizedCode);
 
         if (tenantId.HasValue && tenantId.Value > 0)
@@ -94,6 +97,7 @@ public class ProductRepository : IProductRepository
         var queryable = _context.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
+            .Include(p => p.PricingPlans)
             .AsQueryable();
 
         if (tenantId.HasValue && tenantId.Value > 0)
@@ -137,6 +141,11 @@ public class ProductRepository : IProductRepository
         {
             var status = query.Status.Trim().ToLower();
             queryable = queryable.Where(p => p.Status.ToLower() == status);
+        }
+
+        if (query.IsVisibleToCustomers.HasValue)
+        {
+            queryable = queryable.Where(p => p.IsVisibleToCustomers == query.IsVisibleToCustomers.Value);
         }
 
         var sortBy = query.SortBy?.Trim().ToLowerInvariant() ?? "createdat";

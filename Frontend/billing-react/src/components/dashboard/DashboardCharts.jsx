@@ -1,6 +1,11 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ArrowForward from '@mui/icons-material/ArrowForward';
+import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
 import Tooltip from '@mui/material/Tooltip';
 import { money } from '../../pages/Dashboard/dashboardModel';
 import { agingArc, agingRadial, outstandingInvoiceDetails, revenueAmounts, revenueCohort } from '../../pages/Dashboard/dashboardRadial';
@@ -78,6 +83,8 @@ const AmountRing = ({ label, value, currency, tone, percentage, description }) =
 );
 
 export const RevenueChart = ({ data, currency, summary, invoices = [] }) => {
+  const id = useId();
+  const [showMonthlyBreakdown, setShowMonthlyBreakdown] = useState(false);
   const amounts = revenueAmounts(summary);
   const cohort = revenueCohort(invoices, currency);
   const { invoiced, collected } = cohort || amounts;
@@ -117,7 +124,16 @@ export const RevenueChart = ({ data, currency, summary, invoices = [] }) => {
           </Tooltip>
         ))}</div>
       </div>
-      <details className="premium-chart-data"><summary className="premium-disclosure-toggle"><span>Monthly breakdown</span><span className="premium-toggle-arrow" aria-hidden="true" /></summary><div className="premium-table-scroll ibms-table-frame"><table><thead><tr><th scope="col">Month</th><th scope="col" align="right">Invoiced</th><th scope="col" align="right">Collected (payment dates)</th></tr></thead><tbody>{data.map(row => <tr key={row.label}><td>{row.label}</td><td>{money(row.invoiced, currency)}</td><td>{money(row.collected, currency)}</td></tr>)}</tbody></table></div></details>
+      <button type="button" className={`premium-disclosure-toggle premium-monthly-breakdown-toggle${showMonthlyBreakdown ? ' is-open' : ''}`} aria-expanded={showMonthlyBreakdown} aria-controls={`${id}-monthly-breakdown`} onClick={() => setShowMonthlyBreakdown(true)}><span>Monthly breakdown</span><span className="premium-toggle-arrow" aria-hidden="true" /></button>
+      <Dialog open={showMonthlyBreakdown} onClose={() => setShowMonthlyBreakdown(false)} fullWidth maxWidth="sm" aria-labelledby={`${id}-monthly-title`} PaperProps={{ className: 'premium-dashboard-dialog' }}>
+        <DialogTitle id={`${id}-monthly-title`}>Monthly breakdown</DialogTitle>
+        <DialogContent dividers>
+          <div id={`${id}-monthly-breakdown`} className="premium-monthly-dialog-table ibms-table-frame">
+            <table><thead><tr><th scope="col">Month</th><th scope="col" align="right">Invoiced</th><th scope="col" align="right">Collected (payment dates)</th></tr></thead><tbody>{data.map(row => <tr key={row.label}><td>{row.label}</td><td>{money(row.invoiced, currency)}</td><td>{money(row.collected, currency)}</td></tr>)}</tbody></table>
+          </div>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setShowMonthlyBreakdown(false)}>Close</Button></DialogActions>
+      </Dialog>
     </>}
   </article>;
 };
@@ -200,9 +216,14 @@ export const OutstandingAging = ({ data, currency, invoices = [] }) => {
         ))}
       </div>
     </div>
-    <div className="premium-outstanding-details"><button type="button" className={`premium-details-toggle premium-disclosure-toggle${showDetails ? ' is-open' : ''}`} aria-expanded={showDetails} aria-controls={`${id}-details`} onClick={() => setShowDetails(current => !current)}><span>{showDetails ? 'Hide' : 'View'} outstanding details</span><span className="premium-toggle-arrow" aria-hidden="true" /></button>
-      {showDetails && <div id={`${id}-details`}><div className="premium-details-heading"><strong>{selectedBucket || 'All outstanding invoices'} <small>({detailRows.length})</small></strong>{selectedBucket && <button type="button" onClick={() => setSelectedBucket(null)}>Show all</button>}</div>{detailRows.length ? <div className="premium-table-scroll ibms-table-frame"><table><thead><tr><th>Invoice / Customer</th><th>Due date</th><th>Balance</th></tr></thead><tbody>{detailRows.map(row => <tr key={row.id}><td><Link to={`/invoices/${row.id}`}>{row.invoiceNumber || `Invoice #${row.id}`}</Link><small>{row.customerName || row.customer?.name || 'NA'}</small></td><td>{row.dueDate ? displayDate(row.dueDate) : 'No due date'}</td><td>{money(row.balanceAmount, currency)}</td></tr>)}</tbody></table></div> : <p className="premium-empty">No outstanding invoices in this bucket.</p>}</div>}
-    </div>
+    <div className="premium-outstanding-details"><button type="button" className={`premium-details-toggle premium-disclosure-toggle${showDetails ? ' is-open' : ''}`} aria-expanded={showDetails} aria-controls={`${id}-details`} onClick={() => setShowDetails(true)}><span>View outstanding details</span><span className="premium-toggle-arrow" aria-hidden="true" /></button></div>
+    <Dialog open={showDetails} onClose={() => setShowDetails(false)} fullWidth maxWidth="md" aria-labelledby={`${id}-details-title`} PaperProps={{ className: 'premium-dashboard-dialog' }}>
+      <DialogTitle id={`${id}-details-title`}>{selectedBucket || 'All outstanding invoices'} ({detailRows.length})</DialogTitle>
+      <DialogContent dividers>
+        <div id={`${id}-details`} className="premium-aging-dialog-table ibms-table-frame">{selectedBucket && <div className="premium-details-heading"><span>Showing invoices in {selectedBucket}</span><Button size="small" onClick={() => setSelectedBucket(null)}>Show all</Button></div>}{detailRows.length ? <table><thead><tr><th>Invoice / Customer</th><th>Due date</th><th>Balance</th></tr></thead><tbody>{detailRows.map(row => <tr key={row.id}><td><Link to={`/invoices/${row.id}`}>{row.invoiceNumber || `Invoice #${row.id}`}</Link><small>{row.customerName || row.customer?.name || 'NA'}</small></td><td>{row.dueDate ? displayDate(row.dueDate) : 'No due date'}</td><td>{money(row.balanceAmount, currency)}</td></tr>)}</tbody></table> : <p className="premium-empty">No outstanding invoices in this bucket.</p>}</div>
+      </DialogContent>
+      <DialogActions><Button onClick={() => setShowDetails(false)}>Close</Button></DialogActions>
+    </Dialog>
     </>}
   </article>;
 };

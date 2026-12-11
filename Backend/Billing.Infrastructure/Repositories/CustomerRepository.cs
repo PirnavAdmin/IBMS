@@ -48,6 +48,7 @@ public class CustomerRepository : ICustomerRepository
     {
         var normalizedEmail = email.Trim().ToLowerInvariant();
         var query = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Addresses)
             .Where(c => c.Email.ToLower() == normalizedEmail);
 
@@ -67,6 +68,7 @@ public class CustomerRepository : ICustomerRepository
         var digits = new string(cleanPhone.Where(char.IsDigit).ToArray());
 
         var query = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Addresses)
             .Where(c => c.Phone != null && c.Phone != "");
 
@@ -104,6 +106,7 @@ public class CustomerRepository : ICustomerRepository
     {
         var normalizedCode = customerCode.Trim().ToLowerInvariant();
         var query = _context.Customers
+            .AsNoTracking()
             .Include(c => c.Addresses)
             .Where(c => c.CustomerCode.ToLower() == normalizedCode);
 
@@ -209,6 +212,12 @@ public class CustomerRepository : ICustomerRepository
 
     public async Task AddAsync(Customer customer)
     {
+        customer.Tenant = null;
+        foreach (var address in customer.Addresses)
+        {
+            address.Tenant = null;
+        }
+
         await _context.Customers.AddAsync(customer);
         try
         {
@@ -216,6 +225,12 @@ public class CustomerRepository : ICustomerRepository
         }
         catch (DbUpdateException ex) when (IsDuplicateKeyException(ex))
         {
+            foreach (var address in customer.Addresses)
+            {
+                _context.Entry(address).State = EntityState.Detached;
+            }
+            _context.Entry(customer).State = EntityState.Detached;
+
             throw new Billing.Application.Common.DuplicateCustomerCodeException(
                 $"Customer with code '{customer.CustomerCode}' already exists for this tenant.", ex);
         }
@@ -223,10 +238,35 @@ public class CustomerRepository : ICustomerRepository
 
     public async Task UpdateAsync(Customer customer)
     {
-        var entry = _context.Entry(customer);
-        if (entry.State == EntityState.Detached)
+        // Reuse any already-tracked Customer instance for the same Id instead of attaching a second instance.
+        var tracked = _context.Customers.Local.FirstOrDefault(c => c.Id == customer.Id);
+        if (tracked != null && !ReferenceEquals(tracked, customer))
         {
-            _context.Customers.Update(customer);
+            _context.Entry(tracked).CurrentValues.SetValues(customer);
+            if (customer.RowVersion != default)
+            {
+                _context.Entry(tracked).Property(c => c.RowVersion).OriginalValue = customer.RowVersion;
+            }
+
+            if (!_context.Entry(tracked).Collection(c => c.Addresses).IsLoaded)
+            {
+                await _context.Entry(tracked).Collection(c => c.Addresses).LoadAsync();
+            }
+
+            SyncAddresses(tracked, customer.Addresses);
+        }
+        else
+        {
+            var entry = _context.Entry(customer);
+            if (entry.State == EntityState.Detached)
+            {
+                customer.Tenant = null;
+                foreach (var address in customer.Addresses)
+                {
+                    address.Tenant = null;
+                }
+                _context.Customers.Update(customer);
+            }
         }
 
         try
@@ -242,6 +282,53 @@ public class CustomerRepository : ICustomerRepository
         {
             throw new Billing.Application.Common.DuplicateCustomerCodeException(
                 $"Customer with code '{customer.CustomerCode}' already exists for this tenant.", ex);
+        }
+    }
+
+    private void SyncAddresses(Customer tracked, ICollection<CustomerAddress>? incomingAddresses)
+    {
+        if (incomingAddresses == null) return;
+
+        var incomingById = incomingAddresses
+            .Where(a => a.Id > 0)
+            .ToDictionary(a => a.Id);
+
+        var toRemove = tracked.Addresses
+            .Where(existing => existing.Id <= 0 || !incomingById.ContainsKey(existing.Id))
+            .ToList();
+
+        foreach (var stale in toRemove)
+        {
+            tracked.Addresses.Remove(stale);
+        }
+
+        foreach (var incoming in incomingAddresses)
+        {
+            if (incoming.Id > 0)
+            {
+                var existing = tracked.Addresses.FirstOrDefault(a => a.Id == incoming.Id);
+                if (existing != null)
+                {
+                    _context.Entry(existing).CurrentValues.SetValues(incoming);
+                    continue;
+                }
+            }
+
+            tracked.Addresses.Add(new CustomerAddress
+            {
+                TenantId = incoming.TenantId > 0 ? incoming.TenantId : tracked.TenantId,
+                CustomerId = tracked.Id,
+                AddressType = incoming.AddressType,
+                AddressLine1 = incoming.AddressLine1,
+                AddressLine2 = incoming.AddressLine2,
+                City = incoming.City,
+                State = incoming.State,
+                PostalCode = incoming.PostalCode,
+                Country = incoming.Country,
+                IsDefaultStatus = incoming.IsDefaultStatus,
+                CreatedAtUtc = incoming.CreatedAtUtc,
+                UpdatedAtUtc = incoming.UpdatedAtUtc
+            });
         }
     }
 

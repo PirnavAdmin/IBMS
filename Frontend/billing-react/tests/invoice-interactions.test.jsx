@@ -1587,6 +1587,22 @@ test('Invoice List recovers to the last real page after the result count shrinks
 test('Invoice summary does not mark Total Invoiced active for an unfiltered currency directory',async()=>{
   await defaults({list:async()=>page([invoice]),summary:async()=>[{currency:'INR',totalInvoiced:100,totalPaid:0,totalOutstanding:100,overdueAmount:0,draftCount:1,draftAmount:100}]},async()=>{const mounted=await mount(<InvoiceList/>,'/invoices?currency=INR');try{const card=mounted.host.querySelector('[aria-label="Filter invoices by Total Invoiced (INR)"]');assert.equal(card.classList.contains('is-active'),false);await click(card);await flush();assert.equal(card.classList.contains('is-active'),true);assert.match(mounted.host.textContent,/1 invoice/);}finally{await mounted.close();}});
 });
+test('Invoice List defaults to INR currency selector and INR records even when AFN appears first', async () => {
+  const requests = [];
+  const baseSummary = { totalInvoiced: 100, issuedInvoiceCount: 1, totalPaid: 50, paidInvoiceCount: 1, totalOutstanding: 50, outstandingInvoiceCount: 0, unpaidInvoiceCount: 0, partiallyPaidInvoiceCount: 0, dueDateInvoiceCount: 0, recentlyIssuedInvoiceCount: 1, overdueAmount: 0 };
+  await defaults({
+    list: async (values) => { requests.push(values); return page([invoice]); },
+    summary: async () => [{ currency: 'AFN', ...baseSummary }, { currency: 'INR', ...baseSummary }],
+  }, async () => {
+    const mounted = await mount(<InvoiceList />, '/invoices');
+    try {
+      assert.equal(requests[0].currency, 'INR');
+      assert.match(mounted.host.querySelector('.invoice-currency-select').textContent, /INR/);
+      assert.doesNotMatch(mounted.host.querySelector('.invoice-currency-select').textContent, /AFN/);
+      assert.match(mounted.host.querySelector('.invoice-summary-header').textContent, /INR \/ All invoices/i);
+    } finally { await mounted.close(); }
+  });
+});
 test('Send Invoice dialog toggle disables payment policy selection when OFF while Send Email remains enabled', async () => {
   const sentPayloads = [];
   const issuedInvoice = {

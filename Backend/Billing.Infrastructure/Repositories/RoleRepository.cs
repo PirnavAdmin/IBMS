@@ -153,6 +153,11 @@ public class RoleRepository : IRoleRepository
             new() { Code = "products.delete", Name = "Delete Product", Module = "Products", Description = "Delete products, services, and categories" },
             new() { Code = "products.manage", Name = "Manage Products", Module = "Products", Description = "Manage product inventory, pricing, and categories" },
 
+            // Purchase Requests
+            new() { Code = "purchaserequests.view", Name = "View Purchase Requests", Module = "PurchaseRequests", Description = "View purchase requests" },
+            new() { Code = "purchaserequests.create", Name = "Create Purchase Request", Module = "PurchaseRequests", Description = "Submit customer product purchase requests" },
+            new() { Code = "purchaserequests.manage", Name = "Manage Purchase Requests", Module = "PurchaseRequests", Description = "Review, reject, and quote customer purchase requests" },
+
             // Credit Notes
             new() { Code = "creditnotes.view", Name = "View Credit Notes", Module = "CreditNotes", Description = "View credit notes and refunds" },
             new() { Code = "creditnotes.create", Name = "Create Credit Note", Module = "CreditNotes", Description = "Create new credit notes" },
@@ -246,7 +251,7 @@ public class RoleRepository : IRoleRepository
 
         // BillingManager
         await EnsureRoleWithPermissionsAsync("BillingManager", "Manages billing, invoices, quotations, payments, and customers", perms =>
-            perms.Where(p => p.Module is "Billing" or "Invoices" or "Quotations" or "Payments" or "Customers" or "Products" or "CreditNotes" or "Reports" or "ExportJobs").ToList());
+            perms.Where(p => p.Module is "Billing" or "Invoices" or "Quotations" or "Payments" or "Customers" or "Products" or "PurchaseRequests" or "CreditNotes" or "Reports" or "ExportJobs").ToList());
 
         // Credit note approvers need to review notes without receiving the broader BillingManager access set.
         await EnsureRoleWithPermissionsAsync("CreditNoteApprover", "View and approve credit notes without access to other billing modules", perms =>
@@ -265,8 +270,8 @@ public class RoleRepository : IRoleRepository
             perms.Where(p => p.Code.EndsWith(".view") && p.Module is not "Administration" and not "Audit" and not "BackgroundJobs" and not "ExportJobs").ToList());
 
         // Customer
-        await EnsureRoleWithPermissionsAsync("Customer", "Client portal user with view access to their invoices and payments", perms =>
-            perms.Where(p => p.Code is "billing.view" or "invoices.view" or "quotations.view" or "payments.view" or "creditnotes.view").ToList());
+        await EnsureRoleWithPermissionsAsync("Customer", "Client portal user with view and purchase request access", perms =>
+            perms.Where(p => p.Code is "billing.view" or "products.view" or "purchaserequests.view" or "purchaserequests.create" or "invoices.view" or "quotations.view" or "payments.view" or "creditnotes.view").ToList());
 
         await _context.SaveChangesAsync();
     }

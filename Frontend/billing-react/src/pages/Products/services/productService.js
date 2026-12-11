@@ -23,16 +23,34 @@ export function normalizeProduct(raw) {
     ? calculatedFinalPrice
     : (rawFinalPrice != null ? Number(rawFinalPrice) : calculatedFinalPrice);
 
+  const pricingPlans = Array.isArray(raw.pricingPlans)
+    ? raw.pricingPlans
+    : (Array.isArray(raw.PricingPlans) ? raw.PricingPlans : []);
+  const getPlanPrice = (cycle, directKey) => {
+    const direct = raw[directKey] ?? raw[directKey.charAt(0).toUpperCase() + directKey.slice(1)];
+    if (direct !== undefined && direct !== null && direct !== '') return Number(direct);
+    const match = pricingPlans.find(p => String(p.billingCycle || p.BillingCycle || '').toLowerCase() === cycle.toLowerCase());
+    return match && match.price != null ? Number(match.price) : null;
+  };
+
   return {
     ...raw,
     categoryId: raw.categoryId ?? (typeof category === 'object' ? category?.id : null),
     category: typeof name === 'string' ? name : '',
     type: raw.type || 'Product',
     status: typeof raw.isActive === 'boolean' ? (raw.isActive ? 'Active' : 'Inactive') : raw.status || 'Unknown',
+    imageUrl: raw.imageUrl || '',
+    isVisibleToCustomers: raw.isVisibleToCustomers !== undefined && raw.isVisibleToCustomers !== null ? Boolean(raw.isVisibleToCustomers) : true,
     hsnSac: raw.hsnSacCode ?? raw.hsnSac ?? '',
     discountPercentage: raw.discountPercent ?? raw.DiscountPercent ?? raw.discountPercentage ?? '',
     defaultFinalPrice,
     finalUnitPrice: defaultFinalPrice,
+    pricingPlans,
+    weeklyPrice: getPlanPrice('Weekly', 'weeklyPrice'),
+    monthlyPrice: getPlanPrice('Monthly', 'monthlyPrice'),
+    quarterlyPrice: getPlanPrice('Quarterly', 'quarterlyPrice'),
+    halfYearlyPrice: getPlanPrice('HalfYearly', 'halfYearlyPrice'),
+    yearlyPrice: getPlanPrice('Yearly', 'yearlyPrice'),
   };
 }
 
@@ -49,8 +67,11 @@ const productPayload = data => {
   const categoryId = Number(data.categoryId);
   if (!Number.isInteger(categoryId) || categoryId <= 0) throw new Error('Select a valid category.');
   // Product PUT documents rowVersion; preserve it from GET while sending only writable fields.
-  const payload = Object.fromEntries(['productCode', 'name', 'description', 'type', 'unit', 'price', 'currency', 'taxCategory', 'category', 'discountAllowed', 'status', 'rowVersion']
-    .filter(key => data[key] !== undefined).map(key => [key, data[key]]));
+  const payload = Object.fromEntries([
+    'productCode', 'name', 'description', 'type', 'unit', 'price', 'currency',
+    'taxCategory', 'category', 'discountAllowed', 'status', 'imageUrl', 'isVisibleToCustomers', 'rowVersion',
+    'pricingPlans', 'weeklyPrice', 'monthlyPrice', 'quarterlyPrice', 'halfYearlyPrice', 'yearlyPrice',
+  ].filter(key => data[key] !== undefined).map(key => [key, data[key]]));
   return { ...payload, categoryId, discountPercent: data.discountPercentage ?? data.discountPercent, hsnSacCode: (data.hsnSac ?? data.hsnSacCode ?? '').trim() };
 };
 
@@ -71,6 +92,7 @@ export const productApiService = {
   createProduct: data => productApi.createProduct(productPayload(data)),
   updateProduct: (id, data) => productApi.updateProduct(id, productPayload(data)),
   getNextProductCode: () => productApi.getNextProductCode(),
+  uploadImage: (file) => productApi.uploadImage(file),
 };
 
 export const productService = productApiService;

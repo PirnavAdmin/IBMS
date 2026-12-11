@@ -64,6 +64,11 @@ export const blankInvoice = (defaultCurrency = "") => {
     termsAndConditions: "",
     discountAmount: "0",
     chargesAmount: "0",
+    includePayOnlineButton: true,
+    allowPartialPayments: true,
+    minimumPaymentType: "amount",
+    minimumPaymentAmount: "",
+    minimumPaymentPercentage: "",
     items: [blankItem()],
   };
 };
@@ -76,6 +81,7 @@ export function formFromInvoice(invoice) {
     0,
     Number(invoice.discountAmount || 0) - lineDiscountsTotal,
   );
+  const hasMinPct = invoice.minimumPaymentPercentage != null && Number(invoice.minimumPaymentPercentage) > 0;
   return {
     customerId: String(invoice.customerId),
     invoiceDate: invoice.invoiceDate?.slice(0, 10) || "",
@@ -86,6 +92,11 @@ export function formFromInvoice(invoice) {
     termsAndConditions: invoice.termsAndConditions || "",
     discountAmount: String(invoiceDiscount),
     chargesAmount: String(invoice.chargesAmount),
+    includePayOnlineButton: invoice.includePayOnlineButton !== false,
+    allowPartialPayments: invoice.allowPartialPayments !== false,
+    minimumPaymentType: hasMinPct ? "percentage" : "amount",
+    minimumPaymentAmount: invoice.minimumPaymentAmount != null && Number(invoice.minimumPaymentAmount) > 0 ? String(invoice.minimumPaymentAmount) : "",
+    minimumPaymentPercentage: hasMinPct ? String(invoice.minimumPaymentPercentage) : "",
     rowVersion: invoice.rowVersion,
     items: (invoice.items || []).map((item) => ({
       ...item,
@@ -172,17 +183,46 @@ export function validateInvoice(form) {
         Number(item.discountRate) < 0 ||
         (item.discountType === "Percentage" && Number(item.discountRate) > 100))
     )
+    if (
+      item.discountType === "Fixed" &&
+      (!Number.isFinite(Number(item.discountRate)) || Number(item.discountRate) < 0)
+    )
       errors[`items.${index}.discountRate`] =
         item.discountType === "Percentage"
           ? "Discount % must be between 0 and 100."
           : "Discount amount must be non-negative.";
   });
+  if (form.includePayOnlineButton !== false && form.allowPartialPayments) {
+    if (form.minimumPaymentType === "percentage") {
+      if (form.minimumPaymentPercentage !== "" && form.minimumPaymentPercentage != null) {
+        const pct = Number(form.minimumPaymentPercentage);
+        if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+          errors.minimumPaymentPercentage = "Minimum payment percentage must be between 0 and 100.";
+        }
+      }
+    } else if (form.minimumPaymentAmount !== "" && form.minimumPaymentAmount != null) {
+      const amt = Number(form.minimumPaymentAmount);
+      if (!Number.isFinite(amt) || amt < 0 || amt > 999999999.99) {
+        errors.minimumPaymentAmount = "Minimum payment amount must be a valid non-negative number.";
+      }
+    }
+  }
   return errors;
 }
 export function invoiceDto(form, editing = false, tenantId = null) {
   const errors = validateInvoice(form);
   if (Object.keys(errors).length)
     throw new Error(Object.values(errors).join(" "));
+  const onlineEnabled = form.includePayOnlineButton !== false;
+  const allowPartial = onlineEnabled ? Boolean(form.allowPartialPayments) : false;
+  const minAmt =
+    allowPartial && form.minimumPaymentType !== "percentage" && Number(form.minimumPaymentAmount) > 0
+      ? Math.round(Number(form.minimumPaymentAmount) * 100) / 100
+      : null;
+  const minPct =
+    allowPartial && form.minimumPaymentType === "percentage" && Number(form.minimumPaymentPercentage) > 0
+      ? Math.round(Number(form.minimumPaymentPercentage) * 100) / 100
+      : null;
   return {
     ...(tenantId != null && Number(tenantId) > 0 ? { tenantId: Number(tenantId) } : {}),
     customerId: Number(form.customerId),
@@ -194,6 +234,10 @@ export function invoiceDto(form, editing = false, tenantId = null) {
     termsAndConditions: form.termsAndConditions.trim() || null,
     discountAmount: Number(form.discountAmount),
     chargesAmount: Number(form.chargesAmount),
+    includePayOnlineButton: onlineEnabled,
+    allowPartialPayments: allowPartial,
+    minimumPaymentAmount: minAmt,
+    minimumPaymentPercentage: minPct,
     ...(editing ? { rowVersion: form.rowVersion } : {}),
     items: form.items.map((item, index) => ({
       productId: Number(item.productId),

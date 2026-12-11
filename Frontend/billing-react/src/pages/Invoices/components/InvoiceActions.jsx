@@ -65,6 +65,10 @@ const actionConfig = {
     label: "Record Payment",
     icon: PaymentOutlined,
   },
+  payNow: {
+    label: "Pay Now",
+    icon: PaymentOutlined,
+  },
   credit: {
     label: "Create Credit Note",
     icon: ReceiptLongOutlined,
@@ -105,6 +109,10 @@ export function InvoiceActions({ invoice, permissions }) {
     }
     if (action === "payment") {
       navigate("/payments/new", { state: { invoiceId: invoice.id } });
+      return;
+    }
+    if (action === "payNow") {
+      navigate(`/pay/${invoice.id}?tenantId=${encodeURIComponent(invoice.tenantId || 1)}`);
       return;
     }
     if (action === "credit") {

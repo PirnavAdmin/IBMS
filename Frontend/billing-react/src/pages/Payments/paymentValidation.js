@@ -20,7 +20,7 @@ export const paymentSchema = yup.object({
     .min(0.01, 'Payment Amount must be greater than zero.').max(1000000000, 'Payment Amount must not exceed 1000000000.').test('finite', 'Enter a finite payment amount.', value => value == null || Number.isFinite(value))
     .test('precision', 'Payment Amount must have at most two decimal places.', value => value == null || Number(value.toFixed(2)) === value),
   method: yup.string().oneOf(RECORD_PAYMENT_METHODS, 'Select a supported payment method.').required('Payment Method is required.'),
-  reference: yup.string().trim().max(128).when('method', {
+  reference: yup.string().trim().max(128, 'Transaction Reference ID must not exceed 128 characters.').when('method', {
     is: method => ['BankTransfer', 'InternetBanking', 'UPI', 'Card'].includes(method),
     then: schema => schema.required('Transaction Reference ID is required.'),
   }),

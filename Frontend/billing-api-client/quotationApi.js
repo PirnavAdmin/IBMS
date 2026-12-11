@@ -15,11 +15,17 @@ export function quotationPayload(q) {
   return { customerId: Number(q.customerId), quotationDate: q.quotationDate, validUntil: q.validUntil,
     reference: q.reference || null, notes: q.notes || null, termsAndConditions: q.termsAndConditions || null,
     chargesAmount: chargesAmount,
+    ...(q.currencyCode ? { currencyCode: q.currencyCode } : {}),
+    ...(q.pricingCurrencyCode ? { pricingCurrencyCode: q.pricingCurrencyCode } : {}),
+    ...(q.purchaseRequestId ? { purchaseRequestId: Number(q.purchaseRequestId) } : {}),
     ...(q.id ? { rowVersion: q.rowVersion } : {}),
     items: q.items.map(i => ({ productId: i.productId ? Number(i.productId) : null, description: i.description.trim(),
       quantity: Number(i.quantity), unitPrice: Number(i.unitPrice), discountType: i.discountType === 'percentage' ? 'Percentage' : 'Fixed',
       discountRate: Number(i.discountType === 'percentage' ? i.discountRate || 0 : i.discountAmount || 0),
-      taxType: i.taxType, taxRate: Number(i.taxRate || 0), hsnsac: i.hsnSac || null })) };
+      taxType: i.taxType, taxRate: Number(i.taxRate || 0), hsnsac: i.hsnSac || null,
+      ...(i.billingCycle ? { billingCycle: i.billingCycle } : {}),
+      ...(i.servicePlanId ? { servicePlanId: Number(i.servicePlanId) } : {}),
+      ...(i.billingCycle === 'Custom' && i.customDurationDays ? { customDurationDays: Number(i.customDurationDays) } : {}) })) };
 }
 export const normalizeCommunication = row => ({ ...row, date: row.sentAt || row.date, type: row.communicationType || row.type });
 export const normalizeAuditLog = row => ({
@@ -36,6 +42,22 @@ export function normalizeQuotation(q) {
     customer: { id: String(q.customerId), name: q.customerName || '', code: q.customerCode || '', email: q.customerEmail || '', mobile: q.customerPhone || '' },
     quotationDate: q.quotationDate?.slice(0,10) || '', validUntil: q.validUntil?.slice(0,10) || '',
     reference: q.reference || '', notes: q.notes || '', termsAndConditions: q.termsAndConditions || '',
+    baseCurrencyCode: q.baseCurrencyCode || 'INR',
+    currencyCode: q.currencyCode || 'INR',
+    currencySymbol: q.currencySymbol || '₹',
+    exchangeRate: Number(q.exchangeRate || 1),
+    originalSubtotal: Number(q.originalSubtotal ?? q.subtotal ?? 0),
+    convertedSubtotal: Number(q.convertedSubtotal ?? q.subtotal ?? 0),
+    originalDiscountAmount: Number(q.originalDiscountAmount ?? q.discountAmount ?? 0),
+    convertedDiscountAmount: Number(q.convertedDiscountAmount ?? q.discountAmount ?? 0),
+    originalTaxAmount: Number(q.originalTaxAmount ?? q.taxAmount ?? 0),
+    convertedTaxAmount: Number(q.convertedTaxAmount ?? q.taxAmount ?? 0),
+    originalChargesAmount: Number(q.originalChargesAmount ?? q.chargesAmount ?? 0),
+    convertedChargesAmount: Number(q.convertedChargesAmount ?? q.chargesAmount ?? 0),
+    originalTotalAmount: Number(q.originalTotalAmount ?? q.totalAmount ?? 0),
+    convertedTotalAmount: Number(q.convertedTotalAmount ?? q.totalAmount ?? 0),
+    exchangeRateProvider: q.exchangeRateProvider || null,
+    exchangeRateTimestamp: q.exchangeRateTimestamp || null,
     invoiceDiscount: {type:'percentage',value:0},
     charges: Number(q.chargesAmount) > 0 ? [{ id: 'charge-1', name: 'Additional Charges', type: 'fixed', amount: Number(q.chargesAmount) }] : [],
     taxableAmount: Number(q.totalAmount || 0) - Number(q.taxAmount || 0) - Number(q.chargesAmount || 0),
@@ -47,6 +69,7 @@ export function normalizeQuotation(q) {
         ...i,
         productId: i.productId == null ? '' : String(i.productId),
         productName: i.productName || i.description || '',
+        productType: i.productType || '',
         description: i.description || '',
         discountType,
         discountRate,
@@ -55,6 +78,9 @@ export function normalizeQuotation(q) {
         taxType: i.taxType || '',
         taxRate: i.taxRate || 0,
         hsnSac: i.hsnsac || i.hsnSac || '',
+        billingCycle: i.billingCycle || '',
+        servicePlanId: i.servicePlanId ?? null,
+        customDurationDays: i.customDurationDays ?? '',
       };
     }),
     communications: (q.communications || []).map(normalizeCommunication), auditLogs: [] };
@@ -63,7 +89,11 @@ export function normalizeQuotationProduct(p) {
   const label = p.taxCategory || '';
   const rate = label.match(/(\d+(?:\.\d+)?)\s*%/);
   const type = label.match(/\b(CGST|SGST|IGST|GST|VAT)\b/i)?.[1]?.toUpperCase() || 'Custom Tax';
-  return { ...p, id: String(p.id), code: p.productCode || '', price: p.price ?? 0,
+  const pricingPlans = Array.isArray(p.pricingPlans)
+    ? p.pricingPlans
+    : (Array.isArray(p.PricingPlans) ? p.PricingPlans : []);
+  return { ...p, id: String(p.id), code: p.productCode || '', type: p.type || 'Product', price: p.price ?? 0,
+    pricingPlans,
     description: p.description || p.name || '', hsnSac: p.hsnSacCode || p.hsnSac || '',
     taxCategory: type, taxRate: p.taxRate ?? (rate ? Number(rate[1]) : 0) };
 }
@@ -86,6 +116,14 @@ export const quotationApi = {
     if (!['send','approve','cancel','convert'].includes(action)) throw new Error('Invalid quotation action.');
     if (action==='cancel' && !reason?.trim()) throw new Error('Cancellation reason is required.');
     return unwrap(await apiClient.post(`${path(id)}/${action}`,action==='cancel'?{reason:reason.trim()}:undefined));
+  },
+  customerDecision: async (id, action, reason) => {
+    const normalized = String(action || '').trim();
+    if (!normalized) throw new Error('Decision action is required.');
+    if (normalized.toLowerCase().startsWith('declin') && !reason?.trim()) {
+      throw new Error('A reason is required when declining a quotation.');
+    }
+    return unwrap(await apiClient.post(`${path(id)}/customer-decision`, { action: normalized, reason: reason?.trim() || null }));
   },
   communication: async id => unwrap(await apiClient.get(`${path(id)}/communication`)),
   audit: async id => (unwrap(await apiClient.get(`${path(id)}/audit`)) || []).map(normalizeAuditLog),

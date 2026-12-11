@@ -116,6 +116,9 @@ public class NotificationService : INotificationService
         var helpPhoneLink = HelpAndContactEmailHelper.GetTelLink(supportPhone);
         var helpCardHtml = HelpAndContactEmailHelper.BuildHelpAndContactHtml(companyName, supportEmail, supportPhone, companyAddress, "Invoice", invoice.InvoiceNumber);
         var currency = invoice.GetCurrency();
+        var currencySymbol = CurrencyCatalog.GetSymbol(currency);
+        var decFmt = $"N{CurrencyCatalog.GetDecimalPlaces(currency)}";
+        var baseCurrency = string.IsNullOrWhiteSpace(invoice.BaseCurrencyCode) ? "INR" : invoice.BaseCurrencyCode.Trim().ToUpperInvariant();
         var (lastPaidAmount, lastPaymentDate) = await ResolveLatestPaymentAsync(tenantId, invoice);
 
         if (pdfBytes == null && string.Equals(eventType, "PartialPaymentReminder", StringComparison.OrdinalIgnoreCase) && _invoiceTemplateService != null)
@@ -269,12 +272,17 @@ public class NotificationService : INotificationService
                 <p style='color:#64748b;font-size:13px;'>{(invoice.AllowPartialPayments ? "You can pay in full or enter a custom amount for a partial payment via UPI, Credit/Debit Card, or Internet Banking." : "Please note: Full payment is required for this invoice via UPI, Credit/Debit Card, or Internet Banking.")}</p>"
                     : string.Empty;
 
+                var fxInfoHtml = !string.Equals(baseCurrency, currency, StringComparison.OrdinalIgnoreCase) && invoice.ExchangeRate > 0m
+                    ? $"<p style='color:#64748b;font-size:13px;'>Currency: <strong>{currency}</strong> (Exchange Rate: 1 {baseCurrency} = {invoice.ExchangeRate:0.######} {currency})</p>"
+                    : string.Empty;
+
                 subject = $"Invoice {invoice.InvoiceNumber} from {companyName}";
                 body = $@"<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;'>
                 <h2 style='color:#0f172a;margin-top:0;'>Tax Invoice {invoice.InvoiceNumber}</h2>
                 <p style='color:#475569;'>Dear {invoice.Customer.Name},</p>
-                <p style='color:#475569;'>Please find attached tax invoice <strong>{invoice.InvoiceNumber}</strong> for <strong>{currency} {invoice.TotalAmount:N2}</strong>.</p>
-                <p style='color:#64748b;font-size:14px;'>Due Date: <strong>{invoice.DueDate?.ToString("dd MMM yyyy") ?? "Upon Receipt"}</strong> &bull; Outstanding Balance: <strong>{currency} {invoice.BalanceAmount:N2}</strong></p>{payOnlineSection}
+                <p style='color:#475569;'>Please find attached tax invoice <strong>{invoice.InvoiceNumber}</strong> for <strong>{currency} {currencySymbol}{invoice.TotalAmount.ToString(decFmt)}</strong>.</p>
+                {fxInfoHtml}
+                <p style='color:#64748b;font-size:14px;'>Due Date: <strong>{invoice.DueDate?.ToString("dd MMM yyyy") ?? "Upon Receipt"}</strong> &bull; Outstanding Balance: <strong>{currency} {currencySymbol}{invoice.BalanceAmount.ToString(decFmt)}</strong></p>{payOnlineSection}
                 {helpCardHtml}
                 <hr style='border:none;border-top:1px solid #e2e8f0;margin:24px 0;'/>
                 <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong><br/>{supportEmail}</p>
@@ -575,7 +583,14 @@ public class NotificationService : INotificationService
         var helpEmailLink = HelpAndContactEmailHelper.GetMailtoLink(supportEmail, companyName, "Quotation", quotation.QuoteNumber);
         var helpPhoneLink = HelpAndContactEmailHelper.GetTelLink(supportPhone);
         var helpCardHtml = HelpAndContactEmailHelper.BuildHelpAndContactHtml(companyName, supportEmail, supportPhone, companyAddress, "Quotation", quotation.QuoteNumber);
-        const string currency = "INR";
+        var currency = !string.IsNullOrWhiteSpace(quotation.CurrencyCode)
+            ? quotation.CurrencyCode.Trim().ToUpperInvariant()
+            : (!string.IsNullOrWhiteSpace(quotation.Customer.Currency) ? quotation.Customer.Currency.Trim().ToUpperInvariant() : "INR");
+        var currencySymbol = CurrencyCatalog.GetSymbol(currency);
+        var baseCurrency = !string.IsNullOrWhiteSpace(quotation.BaseCurrencyCode) ? quotation.BaseCurrencyCode.Trim().ToUpperInvariant() : "INR";
+        var fxRowHtml = !string.Equals(baseCurrency, currency, StringComparison.OrdinalIgnoreCase) && quotation.ExchangeRate > 0m
+            ? $"<tr><td style='padding:9px 14px;color:#64748b;border-top:1px solid #f1f5f9;'>Exchange Rate</td><td style='padding:9px 14px;text-align:right;color:#334155;border-top:1px solid #f1f5f9;'>1 {baseCurrency} = {quotation.ExchangeRate:0.######} {currency}</td></tr>"
+            : string.Empty;
 
         var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -588,10 +603,13 @@ public class NotificationService : INotificationService
             ["HelpEmailLink"] = helpEmailLink,
             ["HelpPhoneLink"] = helpPhoneLink,
             ["Currency"] = currency,
+            ["CurrencySymbol"] = currencySymbol,
+            ["BaseCurrencyCode"] = baseCurrency,
+            ["ExchangeRate"] = quotation.ExchangeRate.ToString("0.######"),
             ["QuotationNumber"] = quotation.QuoteNumber,
             ["QuotationDate"] = quotation.QuotationDate.ToString("dd MMM yyyy"),
             ["ExpiryDate"] = quotation.ValidUntil.ToString("dd MMM yyyy"),
-            ["TotalAmount"] = quotation.TotalAmount.ToString("N2")
+            ["TotalAmount"] = quotation.TotalAmount.ToString($"N{CurrencyCatalog.GetDecimalPlaces(currency)}")
         };
 
         var actionToken = !string.IsNullOrWhiteSpace(publicActionToken)
@@ -618,8 +636,8 @@ public class NotificationService : INotificationService
                 <p style='color:#334155;font-size:14px;margin:0 0 16px;'>Hello <strong>{quotation.Customer.Name}</strong>,<br/>Thank you for choosing us. Please find our formal quotation details below:</p>
                 <table style='width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;margin:16px 0 24px;'>
                     <tr><td style='padding:9px 14px;color:#64748b;'>Quotation Number</td><td style='padding:9px 14px;text-align:right;font-weight:600;color:#0f172a;'>{quotation.QuoteNumber}</td></tr>
-                    <tr><td style='padding:9px 14px;color:#64748b;border-top:1px solid #f1f5f9;'>Valid Until</td><td style='padding:9px 14px;text-align:right;color:#334155;border-top:1px solid #f1f5f9;'>{quotation.ValidUntil:dd MMM yyyy}</td></tr>
-                    <tr style='border-top:1px solid #e2e8f0;background:#f1f5f9;'><td style='padding:11px 14px;font-weight:600;color:#0f172a;font-size:14px;'>Total Amount</td><td style='padding:11px 14px;text-align:right;font-weight:700;color:#0f172a;font-size:15px;'>{currency} {quotation.TotalAmount:N2}</td></tr>
+                    <tr><td style='padding:9px 14px;color:#64748b;border-top:1px solid #f1f5f9;'>Valid Until</td><td style='padding:9px 14px;text-align:right;color:#334155;border-top:1px solid #f1f5f9;'>{quotation.ValidUntil:dd MMM yyyy}</td></tr>{fxRowHtml}
+                    <tr style='border-top:1px solid #e2e8f0;background:#f1f5f9;'><td style='padding:11px 14px;font-weight:600;color:#0f172a;font-size:14px;'>Total Amount</td><td style='padding:11px 14px;text-align:right;font-weight:700;color:#0f172a;font-size:15px;'>{currency} {currencySymbol}{quotation.TotalAmount.ToString($"N{CurrencyCatalog.GetDecimalPlaces(currency)}")}</td></tr>
                 </table>
                 <div style='margin:20px 0;text-align:center;'>
                     <p style='font-size:13px;color:#64748b;margin:0 0 12px;'>Please select your response:</p>

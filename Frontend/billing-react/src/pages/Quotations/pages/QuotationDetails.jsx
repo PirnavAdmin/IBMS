@@ -28,8 +28,8 @@ import { Link } from 'react-router-dom';
 import { displayDate } from '../../../utils/localDate';
 import { formatQuotationTimestamp } from '../utils/quotationDates';
 import { apiClient } from 'billing-api-client/apiClient.js';
-import { hasPermission } from '../../../utils/permissionUtils';
-import { currency, lineTotals, quotationTotals } from '../utils/quotationCalculations';
+import { hasPermission, isCustomerPortalRole } from '../../../utils/permissionUtils';
+import { currency, currencyDecimals, currencySymbol, lineTotals, quotationTotals } from '../utils/quotationCalculations';
 import { QuotationStatusBadge } from '../components/QuotationStatusBadge';
 
 const wordsBelowHundred = value => {
@@ -114,6 +114,16 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   const currentStrokeRef = useRef(null);
   const signatureStorageKey = `quotation-signature-${quotation.id || quotation.quoteNumber}`;
   const customer = quotation.customer || {};
+  const quoteCurrency = quotation.currencyCode || quotation.currency || customer.currency || 'INR';
+  const baseCurrency = quotation.baseCurrencyCode || 'INR';
+  const quoteSymbol = typeof currencySymbol === 'function' ? currencySymbol(quoteCurrency) : (quoteCurrency === 'USD' ? '$' : quoteCurrency === 'EUR' ? '€' : quoteCurrency === 'GBP' ? '£' : '₹');
+  const isForeignCurrency = quoteCurrency !== baseCurrency && Number(quotation.exchangeRate) > 0;
+  const formatQuoteMoney = (val) => currency(val, quoteCurrency);
+  const quoteDecimals = typeof currencyDecimals === 'function' ? currencyDecimals(quoteCurrency) : (quoteCurrency === 'JPY' ? 0 : 2);
+  const formatQuoteAmount = (val) => new Intl.NumberFormat(quoteCurrency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: quoteDecimals,
+    maximumFractionDigits: quoteDecimals,
+  }).format(Number(val) || 0);
   const customerName = customer.name || quotation.customerName || '—';
   const calculatedTotals = quotationTotals(
     quotation.items || [],
@@ -327,12 +337,14 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     if (!invoiceRef.current) return;
     window.print();
   };
+  const isCustomer = isCustomerPortalRole();
   const actions = <div className="quote-header-actions">
     <button className="quote-btn secondary" aria-pressed={preview} onClick={() => setPreview(value => !value)}>{preview ? <><ArrowBack /> Back to details</> : <><VisibilityOutlined /> View quotation</>}</button>
-    {quotation.status === 'Draft' && canEditQuotes && <><button className="quote-btn secondary" onClick={() => onEdit(quotation)}>Edit</button><button className="quote-btn primary" onClick={() => onAction('send', quotation)}>Send</button></>}
-    {quotation.status === 'Sent' && canApproveQuotes && <button className="quote-btn primary" onClick={() => onAction('approve', quotation)}>Approve</button>}
-    {quotation.status === 'Approved' && <button className="quote-btn primary" onClick={() => onAction('convert', quotation)}>Convert to Invoice</button>}
-    {['Draft', 'Sent', 'Approved'].includes(quotation.status) && <button className="quote-btn danger" onClick={() => onAction('cancel', quotation)}>Cancel</button>}
+    {!isCustomer && quotation.status === 'Draft' && canEditQuotes && <><button className="quote-btn secondary" onClick={() => onEdit(quotation)}>Edit</button><button className="quote-btn primary" onClick={() => onAction('send', quotation)}>Send</button></>}
+    {isCustomer && quotation.status === 'Sent' && <><button className="quote-btn primary" onClick={() => onAction('customer-approve', quotation)}>Approve Quotation</button><button className="quote-btn danger" onClick={() => onAction('customer-decline', quotation)}>Decline Quotation</button></>}
+    {!isCustomer && quotation.status === 'Sent' && canApproveQuotes && <button className="quote-btn primary" onClick={() => onAction('approve', quotation)}>Approve</button>}
+    {!isCustomer && quotation.status === 'Approved' && <button className="quote-btn primary" onClick={() => onAction('convert', quotation)}>Convert to Invoice</button>}
+    {!isCustomer && ['Draft', 'Sent', 'Approved'].includes(quotation.status) && <button className="quote-btn danger" onClick={() => onAction('cancel', quotation)}>Cancel</button>}
   </div>;
 
   return <main className={`quotation-page quotation-details-page${preview ? ' is-preview' : ''}`}>
@@ -352,20 +364,22 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
           <div><dt><LinkOutlined aria-hidden="true" />Reference</dt><dd>{quotation.reference || 'Not provided'}</dd></div>
           <div><dt><CalendarTodayOutlined aria-hidden="true" />Quote date</dt><dd>{displayDate(quotation.quotationDate)}</dd></div>
           <div><dt><EventAvailableOutlined aria-hidden="true" />Valid until</dt><dd>{displayDate(quotation.validUntil)}</dd></div>
+          <div><dt><PaymentsOutlined aria-hidden="true" />Currency</dt><dd>{quoteCurrency}{isForeignCurrency ? ` (1 ${baseCurrency} = ${Number(quotation.exchangeRate).toFixed(6)} ${quoteCurrency})` : ''}</dd></div>
+          {quotation.customerDecisionReason && <div><dt><GavelOutlined aria-hidden="true" />Customer Decline Reason</dt><dd style={{ color: '#991B1B', fontWeight: 600 }}>{quotation.customerDecisionReason}</dd></div>}
           {quotation.status === 'Converted' && quotation.convertedInvoiceId != null && <div className="quote-converted-reference"><dt><ReceiptLongOutlined aria-hidden="true" />Invoice reference</dt><dd>{hasPermission('invoices.view') ? <Link to={`/invoices/${quotation.convertedInvoiceId}`}>Invoice #{quotation.convertedInvoiceId} <span aria-hidden="true">&#8599;</span></Link> : `Invoice #${quotation.convertedInvoiceId}`}</dd></div>}
         </dl>
       </section>
       <section className="quote-card quotation-financial-summary" aria-label="Financial summary">
-        <header className="quote-overview-heading"><span className="quote-overview-icon" aria-hidden="true"><ReceiptLongOutlined /></span><h2>Financial summary</h2></header>
-        <dl className="quote-financial-rows">{[['Subtotal', totals.subtotal], ['Discount', -totals.discountAmount], ['Taxable Amount', totals.taxableAmount], ['Tax', totals.taxAmount], ['Charges', totals.chargesAmount]].map(([label, value]) => { const Icon = { Subtotal: ReceiptLongOutlined, Discount: LocalOfferOutlined, 'Taxable Amount': DescriptionOutlined, Tax: PercentOutlined, Charges: PaymentsOutlined }[label]; return <div key={label}><dt><Icon aria-hidden="true" />{label}</dt><dd>{currency(value)}</dd></div>; })}</dl>
-        <div className="quote-grand-total"><span><AccountBalanceWalletOutlined aria-hidden="true" />Grand Total</span><strong>{currency(totals.totalAmount)}</strong></div>
+        <header className="quote-overview-heading"><span className="quote-overview-icon" aria-hidden="true"><ReceiptLongOutlined /></span><h2>Financial summary ({quoteCurrency})</h2></header>
+        <dl className="quote-financial-rows">{[['Subtotal', totals.subtotal, quotation.originalSubtotal], ['Discount', -totals.discountAmount, -quotation.originalDiscountAmount], ['Taxable Amount', totals.taxableAmount, Math.max(0, (quotation.originalSubtotal || 0) - (quotation.originalDiscountAmount || 0))], ['Tax', totals.taxAmount, quotation.originalTaxAmount], ['Charges', totals.chargesAmount, quotation.originalChargesAmount]].map(([label, value, origValue]) => { const Icon = { Subtotal: ReceiptLongOutlined, Discount: LocalOfferOutlined, 'Taxable Amount': DescriptionOutlined, Tax: PercentOutlined, Charges: PaymentsOutlined }[label]; return <div key={label}><dt><Icon aria-hidden="true" />{label}</dt><dd>{formatQuoteMoney(value)}{isForeignCurrency && Number.isFinite(Number(origValue)) ? <small style={{ display: 'block', color: '#64748b' }}>({currency(origValue, baseCurrency)})</small> : null}</dd></div>; })}</dl>
+        <div className="quote-grand-total"><span><AccountBalanceWalletOutlined aria-hidden="true" />Grand Total</span><strong>{formatQuoteMoney(totals.totalAmount)}{isForeignCurrency && Number(quotation.originalTotalAmount) > 0 ? <small style={{ display: 'block', fontSize: 12, fontWeight: 400, color: '#64748b' }}>Base ({baseCurrency}): {currency(quotation.originalTotalAmount, baseCurrency)}</small> : null}</strong></div>
       </section>
       <div className="quote-details-notes">
         <section className="quote-card quote-note-card"><h2><span className="quote-overview-icon" aria-hidden="true"><NotesOutlined /></span>Notes</h2><p>{quotation.notes || 'No notes added.'}</p></section>
         <section className="quote-card quote-note-card"><h2><span className="quote-overview-icon" aria-hidden="true"><GavelOutlined /></span>Terms &amp; Conditions</h2><p>{quotation.termsAndConditions || 'No terms added.'}</p></section>
       </div>
     </section>}
-    {tab === 'Items' && <section className="quote-card"><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Product</th><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Discount</th><th>Tax</th><th>Total</th></tr></thead><tbody>{quotation.items.map(item => <tr key={item.id}><td>{item.productName}</td><td>{item.description}</td><td>{item.quantity}</td><td>{currency(item.unitPrice)}</td><td>{currency(item.discountAmount)}</td><td>{item.taxType} {item.taxRate}% ({currency(item.taxAmount)})</td><td>{currency(item.totalAmount)}</td></tr>)}</tbody></table></div>{quotation.charges?.length > 0 && <div className="quote-item-charges"><h2>Additional charges</h2><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Charge</th><th>Type</th><th>Amount</th></tr></thead><tbody>{quotation.charges.map((charge, index) => { const amount = Number(charge.amount || 0); const total = charge.type === 'percentage' ? quotationTotals(quotation.items, quotation.invoiceDiscount, [charge]).chargesAmount : amount; return <tr key={charge.id || `${charge.name}-${index}`}><td>{charge.name || 'Additional charge'}</td><td>{charge.type === 'percentage' ? 'Percentage' : 'Fixed'}</td><td>{charge.type === 'percentage' ? `${amount}% (${currency(total)})` : currency(total)}</td></tr>; })}</tbody></table></div></div>}</section>}
+    {tab === 'Items' && <section className="quote-card"><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Product</th><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Discount</th><th>Tax</th><th>Total</th></tr></thead><tbody>{quotation.items.map(item => <tr key={item.id}><td>{item.productName}</td><td>{item.description}</td><td>{item.quantity}</td><td>{formatQuoteMoney(item.unitPrice)}</td><td>{formatQuoteMoney(item.discountAmount)}</td><td>{item.taxType} {item.taxRate}% ({formatQuoteMoney(item.taxAmount)})</td><td>{formatQuoteMoney(item.totalAmount)}</td></tr>)}</tbody></table></div>{quotation.charges?.length > 0 && <div className="quote-item-charges"><h2>Additional charges</h2><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Charge</th><th>Type</th><th>Amount</th></tr></thead><tbody>{quotation.charges.map((charge, index) => { const amount = Number(charge.amount || 0); const total = charge.type === 'percentage' ? quotationTotals(quotation.items, quotation.invoiceDiscount, [charge]).chargesAmount : amount; return <tr key={charge.id || `${charge.name}-${index}`}><td>{charge.name || 'Additional charge'}</td><td>{charge.type === 'percentage' ? 'Percentage' : 'Fixed'}</td><td>{charge.type === 'percentage' ? `${amount}% (${formatQuoteMoney(total)})` : formatQuoteMoney(total)}</td></tr>; })}</tbody></table></div></div>}</section>}
     {tab === 'Communication' && <section className="quote-card"><h2>Communication history</h2>{quotation.communications?.length ? <div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Date</th><th>Type</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent By</th><th>Message</th></tr></thead><tbody>{quotation.communications.map((entry, index) => <tr key={index}><td style={{ whiteSpace: 'nowrap' }}>{formatCommunicationDate(entry.date)}</td><td>{entry.type}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td><QuotationStatusBadge status={entry.status} /></td><td>{entry.sentBy}</td><td>{entry.message}</td></tr>)}</tbody></table></div> : <p className="quote-state">No communication has been sent yet.</p>}</section>}
     <article ref={invoiceRef} className="quotation-print-sheet invoice-design-sheet" aria-label="Quotation document">
       <header className="invoice-brand-header">
@@ -452,10 +466,10 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
               <th>No.</th>
               <th>Item Description</th>
               <th>Qty</th>
-              <th>Unit Price (₹)</th>
-              <th>Discount (₹)</th>
+              <th>{`Unit Price (${quoteSymbol})`}</th>
+              <th>{`Discount (${quoteSymbol})`}</th>
               <th>Tax (%)</th>
-              <th>Amount (₹)</th>
+              <th>{`Amount (${quoteSymbol})`}</th>
             </tr>
           </thead>
           <tbody>
@@ -463,12 +477,22 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
               const line = lineTotals(item);
               return <tr key={item.id || `${item.productName}-${index}`}>
                 <td>{index + 1}</td>
-                <td><strong>{item.productName || item.description || '—'}</strong>{item.description && item.description !== item.productName && <span className="invoice-item-description">{item.description}</span>}</td>
+                <td>
+                  <strong>{item.productName || item.description || '—'}</strong>
+                  {item.description && item.description !== item.productName && <span className="invoice-item-description">{item.description}</span>}
+                  {item.billingCycle && (
+                    <span className="invoice-item-description">
+                      {item.billingCycle === 'Custom'
+                        ? `Plan: Custom (${item.customDurationDays || 0} days)`
+                        : `Plan: ${item.billingCycle === 'HalfYearly' ? 'Half-Yearly' : item.billingCycle}`}
+                    </span>
+                  )}
+                </td>
                 <td>{item.quantity || 0}</td>
-                <td>{amount(item.unitPrice || 0)}</td>
-                <td>{amount(line.discount)}</td>
+                <td>{formatQuoteAmount(item.unitPrice || 0)}</td>
+                <td>{formatQuoteAmount(line.discount)}</td>
                 <td>{item.taxRate != null ? `${item.taxRate}%` : '—'}</td>
-                <td>{amount(line.total)}</td>
+                <td>{formatQuoteAmount(line.total)}</td>
               </tr>;
             })}
           </tbody>
@@ -477,22 +501,23 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
 
       <div className="invoice-total-row">
         <div className="invoice-summary-box">
-          <div className="invoice-summary-row"><span>Sub Total</span><strong>{currency(totals.subtotal)}</strong></div>
-          <div className="invoice-summary-row"><span>Total Discount</span><strong>{currency(totals.discountAmount)}</strong></div>
-          <div className="invoice-summary-row"><span>Taxable Amount</span><strong>{currency(totals.taxableAmount)}</strong></div>
-          {[...taxGroups].map(([label, amount]) => <div className="invoice-summary-row" key={label}><span>{label}</span><strong>{currency(amount)}</strong></div>)}
-          {!taxGroups.size && totals.taxAmount > 0 && <div className="invoice-summary-row"><span>Tax</span><strong>{currency(totals.taxAmount)}</strong></div>}
+          <div className="invoice-summary-row"><span>Sub Total</span><strong>{formatQuoteMoney(totals.subtotal)}</strong></div>
+          <div className="invoice-summary-row"><span>Total Discount</span><strong>{formatQuoteMoney(totals.discountAmount)}</strong></div>
+          <div className="invoice-summary-row"><span>Taxable Amount</span><strong>{formatQuoteMoney(totals.taxableAmount)}</strong></div>
+          {[...taxGroups].map(([label, amount]) => <div className="invoice-summary-row" key={label}><span>{label}</span><strong>{formatQuoteMoney(amount)}</strong></div>)}
+          {!taxGroups.size && totals.taxAmount > 0 && <div className="invoice-summary-row"><span>Tax</span><strong>{formatQuoteMoney(totals.taxAmount)}</strong></div>}
           {(quotation.charges || []).map((charge, index) => {
             const chargeAmount = charge.type === 'percentage'
               ? quotationTotals(quotation.items || [], quotation.invoiceDiscount, [charge]).chargesAmount
               : Number(charge.amount || 0);
             return <div className="invoice-summary-row" key={charge.id || `${charge.name}-${index}`}>
-              <span>{charge.name || 'Additional charge'}</span><strong>{currency(chargeAmount)}</strong>
+              <span>{charge.name || 'Additional charge'}</span><strong>{formatQuoteMoney(chargeAmount)}</strong>
             </div>;
           })}
-          {!quotation.charges?.length && totals.chargesAmount > 0 && <div className="invoice-summary-row"><span>Additional Charges</span><strong>{currency(totals.chargesAmount)}</strong></div>}
-          <div className="invoice-grand-total"><span>Total Payable</span><strong>{currency(totals.totalAmount)}</strong></div>
-          <div className="invoice-amount-words"><strong>Amount in Words :</strong><span>{amountInWords(totals.totalAmount)}</span></div>
+          {!quotation.charges?.length && totals.chargesAmount > 0 && <div className="invoice-summary-row"><span>Additional Charges</span><strong>{formatQuoteMoney(totals.chargesAmount)}</strong></div>}
+          <div className="invoice-grand-total"><span>Total Payable ({quoteCurrency})</span><strong>{formatQuoteMoney(totals.totalAmount)}</strong></div>
+          {isForeignCurrency && <div className="invoice-summary-row"><span>Exchange Rate</span><strong>1 {baseCurrency} = {Number(quotation.exchangeRate).toFixed(6)} {quoteCurrency}</strong></div>}
+          <div className="invoice-amount-words"><strong>Amount in Words :</strong><span>{quoteCurrency === 'INR' ? amountInWords(totals.totalAmount) : `${quoteCurrency} ${formatQuoteAmount(totals.totalAmount)}`}</span></div>
         </div>
       </div>
 

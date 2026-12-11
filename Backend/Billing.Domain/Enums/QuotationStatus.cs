@@ -6,5 +6,6 @@ public enum QuotationStatus
     Sent = 2,
     Approved = 3,
     Cancelled = 4,
-    Converted = 5
+    Converted = 5,
+    Declined = 6
 }

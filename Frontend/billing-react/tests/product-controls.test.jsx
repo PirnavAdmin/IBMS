@@ -118,7 +118,7 @@ for (const mode of ['create', 'edit']) for (const type of ['Product', 'Service']
       await act(async () => Simulate.submit(host.querySelector('form'))); await flush();
       assert.equal(submissions.at(-1).currency, 'JPY');
       assert.equal(submissions.at(-1).taxCategory, 'GST 6.25%');
-      assert.ok(host.textContent.includes('Unit Price (¥)'));
+      assert.ok(host.textContent.includes(type === 'Service' ? 'Monthly Price (¥)' : 'Unit Price (¥)'));
 
       await input(tax, 'GST'); await choose('GST 18%');
       await act(async () => Simulate.submit(host.querySelector('form'))); await flush();
@@ -260,5 +260,93 @@ test('ProductForm populates configured percentage discount rules and limit guida
     await act(async () => Simulate.change(ruleSelect, { target: { value: '7' } })); await flush();
     assert.equal(host.querySelector('#productCustomDiscount').value, '10');
     assert.match(host.querySelector('#product-discount-note').textContent, /Configured discount limit: 15%/);
+  } finally { await act(async () => root.unmount()); host.remove(); cache.clear(); }
+});
+
+test('ProductForm renders Service Pricing & Plans for Service without Custom, validates non-negative prices, saves and reloads plans', async () => {
+  const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false } } });
+  cache.setQueryData(['categories', 'list'], [{ id: 1, name: 'Cloud Services', status: 'Active' }]);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const submissions = [];
+  try {
+    // 1. Create Service: verify Service Pricing & Plans replaces Unit/Unit Price and no Custom plan field exists
+    await act(async () => root.render(
+      <QueryClientProvider client={cache}>
+        <ProductForm mode="create" initialValues={{ productCode: 'SRV-1', type: 'Service', categoryId: 1, name: 'Managed Hosting', currency: 'INR', taxCategory: 'GST 18%' }} onSubmit={value => submissions.push(value)} />
+      </QueryClientProvider>
+    ));
+    await flush();
+
+    assert.ok(host.textContent.includes('Service Pricing & Plans'));
+    assert.equal(host.querySelector('#productUnit'), null);
+    assert.equal(host.querySelector('#productPrice'), null);
+    for (const id of ['service-weeklyPrice', 'service-monthlyPrice', 'service-quarterlyPrice', 'service-halfYearlyPrice', 'service-yearlyPrice']) {
+      assert.ok(host.querySelector(`#${id}`), `Expected #${id} in Service Pricing & Plans`);
+    }
+    assert.ok(host.querySelector('#productCurrency'));
+    assert.ok(host.querySelector('#productTaxCategory'));
+    assert.doesNotMatch(host.textContent, /Custom Duration|Custom Plan Price/);
+
+    const setNativeVal = async (el, val) => {
+      const setter = Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      await act(async () => {
+        Simulate.change(el, { target: el });
+        Simulate.blur(el);
+      });
+      await flush();
+    };
+
+    // Negative price validation error
+    await setNativeVal(host.querySelector('#service-monthlyPrice'), '-50');
+    assert.match(host.textContent, /Monthly price cannot be negative/);
+
+    // Valid values with zero/empty unoffered plans
+    await setNativeVal(host.querySelector('#service-weeklyPrice'), '500');
+    await setNativeVal(host.querySelector('#service-monthlyPrice'), '1800');
+    await setNativeVal(host.querySelector('#service-quarterlyPrice'), '0');
+    await setNativeVal(host.querySelector('#service-yearlyPrice'), '18000');
+    await act(async () => Simulate.submit(host.querySelector('form'))); await flush();
+
+    const submitted = submissions.at(-1);
+    assert.ok(submitted, 'Expected valid Service form to submit');
+    assert.equal(submitted.type, 'Service');
+    assert.equal(submitted.weeklyPrice, 500);
+    assert.equal(submitted.monthlyPrice, 1800);
+    assert.equal(submitted.quarterlyPrice, 0);
+    assert.equal(submitted.halfYearlyPrice, null);
+    assert.equal(submitted.yearlyPrice, 18000);
+    assert.equal(submitted.pricingPlans.length, 4);
+
+    // 2. Edit Service: saved plans populate cleanly
+    await act(async () => root.render(
+      <QueryClientProvider client={cache}>
+        <ProductForm
+          mode="edit"
+          initialValues={{
+            id: 42,
+            productCode: 'SRV-42',
+            name: 'Managed Hosting',
+            type: 'Service',
+            categoryId: 1,
+            currency: 'USD',
+            taxCategory: 'GST 18%',
+            pricingPlans: [
+              { id: 1, billingCycle: 'Weekly', price: 25, currencyCode: 'USD', status: 'Active' },
+              { id: 2, billingCycle: 'Monthly', price: 90, currencyCode: 'USD', status: 'Active' },
+              { id: 3, billingCycle: 'HalfYearly', price: 480, currencyCode: 'USD', status: 'Active' },
+            ],
+          }}
+          onSubmit={() => {}}
+        />
+      </QueryClientProvider>
+    ));
+    await flush();
+    assert.equal(host.querySelector('#service-weeklyPrice').value, '25');
+    assert.equal(host.querySelector('#service-monthlyPrice').value, '90');
+    assert.equal(host.querySelector('#service-quarterlyPrice').value, '');
+    assert.equal(host.querySelector('#service-halfYearlyPrice').value, '480');
+    assert.equal(host.querySelector('#service-yearlyPrice').value, '');
   } finally { await act(async () => root.unmount()); host.remove(); cache.clear(); }
 });

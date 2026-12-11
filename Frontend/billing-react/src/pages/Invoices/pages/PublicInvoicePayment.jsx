@@ -14,6 +14,7 @@ import {
 import axios from 'axios';
 import { InvoiceBillingLogo } from '../../../components/InvoiceBillingLogo';
 import { INDIAN_NETBANKING_BANKS, filterIndianBankOptions } from '../../../constants/indianBanks';
+import { formatCurrencyValue } from '../../../services/currencyService';
 
 const checkoutInputSx = (readOnlyBg = false) => ({
   '& .MuiOutlinedInput-root': {
@@ -33,6 +34,16 @@ const gatewayClient = axios.create({
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true'
   }
+});
+
+gatewayClient.interceptors.request.use((config) => {
+  try {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('billing_auth_token') : null;
+    if (token && config.headers && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {}
+  return config;
 });
 
 // Detect Card Brand for display
@@ -165,8 +176,11 @@ export function PublicInvoicePayment() {
   const getEffectivePayableAmount = () => {
     if (!order) return 0;
     if (!isPartialAllowed) return order.balanceAmount ?? order.amount ?? 0;
+    const minReq = Number(order.effectiveMinimumPaymentAmount || 0);
     const rawVal = parseFloat(payAmount);
-    return !isNaN(rawVal) && rawVal > 0 ? Math.min(rawVal, order.balanceAmount) : order.balanceAmount;
+    if (isNaN(rawVal) || rawVal <= 0) return order.balanceAmount;
+    const clampedMax = Math.min(rawVal, order.balanceAmount);
+    return minReq > 0 ? Math.max(clampedMax, minReq) : clampedMax;
   };
 
   const getApiUrl = () => {
@@ -182,7 +196,7 @@ export function PublicInvoicePayment() {
       invoiceId: parseInt(id, 10),
       tenantId: parseInt(tenantId, 10),
       amount: (!isForcedFullOnly && customAmount !== null) ? Number(customAmount) : undefined,
-      currency: 'INR',
+      ...(order?.currency ? { currency: order.currency } : {}),
       gateway: 'Razorpay',
       skipGatewayOrderCreation
     };
@@ -204,6 +218,10 @@ export function PublicInvoicePayment() {
       const data = await createGatewayOrderRequest(customAmount, skipGatewayOrderCreation);
       if (data) {
         setOrder(data);
+        const orderCurrency = String(data.currency || 'INR').toUpperCase();
+        if (orderCurrency !== 'INR' || data.upiSupported === false) {
+          setTab(prev => (prev === 0 || (prev === 2 && data.netBankingEnabled === false) ? 1 : prev));
+        }
         if (initialPaidRef.current === null) {
           initialPaidRef.current = data.paidAmount ?? 0;
           initialBalanceRef.current = data.balanceAmount ?? 0;
@@ -748,8 +766,16 @@ export function PublicInvoicePayment() {
   }
 
   const rawInput = parseFloat(payAmount);
+  const effectiveMinPayment = isPartialAllowed ? Number(order?.effectiveMinimumPaymentAmount || 0) : 0;
   const isCapped = !isNaN(rawInput) && rawInput > (order?.balanceAmount ?? 0);
-  const currentPayable = !isPartialAllowed ? (order?.balanceAmount ?? order?.amount ?? 0) : (isCapped ? order.balanceAmount : (!isNaN(rawInput) && rawInput > 0 ? rawInput : order?.amount ?? 0));
+  const isBelowMin = isPartialAllowed && effectiveMinPayment > 0 && !isNaN(rawInput) && rawInput > 0 && rawInput < effectiveMinPayment;
+  const currentPayable = !isPartialAllowed
+    ? (order?.balanceAmount ?? order?.amount ?? 0)
+    : (isCapped
+      ? order.balanceAmount
+      : (isBelowMin
+        ? effectiveMinPayment
+        : (!isNaN(rawInput) && rawInput > 0 ? rawInput : order?.amount ?? 0)));
 
   return (
     <Box sx={{
@@ -816,13 +842,13 @@ export function PublicInvoicePayment() {
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="body2" sx={{ color: '#7E6B5C', fontWeight: 600 }}>Amount Paid Now:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: '#16A34A' }}>
-                      ₹{Number(paymentSuccess.paidAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(paymentSuccess.paidAmount, order?.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="body2" sx={{ color: '#7E6B5C', fontWeight: 600 }}>Remaining Balance Due:</Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: paymentSuccess.remainingBalance > 0 ? '#65442E' : '#35271F' }}>
-                      ₹{Number(paymentSuccess.remainingBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(paymentSuccess.remainingBalance, order?.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -973,25 +999,25 @@ export function PublicInvoicePayment() {
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Total Amount</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 750, color: '#35271F' }}>
-                      ₹{Number(order.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(order.totalAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#15803D', fontWeight: 700 }}>Recently Paid</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 800, color: '#16A34A' }}>
-                      ₹{Number(order.lastPaidAmount ?? order.paidAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(order.lastPaidAmount ?? order.paidAmount ?? 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Total Paid</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 750, color: '#16A34A' }}>
-                      ₹{Number(order.paidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(order.paidAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Balance Due</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 800, color: '#65442E' }}>
-                      ₹{Number(order.balanceAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                 </Box>
@@ -1009,19 +1035,19 @@ export function PublicInvoicePayment() {
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Total Amount</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 750, color: '#35271F' }}>
-                      ₹{order.totalAmount?.toLocaleString('en-IN')}
+                      {formatCurrencyValue(order.totalAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Total Paid</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 750, color: '#16A34A' }}>
-                      ₹{order.paidAmount?.toLocaleString('en-IN')}
+                      {formatCurrencyValue(order.paidAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography sx={{ fontSize: '0.72rem', color: '#7E6B5C', fontWeight: 600 }}>Balance Due</Typography>
                     <Typography sx={{ fontSize: '0.95rem', fontWeight: 800, color: '#65442E' }}>
-                      ₹{order.balanceAmount?.toLocaleString('en-IN')}
+                      {formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}
                     </Typography>
                   </Box>
                 </Box>
@@ -1032,31 +1058,46 @@ export function PublicInvoicePayment() {
               {/* Editable Payment Amount Section */}
               <Box sx={{ mb: 3 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 750, color: '#35271F', mb: 0.5 }}>
-                  {isPartialAllowed ? 'Enter Amount to Pay (INR)' : 'Amount to Pay (INR)'}
+                  {isPartialAllowed ? `Enter Amount to Pay (${order.currency || 'INR'})` : `Amount to Pay (${order.currency || 'INR'})`}
                 </Typography>
                 <Typography variant="caption" sx={{ color: '#7E6B5C', display: 'block', mb: 1.5 }}>
                   {isPartialAllowed
-                    ? `You can pay the full amount or any partial amount up to ₹${order.balanceAmount?.toLocaleString('en-IN')}.`
-                    : `Full payment of ₹${order.balanceAmount?.toLocaleString('en-IN')} is required for this invoice.`}
+                    ? (effectiveMinPayment > 0
+                      ? `Enter an amount between ${formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')} and ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}.`
+                      : `You can pay the full amount or any partial amount up to ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}.`)
+                    : `Full payment of ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')} is required for this invoice.`}
                 </Typography>
 
                 <TextField
                   fullWidth
                   size="small"
                   type="number"
-                  placeholder="Amount to pay (INR)"
-                  inputProps={{ min: 1, max: order.balanceAmount, step: 0.01, "aria-label": "Amount to pay (INR)" }}
+                  placeholder={`Amount to pay (${order.currency || 'INR'})`}
+                  inputProps={{ min: effectiveMinPayment > 0 ? effectiveMinPayment : 1, max: order.balanceAmount, step: 0.01, "aria-label": `Amount to pay (${order.currency || 'INR'})` }}
                   value={isPartialAllowed ? payAmount : (order.balanceAmount || order.amount)}
                   onChange={(e) => {
                     if (isPartialAllowed) setPayAmount(e.target.value);
                   }}
                   disabled={!isPartialAllowed}
+                  error={isBelowMin}
                   InputProps={{
                     readOnly: !isPartialAllowed,
                   }}
-                  helperText={!isPartialAllowed ? "Full payment required. Partial payment is disabled for this invoice." : undefined}
+                  helperText={
+                    !isPartialAllowed
+                      ? "Full payment required. Partial payment is disabled for this invoice."
+                      : (isBelowMin
+                        ? `Minimum payment allowed is ${formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')}.`
+                        : undefined)
+                  }
                   sx={checkoutInputSx(!isPartialAllowed)}
                 />
+
+                {isBelowMin && isPartialAllowed && (
+                  <Alert severity="warning" sx={{ mt: 1, py: 0.5, borderRadius: 2 }}>
+                    Minimum allowed payment is <strong>{formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')}</strong>. Checkout will enforce at least the minimum payment.
+                  </Alert>
+                )}
 
                 {isCapped && isPartialAllowed && (
                   <Alert severity="info" sx={{ mt: 1, py: 0.5, borderRadius: 2, bgcolor: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
@@ -1068,7 +1109,7 @@ export function PublicInvoicePayment() {
                   <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                     <Chip
                       size="small"
-                      label={`Pay Full (₹${order.balanceAmount})`}
+                      label={`Pay Full (${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')})`}
                       onClick={() => setPayAmount(order.balanceAmount.toString())}
                       clickable
                       sx={{
@@ -1082,7 +1123,7 @@ export function PublicInvoicePayment() {
                     {order.balanceAmount > 100 && (
                       <Chip
                         size="small"
-                        label={`Pay 50% (₹${Math.round(order.balanceAmount / 2)})`}
+                        label={`Pay 50% (${formatCurrencyValue(Math.round((order.balanceAmount || 0) / 2), order.currency || 'INR')})`}
                         onClick={() => setPayAmount(Math.round(order.balanceAmount / 2).toString())}
                         clickable
                         sx={{
@@ -1126,10 +1167,12 @@ export function PublicInvoicePayment() {
                     }
                   }}
                 >
-                  <Tab icon={<QrCode2Outlined />} label="Scan UPI QR" iconPosition="start" />
-                  <Tab icon={<CreditCardOutlined />} label="Credit / Debit Card" iconPosition="start" />
+                  {(order.currency === 'INR' && order.upiSupported !== false) && (
+                    <Tab value={0} icon={<QrCode2Outlined />} label="Scan UPI QR" iconPosition="start" />
+                  )}
+                  <Tab value={1} icon={<CreditCardOutlined />} label="Credit / Debit Card" iconPosition="start" />
                   {order.netBankingEnabled !== false && (
-                    <Tab icon={<AccountBalanceOutlined />} label="Internet Banking" iconPosition="start" />
+                    <Tab value={2} icon={<AccountBalanceOutlined />} label="Internet Banking" iconPosition="start" />
                   )}
                 </Tabs>
               </Box>
@@ -1659,8 +1702,8 @@ export function PublicInvoicePayment() {
                       <Box sx={{ mb: 2, p: 1.5, bgcolor: isFull ? '#DCFCE7' : '#FEF3C7', borderRadius: 2, border: isFull ? '1px solid #86EFAC' : '1px solid #FCD34D' }}>
                         <Typography variant="caption" sx={{ fontWeight: 750, color: isFull ? '#166534' : '#92400E', display: 'block' }}>
                           {isFull
-                            ? `✓ Full Settlement: Invoice will be marked as FULLY PAID (Remaining Due: ₹0.00)`
-                            : `ℹ Partial Settlement: ₹${Number(currentPayable).toFixed(2)} will be paid (Remaining Due: ₹${rem.toFixed(2)})`}
+                            ? `✓ Full Settlement: Invoice will be marked as FULLY PAID (Remaining Due: ${formatCurrencyValue(0, order?.currency || 'INR')})`
+                            : `ℹ Partial Settlement: ${formatCurrencyValue(currentPayable, order?.currency || 'INR')} will be paid (Remaining Due: ${formatCurrencyValue(rem, order?.currency || 'INR')})`}
                         </Typography>
                       </Box>
                     );
@@ -1695,8 +1738,8 @@ export function PublicInvoicePayment() {
                     {processing
                       ? 'Authorizing Card Payment...'
                       : !showTestTools
-                        ? `Pay ₹${Number(currentPayable).toFixed(2)} Securely via Razorpay`
-                        : `Pay ₹${Number(currentPayable).toFixed(2)} via Card`}
+                        ? `Pay ${formatCurrencyValue(currentPayable, order?.currency || 'INR')} Securely via Razorpay`
+                        : `Pay ${formatCurrencyValue(currentPayable, order?.currency || 'INR')} via Card`}
                   </Button>
 
                   {showTestTools && hasRealRazorpay && (

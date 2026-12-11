@@ -162,7 +162,9 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<ISmtpSecurityValidator, SmtpSecurityValidator>();
 builder.Services.AddScoped<ITenantEmailSettingService, TenantEmailSettingService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
+builder.Services.AddScoped<ICustomerInvitationService, CustomerInvitationService>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IPurchaseRequestService, PurchaseRequestService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IDiscountService, DiscountService>();
 builder.Services.AddScoped<IDiscountSettingService, DiscountSettingService>();
@@ -173,6 +175,8 @@ builder.Services.AddScoped<IChargeSettingService, ChargeSettingService>();
 builder.Services.AddScoped<IChargeCalculationService, ChargeCalculationService>();
 builder.Services.AddScoped<INumberingSettingService, NumberingSettingService>();
 builder.Services.AddScoped<ICountrySettingService, CountrySettingService>();
+builder.Services.AddHttpClient<IExchangeRateProvider, ConfigurableExchangeRateProvider>();
+builder.Services.AddScoped<ICurrencyService, CurrencyService>();
 builder.Services.AddScoped<IReminderSettingService, ReminderSettingService>();
 builder.Services.AddScoped<INumberGenerationService, NumberGenerationService>();
 builder.Services.AddScoped<IFinancialCalculationEngine, FinancialCalculationEngine>();
@@ -246,6 +250,8 @@ builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 builder.Services.AddScoped<ITenantRepository, TenantRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IPurchaseRequestRepository, PurchaseRequestRepository>();
+builder.Services.AddScoped<ICustomerInvitationRepository, CustomerInvitationRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IDiscountRuleRepository, DiscountRuleRepository>();
 builder.Services.AddScoped<IDiscountSettingRepository, DiscountSettingRepository>();
@@ -254,6 +260,7 @@ builder.Services.AddScoped<ITaxRepository, TaxRepository>();
 builder.Services.AddScoped<IChargeRepository, ChargeRepository>();
 builder.Services.AddScoped<INumberingRepository, NumberingRepository>();
 builder.Services.AddScoped<ICountrySettingRepository, CountrySettingRepository>();
+builder.Services.AddScoped<IExchangeRateRepository, ExchangeRateRepository>();
 builder.Services.AddScoped<IReminderSettingRepository, ReminderSettingRepository>();
 builder.Services.AddScoped<ITenantEmailSettingRepository, TenantEmailSettingRepository>();
 builder.Services.AddScoped<IQuotationRepository, QuotationRepository>();
@@ -675,18 +682,27 @@ app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 if (frontendFileProvider != null)
 {
-    app.MapGet("/pay/{**slug}", async context =>
+    var spaIndexPath = Path.Combine(frontendDistPath, "index.html");
+    async Task ServeSpaIndexAsync(HttpContext context)
     {
-        var indexPath = Path.Combine(frontendDistPath, "index.html");
-        if (File.Exists(indexPath))
+        if (File.Exists(spaIndexPath))
         {
             context.Response.ContentType = "text/html; charset=utf-8";
-            await context.Response.SendFileAsync(indexPath);
+            await context.Response.SendFileAsync(spaIndexPath);
             return;
         }
 
         context.Response.StatusCode = StatusCodes.Status404NotFound;
-    }).AllowAnonymous().ExcludeFromDescription();
+    }
+
+    app.MapGet("/pay/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/accept-invitation/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/login", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/register", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/forgot-password", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/verify-otp", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/reset-password", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/portal/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
 }
 
 // ============================================================

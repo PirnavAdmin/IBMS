@@ -18,6 +18,8 @@ import {
   isDuplicatePhoneNumber,
 } from '../validation/customerValidation';
 import { useRegionalSettings } from '../../../services/regionalSettingsService';
+import { currencyService } from '../../../services/currencyService';
+import { CURRENCY_OPTIONS, isCurrencyEnabled } from '../../../utils/currencies';
 import PersonOutline from '@mui/icons-material/PersonOutline';
 import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import BusinessOutlined from '@mui/icons-material/BusinessOutlined';
@@ -260,6 +262,20 @@ export const CustomerForm = ({
   // Sequential code auto-generation for create mode (CUST-001, CUST-002, etc.)
   useEffect(() => {
     let isMounted = true;
+    if (mode === 'create' && !getValues('currency')) {
+      currencyService
+        .getCompanySettings()
+        .then((cfg) => {
+          if (isMounted && !getValues('currency')) {
+            setValue('currency', cfg?.baseCurrencyCode || 'INR', { shouldValidate: true, shouldDirty: false });
+          }
+        })
+        .catch(() => {
+          if (isMounted && !getValues('currency')) {
+            setValue('currency', 'INR', { shouldValidate: true, shouldDirty: false });
+          }
+        });
+    }
     if (mode === 'create') {
       const activeCode = getValues('customerCode');
       if (!initialValues?.customerCode && (!activeCode || activeCode.trim() === '')) {
@@ -362,6 +378,34 @@ export const CustomerForm = ({
   // Derive options based on countries selected in Settings:
   // "For which countries I have selected, those countries should be visible."
   const activeCountriesList = selectedCountries.length > 0 ? selectedCountries : availableCountries;
+
+  // Currency options (regional selections prioritized, followed by all supported international currencies)
+  const activeCurrenciesList = [];
+  const seenCurrencies = new Set();
+  for (const c of activeCountriesList) {
+    if (c.currency && isCurrencyEnabled(c.currency) && !seenCurrencies.has(c.currency)) {
+      seenCurrencies.add(c.currency);
+      activeCurrenciesList.push({
+        value: c.currency,
+        label: `${c.currency} (${c.currencySymbol || c.currency})`,
+        searchText: `${c.currency} ${c.name} ${c.currencySymbol || ''}`,
+      });
+    }
+  }
+  for (const opt of CURRENCY_OPTIONS) {
+    if (isCurrencyEnabled(opt.value) && !seenCurrencies.has(opt.value)) {
+      seenCurrencies.add(opt.value);
+      activeCurrenciesList.push(opt);
+    }
+  }
+  const activeFormCurrency = watch('currency');
+  const hasActiveCurrency = !activeFormCurrency || activeCurrenciesList.some((c) => c.value === activeFormCurrency);
+  const currencyOptions = [
+    { value: '', label: 'Select Currency' },
+    ...activeCurrenciesList,
+    ...(!hasActiveCurrency && activeFormCurrency ? [{ value: activeFormCurrency, label: activeFormCurrency }] : []),
+  ];
+
   const activeFormCountry = watch('billingAddress.country') || '';
   const isIndiaCustomer = activeFormCountry.trim().toLowerCase() === 'india';
   const { label: countryIdLabel, placeholder: countryIdPlaceholder } = countryIdentityField(activeFormCountry);
@@ -899,8 +943,22 @@ export const CustomerForm = ({
                     )}
                   </div>
                   <div className="cust-field">
-                    <label htmlFor="customer-currency">Currency</label>
-                    <input id="customer-currency" value={watch('currency') || 'Select a country first'} readOnly aria-label="Currency, based on selected country" />
+                    <label htmlFor="customer-currency">Preferred Currency <span className="cust-required">*</span></label>
+                    <CustomerSelectField
+                      control={control}
+                      name="currency"
+                      id="customer-currency"
+                      ariaLabel="Preferred Currency"
+                      searchable
+                      required
+                      invalid={Boolean(errors.currency)}
+                      options={currencyOptions}
+                    />
+                    {errors.currency && (
+                      <span className="cust-field-error" role="alert">
+                        {errors.currency.message}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}

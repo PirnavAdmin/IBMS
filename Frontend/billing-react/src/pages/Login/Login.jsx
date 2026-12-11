@@ -960,6 +960,19 @@ export const Login = () => {
             </Alert>
           )}
 
+          {authStep === 'login' && location.state?.invitedSuccess && (
+            <Alert
+              severity="success"
+              sx={{
+                mb: 2,
+                borderRadius: 2,
+                py: 0.5,
+              }}
+            >
+              Registration completed for {location.state?.registeredEmail || 'your email'}. Sign in with your password to open your Customer Portal.
+            </Alert>
+          )}
+
           {/* ==================================================
               RECOVERY ERROR
           ================================================== */}

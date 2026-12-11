@@ -19,6 +19,7 @@ import {
   PRODUCT_TYPES,
   TAX_CATEGORIES,
   STANDARD_UNITS,
+  SERVICE_BILLING_CYCLES,
   resolveProductUnit,
   resolveProductTax,
   getProductTaxValues,
@@ -36,15 +37,30 @@ import { useReactHookFormDraft } from '../../../context/FormDraftContext';
 
 export const getProductInitialValues = (values) => {
   if (!values) return DEFAULT_PRODUCT_VALUES;
+  const plans = Array.isArray(values.pricingPlans)
+    ? values.pricingPlans
+    : (Array.isArray(values.PricingPlans) ? values.PricingPlans : []);
+  const getPlanField = (cycle, key) => {
+    const pascal = key.charAt(0).toUpperCase() + key.slice(1);
+    const direct = values[key] ?? values[pascal];
+    if (direct !== undefined && direct !== null && direct !== '') return direct;
+    const match = plans.find((p) => String(p.billingCycle || p.BillingCycle || '').toLowerCase() === cycle.toLowerCase());
+    return match && match.price != null ? match.price : '';
+  };
   return {
     productCode: values.productCode || '',
     name: values.name || '',
     description: values.description || '',
     type: values.type || 'Product',
     categoryId: values.categoryId == null ? '' : String(values.categoryId),
-    unit: values.unit && !STANDARD_UNITS.includes(values.unit) ? 'Others' : values.unit || 'Piece',
-    customUnit: values.unit && !STANDARD_UNITS.includes(values.unit) ? values.unit : '',
+    unit: values.unit && !STANDARD_UNITS.includes(values.unit) ? (values.type === 'Service' ? values.unit : 'Others') : values.unit || 'Piece',
+    customUnit: values.type !== 'Service' && values.unit && !STANDARD_UNITS.includes(values.unit) ? values.unit : '',
     price: values.price !== undefined && values.price !== null ? values.price : '',
+    weeklyPrice: getPlanField('Weekly', 'weeklyPrice'),
+    monthlyPrice: getPlanField('Monthly', 'monthlyPrice'),
+    quarterlyPrice: getPlanField('Quarterly', 'quarterlyPrice'),
+    halfYearlyPrice: getPlanField('HalfYearly', 'halfYearlyPrice'),
+    yearlyPrice: getPlanField('Yearly', 'yearlyPrice'),
     currency: values.currency || 'INR',
     ...getProductTaxValues(values.taxCategory),
     hsnSac: values.hsnSac ?? values.hsnSacCode ?? '',
@@ -57,6 +73,8 @@ export const getProductInitialValues = (values) => {
           : '')),
     discountAllowed: values.discountAllowed !== undefined && values.discountAllowed !== null ? Boolean(values.discountAllowed) : false,
     status: values.status || 'Active',
+    imageUrl: values.imageUrl || '',
+    isVisibleToCustomers: values.isVisibleToCustomers !== undefined && values.isVisibleToCustomers !== null ? Boolean(values.isVisibleToCustomers) : true,
   };
 };
 
@@ -72,6 +90,8 @@ export function ProductForm({
   const [loadingNextCode, setLoadingNextCode] = useState(mode === 'create' && !initialValues?.productCode);
   const [codeError, setCodeError] = useState('');
   const [codeRevision, setCodeRevision] = useState(0);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
   const categoriesQuery = useCategories();
   const categories = categoriesQuery.data || [];
   const taxesQuery = useQuery({ queryKey: ['tax-settings'], queryFn: () => taxService.list(), retry: false });
@@ -142,6 +162,8 @@ export function ProductForm({
     };
   }, [mode, initialValues?.productCode, setValue, codeRevision]);
 
+  const selectedType = watch('type');
+  const isService = selectedType === 'Service';
   const selectedUnit = watch('unit');
   const setupError = Boolean(codeError) || categoriesQuery.isError;
   const setupLoading = loadingNextCode || categoriesQuery.isFetching;
@@ -153,12 +175,16 @@ export function ProductForm({
   const selectedCurrency = watch('currency') || 'INR';
   const currencySymbol = getCurrencySymbol(selectedCurrency);
   const unitPrice = Number(watch('price'));
+  const planValues = SERVICE_BILLING_CYCLES.map(({ key }) => Number(watch(key)));
+  const effectivePreviewPrice = isService
+    ? (planValues.find((val) => Number.isFinite(val) && val > 0) ?? (Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0))
+    : unitPrice;
   const discountAllowed = watch('discountAllowed');
   const customDiscount = watch('discountPercentage');
   const discountPercent = Number(customDiscount);
   const discountError = errors.discountPercentage?.message || '';
-  const discountPreview = discountAllowed && customDiscount !== '' && customDiscount != null && Number.isFinite(discountPercent) && discountPercent > 0 && discountPercent <= 100 && !discountError && Number.isFinite(unitPrice) && unitPrice > 0
-    ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: selectedCurrency }).format(unitPrice * (1 - discountPercent / 100)) : null;
+  const discountPreview = discountAllowed && customDiscount !== '' && customDiscount != null && Number.isFinite(discountPercent) && discountPercent > 0 && discountPercent <= 100 && !discountError && Number.isFinite(effectivePreviewPrice) && effectivePreviewPrice > 0
+    ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: selectedCurrency }).format(effectivePreviewPrice * (1 - discountPercent / 100)) : null;
 
   const currentCategoryId = initialValues?.categoryId;
   const categoryOptions = categories.filter(category => category.status === 'Active' || (mode === 'edit' && String(category.id) === String(currentCategoryId)));
@@ -173,7 +199,40 @@ export function ProductForm({
       setError('categoryId', { message: 'Select an active category.' });
       return;
     }
-    const { customUnit, customTaxPercentage, ...fields } = data;
+    const {
+      customUnit,
+      customTaxPercentage,
+      weeklyPrice,
+      monthlyPrice,
+      quarterlyPrice,
+      halfYearlyPrice,
+      yearlyPrice,
+      ...fields
+    } = data;
+    const isServiceSubmit = data.type === 'Service';
+    const currencyCode = data.currency || 'INR';
+    const resolvedTax = resolveProductTax(data);
+    const servicePlanMap = { weeklyPrice, monthlyPrice, quarterlyPrice, halfYearlyPrice, yearlyPrice };
+    const pricingPlans = isServiceSubmit
+      ? SERVICE_BILLING_CYCLES
+          .map(({ key, cycle }) => {
+            const rawVal = servicePlanMap[key];
+            if (rawVal === '' || rawVal == null) return null;
+            const numVal = Number(rawVal);
+            if (!Number.isFinite(numVal) || numVal < 0) return null;
+            return {
+              billingCycle: cycle,
+              price: numVal,
+              currencyCode,
+              taxCategory: resolvedTax,
+              status: numVal > 0 ? 'Active' : 'Inactive',
+            };
+          })
+          .filter(Boolean)
+      : undefined;
+    const firstActivePlanPrice = pricingPlans?.find((plan) => plan.price > 0)?.price ?? 0;
+
+    const toNullableNum = (val) => (val === '' || val == null ? null : Number(val));
     const payload = {
       ...fields,
       ...(initialValues?.rowVersion != null ? { rowVersion: initialValues.rowVersion } : {}),
@@ -182,14 +241,24 @@ export function ProductForm({
       description: data.description?.trim() || '',
       categoryId: Number(data.categoryId),
       category: selected.name,
-      unit: resolveProductUnit(data),
-      price: Number(data.price) || 0,
-      currency: data.currency || 'INR',
-      taxCategory: resolveProductTax(data),
+      unit: isServiceSubmit ? (data.unit?.trim() || 'Service') : resolveProductUnit(data),
+      price: isServiceSubmit
+        ? (pricingPlans.length > 0 ? firstActivePlanPrice : (Number(data.price) || 0))
+        : (Number(data.price) || 0),
+      currency: currencyCode,
+      taxCategory: resolvedTax,
       hsnSac: data.hsnSac?.trim() || '',
       discountAllowed: Boolean(data.discountAllowed),
       discountPercentage: data.discountAllowed ? Number(data.discountPercentage) : 0,
       status: data.status || 'Active',
+      ...(isServiceSubmit ? {
+        pricingPlans,
+        weeklyPrice: toNullableNum(weeklyPrice),
+        monthlyPrice: toNullableNum(monthlyPrice),
+        quarterlyPrice: toNullableNum(quarterlyPrice),
+        halfYearlyPrice: toNullableNum(halfYearlyPrice),
+        yearlyPrice: toNullableNum(yearlyPrice),
+      } : {}),
     };
     onSubmit(payload);
   };
@@ -276,7 +345,7 @@ export function ProductForm({
                 Product Type <span className="product-field-required">*</span>
               </label>
               <ProductSelectField control={control} name="type" id="productType" ariaLabel="Product Type"
-                error={Boolean(errors.type)} options={[{ value: '', label: 'Select Type' }, ...PRODUCT_TYPES.map(value => ({ value, label: value }))]} onValueChange={() => trigger('hsnSac')} />
+                error={Boolean(errors.type)} options={[{ value: '', label: 'Select Type' }, ...PRODUCT_TYPES.map(value => ({ value, label: value }))]} onValueChange={() => trigger(['hsnSac', 'unit', 'price'])} />
               {errors.type && (
                 <span className="product-field-error" role="alert">
                   {errors.type.message}
@@ -321,100 +390,166 @@ export function ProductForm({
           </div>
         </div>
 
-        {/* SECTION 2: Pricing & Tax */}
+        {/* SECTION 2: Pricing & Tax / Service Pricing & Plans */}
         <div className="product-form-section">
           <div className="product-section-header">
             <span className="product-section-icon" aria-hidden="true">
               <ReceiptLongOutlined fontSize="small" />
             </span>
             <div>
-              <h3 className="product-section-title">Pricing &amp; Tax</h3>
+              <h3 className="product-section-title">{isService ? 'Service Pricing & Plans' : 'Pricing & Tax'}</h3>
               <p className="product-section-subtitle">
-                Set base pricing, unit of measurement, and GST tax classifications
+                {isService
+                  ? 'Set billing cycle prices, currency, and GST tax classifications'
+                  : 'Set base pricing, unit of measurement, and GST tax classifications'}
               </p>
             </div>
           </div>
 
           <div className="product-form-grid">
-            {/* Unit */}
-            <div className="product-form-field">
-              <label htmlFor="productUnit" className="product-field-label">
-                Unit of Measurement <span className="product-field-required">*</span>
-              </label>
-              <ProductSelectField control={control} name="unit" id="productUnit" ariaLabel="Unit of Measurement"
-                error={Boolean(errors.unit)} options={STANDARD_UNITS.map(value => ({ value, label: value }))} />
-              {errors.unit && (
-                <span className="product-field-error" role="alert">
-                  {errors.unit.message}
-                </span>
-              )}
-              {selectedUnit === 'Others' && <>
-                <label htmlFor="productCustomUnit" className="product-field-label">
-                  Custom Unit of Measurement <span className="product-field-required">*</span>
-                </label>
-                <input id="productCustomUnit" type="text" required aria-required="true"
-                  placeholder="e.g. Box, Pack, Hour, Day, Kg, Meter"
-                  className={`product-input ${errors.customUnit ? 'has-error' : ''}`}
-                  aria-invalid={Boolean(errors.customUnit)}
-                  aria-describedby={errors.customUnit ? 'productCustomUnit-err' : undefined}
-                  {...register('customUnit')} />
-                {errors.customUnit && <span id="productCustomUnit-err" className="product-field-error" role="alert">{errors.customUnit.message}</span>}
-              </>}
-            </div>
+            {!isService ? (
+              <>
+                {/* Unit */}
+                <div className="product-form-field">
+                  <label htmlFor="productUnit" className="product-field-label">
+                    Unit of Measurement <span className="product-field-required">*</span>
+                  </label>
+                  <ProductSelectField control={control} name="unit" id="productUnit" ariaLabel="Unit of Measurement"
+                    error={Boolean(errors.unit)} options={STANDARD_UNITS.map(value => ({ value, label: value }))} />
+                  {errors.unit && (
+                    <span className="product-field-error" role="alert">
+                      {errors.unit.message}
+                    </span>
+                  )}
+                  {selectedUnit === 'Others' && <>
+                    <label htmlFor="productCustomUnit" className="product-field-label">
+                      Custom Unit of Measurement <span className="product-field-required">*</span>
+                    </label>
+                    <input id="productCustomUnit" type="text" required aria-required="true"
+                      placeholder="e.g. Box, Pack, Hour, Day, Kg, Meter"
+                      className={`product-input ${errors.customUnit ? 'has-error' : ''}`}
+                      aria-invalid={Boolean(errors.customUnit)}
+                      aria-describedby={errors.customUnit ? 'productCustomUnit-err' : undefined}
+                      {...register('customUnit')} />
+                    {errors.customUnit && <span id="productCustomUnit-err" className="product-field-error" role="alert">{errors.customUnit.message}</span>}
+                  </>}
+                </div>
 
-            {/* Price */}
-            <div className="product-form-field">
-              <label htmlFor="productPrice" className="product-field-label">
-                Unit Price ({currencySymbol}) <span className="product-field-required">*</span>
-              </label>
-              <div
-                className={`product-input-group ${errors.price ? 'has-error' : ''}`}
-                style={{ display: 'flex', alignItems: 'center', width: '100%', position: 'relative' }}
-                onClick={() => document.getElementById('productPrice')?.focus()}
-              >
-                <span
-                  className="product-input-prefix"
-                  style={{
-                    position: 'static',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    padding: '0 8px 0 14px',
-                    flexShrink: 0,
-                    whiteSpace: 'nowrap',
-                    userSelect: 'none',
-                    lineHeight: 1,
-                  }}
-                >
-                  {currencySymbol}
-                </span>
-                <input
-                  id="productPrice"
-                  type="number"
-                  step="any"
-                  min="0"
-                  placeholder="0.00"
-                  className={`product-input has-prefix ${errors.price ? 'has-error' : ''}`}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    padding: '10px 14px 10px 0',
-                    width: '100%',
-                    minWidth: 0,
-                    flex: '1 1 auto',
-                    outline: 'none',
-                    boxShadow: 'none',
-                  }}
-                  aria-invalid={Boolean(errors.price)}
-                  aria-describedby={errors.price ? 'productPrice-err' : undefined}
-                  {...register('price')}
-                />
-              </div>
-              {errors.price && (
-                <span id="productPrice-err" className="product-field-error" role="alert">
-                  {errors.price.message}
-                </span>
-              )}
-            </div>
+                {/* Price */}
+                <div className="product-form-field">
+                  <label htmlFor="productPrice" className="product-field-label">
+                    Unit Price ({currencySymbol}) <span className="product-field-required">*</span>
+                  </label>
+                  <div
+                    className={`product-input-group ${errors.price ? 'has-error' : ''}`}
+                    style={{ display: 'flex', alignItems: 'center', width: '100%', position: 'relative' }}
+                    onClick={() => document.getElementById('productPrice')?.focus()}
+                  >
+                    <span
+                      className="product-input-prefix"
+                      style={{
+                        position: 'static',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '0 8px 0 14px',
+                        flexShrink: 0,
+                        whiteSpace: 'nowrap',
+                        userSelect: 'none',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {currencySymbol}
+                    </span>
+                    <input
+                      id="productPrice"
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="0.00"
+                      className={`product-input has-prefix ${errors.price ? 'has-error' : ''}`}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        padding: '10px 14px 10px 0',
+                        width: '100%',
+                        minWidth: 0,
+                        flex: '1 1 auto',
+                        outline: 'none',
+                        boxShadow: 'none',
+                      }}
+                      aria-invalid={Boolean(errors.price)}
+                      aria-describedby={errors.price ? 'productPrice-err' : undefined}
+                      {...register('price')}
+                    />
+                  </div>
+                  {errors.price && (
+                    <span id="productPrice-err" className="product-field-error" role="alert">
+                      {errors.price.message}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              SERVICE_BILLING_CYCLES.map(({ key, label }) => {
+                const inputId = `service-${key}`;
+                const errId = `${inputId}-err`;
+                const fieldErr = errors[key];
+                return (
+                  <div className="product-form-field" key={key}>
+                    <label htmlFor={inputId} className="product-field-label">
+                      {label} ({currencySymbol})
+                    </label>
+                    <div
+                      className={`product-input-group ${fieldErr ? 'has-error' : ''}`}
+                      style={{ display: 'flex', alignItems: 'center', width: '100%', position: 'relative' }}
+                      onClick={() => document.getElementById(inputId)?.focus()}
+                    >
+                      <span
+                        className="product-input-prefix"
+                        style={{
+                          position: 'static',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '0 8px 0 14px',
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap',
+                          userSelect: 'none',
+                          lineHeight: 1,
+                        }}
+                      >
+                        {currencySymbol}
+                      </span>
+                      <input
+                        id={inputId}
+                        type="number"
+                        step="any"
+                        min="0"
+                        placeholder="0.00"
+                        className={`product-input has-prefix ${fieldErr ? 'has-error' : ''}`}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          padding: '10px 14px 10px 0',
+                          width: '100%',
+                          minWidth: 0,
+                          flex: '1 1 auto',
+                          outline: 'none',
+                          boxShadow: 'none',
+                        }}
+                        aria-invalid={Boolean(fieldErr)}
+                        aria-describedby={fieldErr ? errId : undefined}
+                        {...register(key)}
+                      />
+                    </div>
+                    {fieldErr && (
+                      <span id={errId} className="product-field-error" role="alert">
+                        {fieldErr.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
 
             {/* Currency */}
             <div className="product-form-field">
@@ -567,6 +702,83 @@ export function ProductForm({
                   {errors.status.message}
                 </span>
               )}
+            </div>
+
+            {/* Customer Portal Visibility */}
+            <div className="product-form-field">
+              <div className="product-switch-field">
+                <div className="product-switch-info">
+                  <label htmlFor="productCustomerVisible" className="product-switch-title">Visible in Customer Portal</label>
+                  <span id="product-customer-visible-desc" className="product-switch-desc">
+                    Allow authenticated customers of your organization to view and request this item
+                  </span>
+                </div>
+                <Controller
+                  name="isVisibleToCustomers"
+                  control={control}
+                  render={({ field }) => (
+                    <Switch
+                      id="productCustomerVisible"
+                      name={field.name}
+                      inputRef={field.ref}
+                      disabled={isSubmitting}
+                      inputProps={{ 'aria-describedby': 'product-customer-visible-desc' }}
+                      checked={Boolean(field.value)}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      color="primary"
+                    />
+                  )}
+                />
+              </div>
+            </div>
+
+            {/* Product / Service Image */}
+            <div className="product-form-field" style={{ gridColumn: '1 / -1' }}>
+              <label htmlFor="productImageUrl" className="product-field-label">
+                Product / Service Image URL (Optional)
+              </label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  id="productImageUrl"
+                  type="text"
+                  placeholder="https://... or upload an image file"
+                  className={`product-input ${errors.imageUrl ? 'has-error' : ''}`}
+                  style={{ flex: '1 1 260px' }}
+                  disabled={isSubmitting || uploadingImage}
+                  {...register('imageUrl')}
+                />
+                <Button
+                  component="label"
+                  variant="outlined"
+                  size="small"
+                  disabled={isSubmitting || uploadingImage}
+                  style={{ textTransform: 'none', borderColor: '#D6C5B3', color: '#65442E' }}
+                >
+                  {uploadingImage ? 'Uploading...' : 'Upload Image'}
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.gif"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setImageUploadError('');
+                      setUploadingImage(true);
+                      try {
+                        const url = await productService.uploadImage(file);
+                        setValue('imageUrl', url || '', { shouldDirty: true, shouldValidate: true });
+                      } catch (err) {
+                        setImageUploadError(err?.message || 'Image upload failed.');
+                      } finally {
+                        setUploadingImage(false);
+                      }
+                    }}
+                  />
+                </Button>
+              </div>
+              {imageUploadError && <span className="product-field-error" role="alert">{imageUploadError}</span>}
+              {errors.imageUrl && <span className="product-field-error" role="alert">{errors.imageUrl.message}</span>}
             </div>
           </div>
         </div>

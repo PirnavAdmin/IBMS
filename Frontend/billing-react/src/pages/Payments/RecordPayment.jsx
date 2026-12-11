@@ -23,6 +23,7 @@ import { localCalendarDate } from '../../utils/localDate';
 const initial = {invoice:'',date:'',amount:'',method:'',reference:'',notes:'',bankName:'',chequeNumber:'',clearingStatus:'',providerName:''};
 const labels={reference:'Transaction Reference ID',bankName:'Bank Name',chequeNumber:'Cheque Number',clearingStatus:'Cheque Clearing Status',providerName:'Provider'};
 const CUSTOM_BANK_OPTION = 'Other / Add Custom Bank';
+const MAX_PAYMENT_AMOUNT = 1000000000;
 const fieldOptions = {
   providerName: CARD_PROVIDER_OPTIONS,
   clearingStatus: ['Cleared', 'Uncleared', 'Pending', 'Bounced'],
@@ -59,6 +60,22 @@ export function RecordPayment() {
   useEffect(()=>{if(preselected.current || !location.state?.invoiceId || !invoices.data)return;const target=invoices.data.find(row=>String(row.invoiceId)===String(location.state.invoiceId));if(target){setSelected(target);setForm(previous=>({...previous,invoice:String(target.invoiceId)}));}else{setMessage('The selected invoice is not currently eligible for a payment. Refresh the invoice balance before proceeding.');}preselected.current=true;},[invoices.data,location.state]);
   const change = key => event => {
     let value = event.target.value;
+    if (key === 'reference' && value.length > 128) {
+      setErrors(previous => ({ ...previous, reference: 'Transaction Reference ID must not exceed 128 characters.' }));
+      return;
+    }
+    if (key === 'amount' && value !== '') {
+      // A number input accepts exponent notation (for example 1e100), so use
+      // plain decimal text and reject invalid or out-of-range edits directly.
+      if (!/^\d*(?:\.\d{0,2})?$/.test(value)) {
+        setErrors(previous => ({ ...previous, amount: 'Enter a positive amount using digits and up to two decimal places.' }));
+        return;
+      }
+      if (value.length > 13 || Number(value) > MAX_PAYMENT_AMOUNT) {
+        setErrors(previous => ({ ...previous, amount: `Payment Amount must not exceed ${MAX_PAYMENT_AMOUNT}.` }));
+        return;
+      }
+    }
     if (key === 'notes' && value && value.length > 1000) {
       value = value.slice(0, 1000);
     }
@@ -244,7 +261,7 @@ export function RecordPayment() {
           <DateInput id="payment-date" required label="Payment Date" placeholder="Payment Date" pickerMin={minPaymentDate} inputProps={{ "aria-label": "Payment Date" }} value={form.date} onChange={change('date')} InputLabelProps={{shrink:true}} error={Boolean(errors.date)} helperText={errors.date} />
         </PaymentField>
         <PaymentField id="payment-amount" label="Payment Amount" required>
-          <TextField id="payment-amount" required type="number" placeholder="Enter payment amount" inputProps={{min:0.01,step:'any',"aria-label":"Payment Amount"}} value={form.amount} onChange={change('amount')} error={Boolean(errors.amount)} helperText={errors.amount} />
+          <TextField id="payment-amount" required type="text" placeholder="Enter payment amount" inputProps={{inputMode:'decimal',maxLength:13,"aria-label":"Payment Amount"}} value={form.amount} onChange={change('amount')} error={Boolean(errors.amount)} helperText={errors.amount} />
         </PaymentField>
         <PaymentField id="payment-method" label="Payment Method" required>
           <TextField id="payment-method" select required placeholder="Payment Method" inputProps={{ "aria-label": "Payment Method" }} SelectProps={{ displayEmpty: true }} value={RECORD_PAYMENT_METHODS.includes(form.method) ? form.method : ''} onChange={change('method')} error={Boolean(errors.method)} helperText={errors.method}><MenuItem value="">Select payment method</MenuItem>{RECORD_PAYMENT_METHODS.map(method=><MenuItem key={method} value={method}>{methodLabel(method)}</MenuItem>)}</TextField>

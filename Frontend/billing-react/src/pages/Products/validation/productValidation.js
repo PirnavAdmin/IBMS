@@ -16,6 +16,21 @@ export const PRODUCT_TYPES = ['Product', 'Service'];
 export const CURRENCIES = CURRENCY_CODES;
 export const TAX_CATEGORIES = ['Not Applicable', 'GST 5%', 'GST 12%', 'GST 18%', 'GST 28%', 'Other'];
 export const STANDARD_UNITS = ['Piece', 'Set', 'Others'];
+export const SERVICE_BILLING_CYCLES = [
+  { key: 'weeklyPrice', cycle: 'Weekly', label: 'Weekly Price' },
+  { key: 'monthlyPrice', cycle: 'Monthly', label: 'Monthly Price' },
+  { key: 'quarterlyPrice', cycle: 'Quarterly', label: 'Quarterly Price' },
+  { key: 'halfYearlyPrice', cycle: 'HalfYearly', label: 'Half-Yearly Price' },
+  { key: 'yearlyPrice', cycle: 'Yearly', label: 'Yearly Price' },
+];
+
+const optionalNonNegativePriceSchema = (label) => yup
+  .number()
+  .transform((value, original) => (original === '' || original == null ? null : value))
+  .nullable()
+  .typeError(`${label} must be a valid number`)
+  .min(0, `${label} cannot be negative`)
+  .max(999999999.99, `${label} must not exceed 999999999.99`);
 
 export const productValidationSchema = yup.object({
   // 1. Product Information
@@ -72,12 +87,20 @@ export const productValidationSchema = yup.object({
   unit: yup
     .string()
     .trim()
-    .required('Unit is required')
-    .max(32, 'Unit must not exceed 32 characters')
-    .default('Piece'),
+    .when('type', {
+      is: 'Service',
+      then: schema => schema
+        .transform((value) => (value === '' || value == null ? 'Service' : value))
+        .max(32, 'Unit must not exceed 32 characters')
+        .default('Service'),
+      otherwise: schema => schema
+        .required('Unit is required')
+        .max(32, 'Unit must not exceed 32 characters')
+        .default('Piece'),
+    }),
 
-  customUnit: yup.string().when('unit', {
-    is: 'Others',
+  customUnit: yup.string().when(['type', 'unit'], {
+    is: (type, unit) => type !== 'Service' && unit === 'Others',
     then: schema => schema.trim().required('Please enter a custom unit of measurement.')
       .max(32, 'Unit must not exceed 32 characters'),
     otherwise: schema => schema.strip(),
@@ -85,10 +108,26 @@ export const productValidationSchema = yup.object({
 
   price: yup
     .number()
-    .typeError('Price must be a valid number')
-    .required('Price is required')
-    .min(0, 'Price cannot be negative')
-    .max(999999999.99, 'Price must not exceed 999999999.99'),
+    .when('type', {
+      is: 'Service',
+      then: schema => schema
+        .transform((value, original) => (original === '' || original == null ? 0 : value))
+        .typeError('Price must be a valid number')
+        .min(0, 'Price cannot be negative')
+        .max(999999999.99, 'Price must not exceed 999999999.99')
+        .default(0),
+      otherwise: schema => schema
+        .typeError('Price must be a valid number')
+        .required('Price is required')
+        .min(0, 'Price cannot be negative')
+        .max(999999999.99, 'Price must not exceed 999999999.99'),
+    }),
+
+  weeklyPrice: optionalNonNegativePriceSchema('Weekly price'),
+  monthlyPrice: optionalNonNegativePriceSchema('Monthly price'),
+  quarterlyPrice: optionalNonNegativePriceSchema('Quarterly price'),
+  halfYearlyPrice: optionalNonNegativePriceSchema('Half-yearly price'),
+  yearlyPrice: optionalNonNegativePriceSchema('Yearly price'),
 
   currency: yup
     .string()
@@ -151,6 +190,17 @@ export const productValidationSchema = yup.object({
     .string()
     .oneOf(['Active', 'Inactive'], 'Select a valid status')
     .default('Active'),
+
+  imageUrl: yup
+    .string()
+    .trim()
+    .max(1000, 'Image URL must not exceed 1000 characters')
+    .nullable()
+    .transform((curr, orig) => (orig === '' ? null : curr)),
+
+  isVisibleToCustomers: yup
+    .boolean()
+    .default(true),
 });
 
 export const DEFAULT_PRODUCT_VALUES = {
@@ -162,12 +212,19 @@ export const DEFAULT_PRODUCT_VALUES = {
   unit: 'Piece',
   customUnit: '',
   price: '',
+  weeklyPrice: '',
+  monthlyPrice: '',
+  quarterlyPrice: '',
+  halfYearlyPrice: '',
+  yearlyPrice: '',
   currency: 'INR',
   taxCategory: 'Not Applicable',
   hsnSac: '',
   discountPercentage: '',
   discountAllowed: false,
   status: 'Active',
+  imageUrl: '',
+  isVisibleToCustomers: true,
 };
 
 export function resolveProductUnit({ unit, customUnit }) {

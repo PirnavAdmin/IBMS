@@ -36,6 +36,10 @@ public class Product
 
     public string Status { get; set; } = "Active";
 
+    public string? ImageUrl { get; set; }
+
+    public bool IsVisibleToCustomers { get; set; } = true;
+
     [NotMapped]
     public bool IsActive
     {
@@ -48,4 +52,6 @@ public class Product
     public DateTime? UpdatedAtUtc { get; set; }
 
     public DateTime RowVersion { get; set; }
+
+    public ICollection<ServicePricingPlan> PricingPlans { get; set; } = new List<ServicePricingPlan>();
 }

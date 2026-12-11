@@ -33,3 +33,16 @@ export const dashboardNavigation = [
     ],
   },
 ];
+
+export const customerPortalNavigation = [
+  {
+    label: 'Overview',
+    items: [
+      { id: 'portal-products', label: 'Products & Services', icon: 'product', route: '/portal/products', permission: 'products.view' },
+      { id: 'portal-purchase-requests', label: 'Purchase Requests', icon: 'purchase-request', route: '/portal/purchase-requests', permission: 'purchaserequests.view' },
+      { id: 'quotations', label: 'My Quotations', icon: 'quotation', route: '/quotations', permission: 'quotations.view' },
+      { id: 'invoices', label: 'My Invoices', icon: 'invoice', route: '/invoices', permission: 'invoices.view' },
+      { id: 'payments', label: 'My Payments', icon: 'payment', route: '/payments', permission: 'payments.view' },
+    ],
+  },
+];

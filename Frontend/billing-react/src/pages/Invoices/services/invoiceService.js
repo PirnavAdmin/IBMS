@@ -9,7 +9,7 @@ import {
 } from "billing-api-client";
 import { mapPayment, unwrapPayment } from "../../Payments/paymentService";
 import { phase5Api } from "../../Settings/services/phase5Api";
-import { hasPermission } from "../../../utils/permissionUtils";
+import { hasPermission, isCustomerPortalRole } from "../../../utils/permissionUtils";
 import { transportErrorMessage } from "../../../../../billing-api-client/transportError.js";
 export const INVOICE_STATUSES = [
   "Draft",
@@ -210,6 +210,15 @@ export function invoiceActions(invoice, permissions = {}) {
   if (
     ["Issued", "Sent", "Overdue", "Partially Paid"].includes(invoice.status) &&
     Number(invoice.balanceAmount) > 0 &&
+    isCustomerPortalRole() &&
+    invoice.includePayOnlineButton !== false
+  ) {
+    actions.push("payNow");
+  }
+
+  if (
+    ["Issued", "Sent", "Overdue", "Partially Paid"].includes(invoice.status) &&
+    Number(invoice.balanceAmount) > 0 &&
     canRecordPayment
   ) {
     actions.push("payment");
@@ -281,6 +290,13 @@ export const invoiceService = {
             "totalPaid",
             "totalOutstanding",
             "overdueAmount",
+            "issuedInvoiceCount",
+            "paidInvoiceCount",
+            "outstandingInvoiceCount",
+            "unpaidInvoiceCount",
+            "partiallyPaidInvoiceCount",
+            "dueDateInvoiceCount",
+            "recentlyIssuedInvoiceCount",
           ].every((key) => Number.isFinite(row[key])),
       )
     )

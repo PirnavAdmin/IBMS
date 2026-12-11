@@ -30,10 +30,18 @@ public class ProductDto
     public decimal FinalUnitPrice { get; set; }
     public string Status { get; set; } = "Active";
     public bool IsActive { get; set; } = true;
+    public string? ImageUrl { get; set; }
+    public bool IsVisibleToCustomers { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? UpdatedAtUtc { get; set; }
     public string? RowVersion { get; set; }
     public decimal? DefaultTaxAmount { get; set; }
     public decimal? DefaultFinalPrice { get; set; }
+    public List<ServicePricingPlanDto> PricingPlans { get; set; } = new();
+    public decimal? WeeklyPrice { get; set; }
+    public decimal? MonthlyPrice { get; set; }
+    public decimal? QuarterlyPrice { get; set; }
+    public decimal? HalfYearlyPrice { get; set; }
+    public decimal? YearlyPrice { get; set; }
 }
 

@@ -7,6 +7,8 @@ import { apiClient } from 'billing-api-client/apiClient.js';
 import { authApi } from 'billing-api-client/authApi.js';
 import { templateApi } from 'billing-api-client/templateApi.js';
 import { quotationApi, normalizeQuotation, normalizeQuotationProduct, normalizeCommunication, unwrap, fetchAllPages } from 'billing-api-client/quotationApi.js';
+import { purchaseRequestApi } from 'billing-api-client/purchaseRequestApi.js';
+import { isCustomerPortalRole } from '../../utils/permissionUtils';
 import { parseCustomerResponse } from 'billing-contracts/customer.contracts.js';
 import { phase5Api } from '../Settings/services/phase5Api';
 import { validateQuotationDiscounts } from './utils/quotationDiscount';
@@ -87,6 +89,7 @@ const normalizeConfiguredTaxes = response => {
 
 export function QuotationManagement() {
   const location=useLocation();
+  const isCustomer = isCustomerPortalRole();
   const [tenantProfile,setTenantProfile]=useState(()=>tenantProfileFrom(authApi.getCurrentUser()||{}));
   const [quotes,setQuotes]=useState([]), [customers,setCustomers]=useState([]), [products,setProducts]=useState([]), [configuredCharges,setConfiguredCharges]=useState([]), [configuredTaxes,setConfiguredTaxes]=useState([]), [configuredDiscounts,setConfiguredDiscounts]=useState([]), [discountConfiguration,setDiscountConfiguration]=useState(null);
   const [screen,setScreen]=useState('list'), [current,setCurrent]=useState(null), [dialog,setDialog]=useState(null);
@@ -116,6 +119,22 @@ export function QuotationManagement() {
   },[location?.state?.quotationManagementReset]);
   const load=async()=>{
     const version=++generation.current; setLoading(true); setError('');
+    if (isCustomer) {
+      const results = await Promise.allSettled([
+        fetchAllPages(quotationApi.list),
+        loadTenantProfile(),
+      ]);
+      if (version !== generation.current) return;
+      try {
+        const [q, profile] = results;
+        setListFailed(q.status === 'rejected');
+        if (q.status === 'fulfilled') setQuotes(q.value.map(normalizeQuotation));
+        if (profile.status === 'fulfilled') setTenantProfile(profile.value);
+        const failures = results.filter(r => r.status === 'rejected').map(r => message(r.reason));
+        setError([...new Set(failures)].join(' '));
+      } catch (e) { setListFailed(true); setError(message(e)); } finally { setLoading(false); }
+      return;
+    }
     const results=await Promise.allSettled([
       fetchAllPages(quotationApi.list),
       fetchAllPages(async params=>unwrap(await apiClient.get('/api/v1/customers',{params}))),
@@ -144,7 +163,55 @@ export function QuotationManagement() {
       setError(failures.join(' '));
     }catch(e){setListFailed(true);setError(message(e));}finally{setLoading(false);}
   };
+  const handledPrRef = useRef(null);
   useEffect(()=>{load();return()=>{generation.current++;};},[]);
+  useEffect(()=>{
+    if (isCustomer || loading) return;
+    const params = new URLSearchParams(location.search || '');
+    const rawPrId = params.get('purchaseRequestId') || location.state?.purchaseRequestId;
+    const prId = Number(rawPrId);
+    if (!Number.isInteger(prId) || prId <= 0 || handledPrRef.current === prId) return;
+    handledPrRef.current = prId;
+    run(async () => {
+      await refreshConfiguredCharges();
+      const prefill = await purchaseRequestApi.getQuotationPrefill(prId);
+      const baseQuote = newQuotation();
+      const mappedItems = (prefill?.items || []).map((item, idx) => {
+        const matchedProd = products.find(p => String(p.id) === String(item.productId));
+        return {
+          id: `pr-${prId}-${idx}-${Date.now()}`,
+          productId: String(item.productId),
+          productName: item.productName || matchedProd?.name || '',
+          productType: item.productType || matchedProd?.type || 'Product',
+          description: item.description || item.productName || '',
+          quantity: Number(item.quantity || 1),
+          unitPrice: Number(item.unitPrice ?? matchedProd?.price ?? 0),
+          discountType: 'percentage',
+          discountRate: item.discountAllowed ? Number(item.discountPercent || 0) : 0,
+          discountAmount: 0,
+          discountAllowed: Boolean(item.discountAllowed),
+          taxType: item.taxType || matchedProd?.taxCategory || '',
+          taxRate: Number(item.taxRate ?? matchedProd?.taxRate ?? 0),
+          hsnSac: item.hsnSac || matchedProd?.hsnSac || '',
+          billingCycle: item.billingCycle || '',
+          servicePlanId: item.servicePlanId ?? null,
+        };
+      });
+      setCurrent({
+        ...baseQuote,
+        purchaseRequestId: prefill.purchaseRequestId,
+        customerId: String(prefill.customerId),
+        currencyCode: prefill.customerCurrencyCode || '',
+        reference: prefill.requestNumber || '',
+        notes: prefill.customerMessage
+          ? `Prepared for Purchase Request ${prefill.requestNumber}: ${prefill.customerMessage}`
+          : `Prepared for Purchase Request ${prefill.requestNumber}`,
+        items: mappedItems.length ? mappedItems : baseQuote.items,
+      });
+      setScreen('create');
+      setNotice(`Quotation prefilled from Purchase Request ${prefill.requestNumber}.`);
+    });
+  }, [loading, isCustomer, location.search, location.state, products]);
   useEffect(()=>{
     if(screen!=='list')return undefined;
     let active=true;
@@ -163,6 +230,7 @@ export function QuotationManagement() {
     const refreshWhenVisible=()=>{
       if(document.visibilityState==='visible')void refreshQuotes();
     };
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
     window.addEventListener('focus',refreshWhenVisible);
     document.addEventListener('visibilitychange',refreshWhenVisible);
     const interval=window.setInterval(refreshQuotes,30000);
@@ -177,6 +245,17 @@ export function QuotationManagement() {
   const replace=q=>{setQuotes(rows=>[q,...rows.filter(row=>row.id!==q.id)]);setCurrent(q);};
   const refreshDetails=async id=>{
     const detail=await quotationApi.get(id);
+    if (isCustomer) {
+      const commRes = await Promise.allSettled([quotationApi.communication(id)]);
+      const comm = commRes[0];
+      const refreshed = {
+        ...detail,
+        communications: comm.status === 'fulfilled' && Array.isArray(comm.value) ? comm.value.map(normalizeCommunication) : detail.communications,
+        auditLogs: [],
+      };
+      replace(refreshed);
+      return refreshed;
+    }
     const [communication,audit]=await Promise.allSettled([quotationApi.communication(id),quotationApi.audit(id)]);
     const refreshed={
       ...detail,
@@ -221,16 +300,17 @@ export function QuotationManagement() {
     if(mode==='details')await refreshDetails(q.id);
     });
   };
-  const quotationDraft = useFormDraft(`quotation:${current?.id || 'new'}`);
+  const quotationDraft = useFormDraft(`quotation:${current?.id || (current?.purchaseRequestId ? `pr-${current.purchaseRequestId}` : 'new')}`);
   const save=q=>run(async()=>{
     await validateQuotationDiscounts(q.items, q.invoiceDiscount);
-    const saved=await quotationApi.save(q);quotationDraft.clear();replace(saved);setScreen('details');
+    const payload = current?.purchaseRequestId && !q.id ? { ...q, purchaseRequestId: current.purchaseRequestId } : q;
+    const saved=await quotationApi.save(payload);quotationDraft.clear();replace(saved);setScreen('details');
     try{await refreshDetails(saved.id);setNotice('Quotation draft saved.');}
     catch(e){setError(`Quotation saved, but details could not be refreshed. ${message(e)}`);}
   });
   const action=(type,q)=>run(async()=>{
     const detail=await quotationApi.get(q.id);
-    const allowed={send:['Draft'],approve:['Sent'],cancel:['Draft','Sent','Approved'],convert:['Approved']};
+    const allowed={send:['Draft'],approve:['Sent'],cancel:['Draft','Sent','Approved'],convert:['Approved'],'customer-approve':['Sent'],'customer-decline':['Sent']};
     if(!allowed[type]?.includes(detail.status))throw new Error(`This quotation is ${detail.status}. The requested action is no longer available.`);
     replace({
       ...detail,
@@ -240,6 +320,14 @@ export function QuotationManagement() {
     setDialog(type);
   });
   const transition=reason=>run(async()=>{
+    if (dialog === 'customer-approve' || dialog === 'customer-decline') {
+      await quotationApi.customerDecision(current.id, dialog === 'customer-approve' ? 'Approve' : 'Decline', reason);
+      const completed = dialog;
+      setDialog(null);
+      setNotice(completed === 'customer-approve' ? 'Quotation approved. The billing team has been notified.' : 'Quotation declined and your reason has been recorded.');
+      try { await refreshDetails(current.id); } catch (e) { setScreen('list'); await load(); }
+      return;
+    }
     await quotationApi.action(current.id,dialog,reason);const completed=dialog;setDialog(null);
     setNotice({send:'Quotation emailed to the customer.',approve:'Quotation approved.',cancel:'Quotation cancelled.',convert:'Quotation converted to invoice.'}[completed]);
     try{await refreshDetails(current.id);}catch(e){setScreen('list');await load();setError(`Action completed, but details could not be refreshed. ${message(e)}`);}
@@ -254,7 +342,7 @@ export function QuotationManagement() {
     {error&&!listFailed&&<Alert severity="error" action={<button disabled={loading||busy} onClick={retry}>Retry</button>}>{error}</Alert>}
     <fieldset ref={screenRoot} hidden={loading} disabled={busy||loading} style={{border:0,padding:0,margin:0,minWidth:0}} aria-busy={busy||loading}>
       {screen==='create'||screen==='edit'
-        ?<QuotationForm key={current?.id||'new'} initial={screen==='edit'?enrich(current):newQuotation()} customers={customers.filter(c=>c.isActive!==false||c.id===current?.customerId)} products={products} configuredCharges={configuredCharges} configuredTaxes={configuredTaxes} configuredDiscounts={configuredDiscounts} discountConfiguration={discountConfiguration} onSave={save} onCancel={cancelEdit} onBack={()=>setScreen('list')} onNotice={setNotice}/>
+        ?<QuotationForm key={current?.id||(current?.purchaseRequestId?`pr-${current.purchaseRequestId}`:'new')} initial={screen==='edit'||current?.purchaseRequestId?enrich(current):newQuotation()} customers={customers.filter(c=>c.isActive!==false||c.id===current?.customerId)} products={products} configuredCharges={configuredCharges} configuredTaxes={configuredTaxes} configuredDiscounts={configuredDiscounts} discountConfiguration={discountConfiguration} onSave={save} onCancel={cancelEdit} onBack={()=>setScreen('list')} onNotice={setNotice}/>
         :screen==='details'&&current
           ?<QuotationDetails quotation={enrich(current)} tenantProfile={tenantProfile} onBack={()=>setScreen('list')} onEdit={q=>open('edit',q)} onAction={action}/>
           :<QuotationList initialViewState={listViewState.current} onViewStateChange={value=>{listViewState.current=value;}} quotations={quotes.map(enrich)} customers={customers} loading={loading} loadFailed={listFailed} error={error} onRetry={load} onCreate={()=>run(async()=>{await refreshConfiguredCharges();setCurrent(null);setScreen('create');})} onView={q=>open('details',q)} onEdit={q=>open('edit',q)} onAction={action}/>}

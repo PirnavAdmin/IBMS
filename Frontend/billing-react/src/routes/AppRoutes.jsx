@@ -22,6 +22,7 @@ const lazyPage = (load, exportName) => {
 const Landing = lazyPage(() => import('../pages/Landing/Landing'), 'Landing');
 const Login = lazyPage(() => import('../pages/Login/Login'), 'Login');
 const Register = lazyPage(() => import('../pages/Register/Register'), 'Register');
+const AcceptInvitation = lazyPage(() => import('../pages/Auth/AcceptInvitation'), 'AcceptInvitation');
 const TermsAndConditions = lazyPage(() => import('../pages/Legal/LegalPages'), 'TermsAndConditions');
 const PrivacyPolicy = lazyPage(() => import('../pages/Legal/LegalPages'), 'PrivacyPolicy');
 const ForgotPassword = lazyPage(() => import('../pages/ForgotPassword/ForgotPassword'), 'ForgotPassword');
@@ -53,6 +54,9 @@ const Taxes = lazyPage(() => import('../pages/Taxes/Taxes'), 'Taxes');
 const CategoryList = lazyPage(() => import('../pages/Products/pages/CategoryList'), 'CategoryList');
 const CategoryFormPage = lazyPage(() => import('../pages/Products/pages/CategoryFormPage'), 'CategoryFormPage');
 const ProductList = lazyPage(() => import('../pages/Products/ProductList'), 'ProductList');
+const ProductPurchaseRequests = lazyPage(() => import('../pages/Products/pages/ProductPurchaseRequests'), 'ProductPurchaseRequests');
+const CustomerProducts = lazyPage(() => import('../pages/CustomerPortal/CustomerProducts'), 'CustomerProducts');
+const CustomerPurchaseRequests = lazyPage(() => import('../pages/CustomerPortal/CustomerPurchaseRequests'), 'CustomerPurchaseRequests');
 const ProductDetails = lazyPage(() => import('../pages/Products/pages/ProductDetails'), 'ProductDetails');
 const CreateProduct = lazyPage(() => import('../pages/Products/pages/CreateProduct'), 'CreateProduct');
 const EditProduct = lazyPage(() => import('../pages/Products/pages/EditProduct'), 'EditProduct');
@@ -94,6 +98,7 @@ export const AppRoutes = () => (
     <Route path="/" element={<Landing />} />
     <Route path="/login" element={<Login />} />
     <Route path="/register" element={<Register />} />
+    <Route path="/accept-invitation/:token" element={<AcceptInvitation />} />
     <Route path="/terms" element={<TermsAndConditions />} />
     <Route path="/privacy" element={<PrivacyPolicy />} />
     <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -126,21 +131,26 @@ export const AppRoutes = () => (
       <Route path="/payments/new" element={<PermissionRoute permission="payments.create"><RecordPayment /></PermissionRoute>} />
       <Route path="/payments/:id" element={<PermissionRoute permission="payments.view"><PaymentDetails /></PermissionRoute>} />
 
+      {/* Customer Portal */}
+      <Route path="/portal/products" element={<PermissionRoute permission="products.view"><CustomerProducts /></PermissionRoute>} />
+      <Route path="/portal/purchase-requests" element={<PermissionRoute permission="purchaserequests.view"><CustomerPurchaseRequests /></PermissionRoute>} />
+
       {/* Customers */}
-      <Route path="/customers" element={<PermissionRoute permission="customers.view"><CustomerListPage /></PermissionRoute>} />
-      <Route path="/customers/create" element={<PermissionRoute permission="customers.create"><CreateCustomer /></PermissionRoute>} />
-      <Route path="/customers/:customerId/edit" element={<PermissionRoute permission="customers.edit"><EditCustomer /></PermissionRoute>} />
-      <Route path="/customers/:customerId/print" element={<PermissionRoute permission="customers.view"><CustomerPrintPage /></PermissionRoute>} />
-      <Route path="/customers/:customerId" element={<PermissionRoute permission="customers.view"><CustomerDetailsPage /></PermissionRoute>} />
+      <Route path="/customers" element={<PermissionRoute permission="customers.view" denyCustomer><CustomerListPage /></PermissionRoute>} />
+      <Route path="/customers/create" element={<PermissionRoute permission="customers.create" denyCustomer><CreateCustomer /></PermissionRoute>} />
+      <Route path="/customers/:customerId/edit" element={<PermissionRoute permission="customers.edit" denyCustomer><EditCustomer /></PermissionRoute>} />
+      <Route path="/customers/:customerId/print" element={<PermissionRoute permission="customers.view" denyCustomer><CustomerPrintPage /></PermissionRoute>} />
+      <Route path="/customers/:customerId" element={<PermissionRoute permission="customers.view" denyCustomer><CustomerDetailsPage /></PermissionRoute>} />
 
       {/* Products & Services */}
-      <Route path="/products" element={<PermissionRoute permission="products.view"><ProductList /></PermissionRoute>} />
-      <Route path="/products/categories" element={<PermissionRoute permission="products.view"><CategoryList /></PermissionRoute>} />
-      <Route path="/products/categories/new" element={<PermissionRoute permission="products.create"><CategoryFormPage /></PermissionRoute>} />
-      <Route path="/products/categories/:categoryId/edit" element={<PermissionRoute permission="products.edit"><CategoryFormPage /></PermissionRoute>} />
-      <Route path="/products/new" element={<PermissionRoute permission="products.create"><CreateProduct /></PermissionRoute>} />
-      <Route path="/products/:id" element={<PermissionRoute permission="products.view"><ProductDetails /></PermissionRoute>} />
-      <Route path="/products/:id/edit" element={<PermissionRoute permission="products.edit"><EditProduct /></PermissionRoute>} />
+      <Route path="/products" element={<PermissionRoute permission="products.view" denyCustomer><ProductList /></PermissionRoute>} />
+      <Route path="/products/purchase-requests" element={<PermissionRoute permission={['purchaserequests.view', 'products.create', 'products.edit', 'products.manage']} denyCustomer><ProductPurchaseRequests /></PermissionRoute>} />
+      <Route path="/products/categories" element={<PermissionRoute permission="products.view" denyCustomer><CategoryList /></PermissionRoute>} />
+      <Route path="/products/categories/new" element={<PermissionRoute permission="products.create" denyCustomer><CategoryFormPage /></PermissionRoute>} />
+      <Route path="/products/categories/:categoryId/edit" element={<PermissionRoute permission="products.edit" denyCustomer><CategoryFormPage /></PermissionRoute>} />
+      <Route path="/products/new" element={<PermissionRoute permission="products.create" denyCustomer><CreateProduct /></PermissionRoute>} />
+      <Route path="/products/:id" element={<PermissionRoute permission="products.view" denyCustomer><ProductDetails /></PermissionRoute>} />
+      <Route path="/products/:id/edit" element={<PermissionRoute permission="products.edit" denyCustomer><EditProduct /></PermissionRoute>} />
 
       {/* Credit Notes */}
       <Route path="/credit-notes" element={<PermissionRoute permission="creditnotes.view"><CreditNoteList /></PermissionRoute>} />
@@ -184,6 +194,7 @@ export const AppRoutes = () => (
       <Route path="/settings/email" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><EmailConfiguration /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/settings/countries" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><CountryConfiguration /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/settings/country" element={<Navigate to="/settings/countries" replace />} />
+      <Route path="/settings/currency" element={<Navigate to="/settings" replace />} />
       <Route path="/settings/taxes/*" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><Taxes embedded /></SettingsWorkspace></PermissionRoute>} />
       <Route path="/taxes/*" element={<Navigate to="/settings/taxes" replace />} />
       <Route path="/settings/discounts" element={<PermissionRoute permission={['settings.view', 'settings.manage']}><SettingsWorkspace><DiscountConfiguration /></SettingsWorkspace></PermissionRoute>} />

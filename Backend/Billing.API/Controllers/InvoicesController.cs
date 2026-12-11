@@ -17,17 +17,20 @@ public class InvoicesController : ControllerBase
     private readonly IInvoiceRepository _invoiceRepository;
     private readonly IInvoiceCommunicationRepository _communicationRepository;
     private readonly IAuditLogRepository _auditLogRepository;
+    private readonly ICustomerRepository? _customerRepository;
 
     public InvoicesController(
         IInvoiceService invoiceService,
         IInvoiceRepository invoiceRepository,
         IInvoiceCommunicationRepository communicationRepository,
-        IAuditLogRepository auditLogRepository)
+        IAuditLogRepository auditLogRepository,
+        ICustomerRepository? customerRepository = null)
     {
         _invoiceService = invoiceService;
         _invoiceRepository = invoiceRepository;
         _communicationRepository = communicationRepository;
         _auditLogRepository = auditLogRepository;
+        _customerRepository = customerRepository;
     }
 
     [HttpGet]
@@ -36,6 +39,15 @@ public class InvoicesController : ControllerBase
     {
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
+
+        filter ??= new InvoiceFilterRequest();
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0) return Forbid();
+            filter.CustomerId = restrictedCustomerId.Value;
+            filter.HideDrafts = true;
+        }
 
         var result = await _invoiceRepository.GetPagedAsync(tenantId.Value, filter);
         return Ok(result);
@@ -50,10 +62,14 @@ public class InvoicesController : ControllerBase
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
 
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue && restrictedCustomerId.Value <= 0) return Forbid();
+
         var exportFilter = new InvoiceFilterRequest
         {
             SearchTerm = filter?.SearchTerm,
-            CustomerId = filter?.CustomerId,
+            CustomerId = restrictedCustomerId ?? filter?.CustomerId,
+            HideDrafts = restrictedCustomerId.HasValue,
             Status = filter?.Status,
             StartDate = filter?.StartDate,
             EndDate = filter?.EndDate,
@@ -128,7 +144,10 @@ public class InvoicesController : ControllerBase
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
 
-        var summary = await _invoiceRepository.GetSummaryAsync(tenantId.Value);
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue && restrictedCustomerId.Value <= 0) return Forbid();
+
+        var summary = await _invoiceRepository.GetSummaryAsync(tenantId.Value, restrictedCustomerId);
         return Ok(summary);
     }
 
@@ -144,9 +163,39 @@ public class InvoicesController : ControllerBase
         if (invoice == null)
             return NotFound(ApiResponse<Invoice>.Fail("Invoice not found."));
 
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0 || invoice.CustomerId != restrictedCustomerId.Value ||
+                string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbid();
+            }
+        }
+
         return Ok(ApiResponse<Invoice>.Ok(invoice));
     }
 
+    [HttpGet("{id:int}/currency-details")]
+    public async Task<IActionResult> GetInvoiceCurrencyDetails(int id)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0) return Forbid();
+            var invoiceCheck = await _invoiceRepository.GetByIdAsync(id, tenantId.Value);
+            if (invoiceCheck == null) return NotFound(ApiResponse<object>.Fail("Invoice not found."));
+            if (invoiceCheck.CustomerId != restrictedCustomerId.Value) return Forbid();
+        }
+
+        var result = await _invoiceService.GetCurrencyDetailsAsync(id, tenantId.Value);
+        return result.Success ? Ok(result) : NotFound(result);
+    }
+
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -167,6 +216,7 @@ public class InvoicesController : ControllerBase
         return CreatedAtAction(nameof(GetInvoice), new { id = result.Data!.Id }, result);
     }
 
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -190,7 +240,7 @@ public class InvoicesController : ControllerBase
 
     [HttpPost("{id:int}/issue")]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status200OK)]
-    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     public async Task<IActionResult> IssueInvoice(int id)
     {
         var tenantId = GetTenantId();
@@ -204,7 +254,7 @@ public class InvoicesController : ControllerBase
     [HttpPost("{id:int}/resend")]
     [HttpPost("{id:int}/deliver")]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
-    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     public async Task<IActionResult> SendInvoice(int id, [FromBody] Billing.Contracts.SendInvoiceRequest? request = null)
     {
         var tenantId = GetTenantId();
@@ -216,7 +266,9 @@ public class InvoicesController : ControllerBase
             tenantId.Value,
             User.Identity?.Name,
             includePayOnline ? request?.AllowPartialPayments : null,
-            includePayOnline);
+            includePayOnline,
+            request?.MinimumPaymentAmount,
+            request?.MinimumPaymentPercentage);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
@@ -227,10 +279,19 @@ public class InvoicesController : ControllerBase
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
 
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0) return Forbid();
+            var invoiceCheck = await _invoiceRepository.GetByIdAsync(id, tenantId.Value);
+            if (invoiceCheck == null || invoiceCheck.CustomerId != restrictedCustomerId.Value) return Forbid();
+        }
+
         var comms = await _communicationRepository.GetByInvoiceIdAsync(id, tenantId.Value);
         return Ok(ApiResponse<List<InvoiceCommunication>>.Ok(comms, "Invoice communications retrieved."));
     }
 
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer")]
     [HttpGet("{id:int}/audit")]
     [ProducesResponseType(typeof(ApiResponse<List<AuditLog>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInvoiceAudit(int id)
@@ -244,7 +305,7 @@ public class InvoicesController : ControllerBase
 
     [HttpPost("{id:int}/cancel")]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status200OK)]
-    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     public async Task<IActionResult> CancelInvoice(int id, [FromBody] ReasonRequest request)
     {
         var tenantId = GetTenantId();
@@ -256,7 +317,7 @@ public class InvoicesController : ControllerBase
 
     [HttpPost("{id:int}/void")]
     [ProducesResponseType(typeof(ApiResponse<Invoice>), StatusCodes.Status200OK)]
-    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     public async Task<IActionResult> VoidInvoice(int id, [FromBody] ReasonRequest request)
     {
         var tenantId = GetTenantId();

@@ -162,8 +162,15 @@ public class FakeInvoiceRepository : IInvoiceRepository
             var summary = new InvoiceSummaryDto
             {
                 TotalInvoiced = list.Sum(i => i.TotalAmount),
+                IssuedInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled"),
                 TotalPaid = list.Sum(i => i.PaidAmount),
+                PaidInvoiceCount = list.Count(i => i.Status == "Paid"),
                 TotalOutstanding = list.Sum(i => i.BalanceAmount),
+                OutstandingInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.BalanceAmount > 0),
+                UnpaidInvoiceCount = list.Count(i => i.Status == "Issued" && i.PaidAmount == 0),
+                PartiallyPaidInvoiceCount = list.Count(i => i.Status == "Partially Paid"),
+                DueDateInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.BalanceAmount > 0 && i.DueDate >= DateTime.UtcNow.Date && i.DueDate <= DateTime.UtcNow.Date.AddDays(7)),
+                RecentlyIssuedInvoiceCount = list.Count(i => i.Status != "Draft" && i.Status != "Voided" && i.Status != "Cancelled" && i.InvoiceDate >= DateTime.UtcNow.Date.AddDays(-30) && i.InvoiceDate <= DateTime.UtcNow),
                 OverdueCount = list.Count(i => i.DueDate < DateTime.UtcNow && i.BalanceAmount > 0)
             };
             return Task.FromResult(new List<InvoiceSummaryDto> { summary });
@@ -177,6 +184,21 @@ public class FakeInvoiceRepository : IInvoiceRepository
             Id = src.Id,
             TenantId = src.TenantId,
             InvoiceNumber = src.InvoiceNumber,
+            Currency = src.Currency,
+            BaseCurrencyCode = src.BaseCurrencyCode,
+            ExchangeRate = src.ExchangeRate,
+            ExchangeRateProvider = src.ExchangeRateProvider,
+            ExchangeRateTimestamp = src.ExchangeRateTimestamp,
+            OriginalSubtotal = src.OriginalSubtotal,
+            ConvertedSubtotal = src.ConvertedSubtotal,
+            OriginalDiscountAmount = src.OriginalDiscountAmount,
+            ConvertedDiscountAmount = src.ConvertedDiscountAmount,
+            OriginalTaxAmount = src.OriginalTaxAmount,
+            ConvertedTaxAmount = src.ConvertedTaxAmount,
+            OriginalChargesAmount = src.OriginalChargesAmount,
+            ConvertedChargesAmount = src.ConvertedChargesAmount,
+            OriginalTotalAmount = src.OriginalTotalAmount,
+            ConvertedTotalAmount = src.ConvertedTotalAmount,
             CustomerId = src.CustomerId,
             Customer = src.Customer,
             InvoiceDate = src.InvoiceDate,
@@ -212,7 +234,14 @@ public class FakeInvoiceRepository : IInvoiceRepository
                 TaxRate = i.TaxRate,
                 TaxAmount = i.TaxAmount,
                 TotalAmount = i.TotalAmount,
-                HSNSAC = i.HSNSAC
+                OriginalUnitPrice = i.OriginalUnitPrice,
+                OriginalDiscountAmount = i.OriginalDiscountAmount,
+                OriginalTaxAmount = i.OriginalTaxAmount,
+                OriginalTotalAmount = i.OriginalTotalAmount,
+                HSNSAC = i.HSNSAC,
+                BillingCycle = i.BillingCycle,
+                ServicePlanId = i.ServicePlanId,
+                CustomDurationDays = i.CustomDurationDays
             }).ToList(),
             PaymentAllocations = src.PaymentAllocations.ToList()
         };

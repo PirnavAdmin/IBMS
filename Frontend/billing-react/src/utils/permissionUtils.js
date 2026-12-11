@@ -39,6 +39,14 @@ export function isSuperOrTenantAdmin(userObj = null) {
   );
 }
 
+export function isCustomerPortalRole(userObj = null) {
+  const roles = getCurrentUserRoles(userObj).map(r => r.toLowerCase());
+  return (
+    roles.includes('customer') &&
+    !roles.some(r => ['superadmin', 'tenantadmin', 'admin', 'billingmanager', 'accountant', 'user', 'viewer'].includes(r))
+  );
+}
+
 export function hasPermission(requiredPermission, userObj = null) {
   if (!requiredPermission) return true;
   if (isSuperOrTenantAdmin(userObj)) return true;

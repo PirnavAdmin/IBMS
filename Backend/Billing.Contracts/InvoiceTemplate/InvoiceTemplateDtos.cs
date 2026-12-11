@@ -113,6 +113,7 @@ public class LayoutConfigDto
 public class PaymentInstructionsConfigDto
 {
     public string? BankName { get; set; }
+    public string? Branch { get; set; }
     public string? AccountHolderName { get; set; }
     public string? AccountNumber { get; set; }
     public string? RoutingNumber { get; set; }
@@ -372,6 +373,15 @@ public class InvoiceSnapshotDto
     public string Status { get; set; } = "Issued";
     public string Currency { get; set; } = "INR";
     public string CurrencySymbol { get; set; } = "₹";
+    public string BaseCurrencyCode { get; set; } = "INR";
+    public decimal ExchangeRate { get; set; } = 1m;
+    public decimal? OriginalSubtotal { get; set; }
+    public decimal? OriginalTotalDiscount { get; set; }
+    public decimal? OriginalTotalTax { get; set; }
+    public decimal? OriginalTotalAdditionalCharges { get; set; }
+    public decimal? OriginalGrandTotal { get; set; }
+    public string? ExchangeRateProvider { get; set; }
+    public DateTime? ExchangeRateTimestamp { get; set; }
     public string DocumentType { get; set; } = "Invoice";
     public bool IncludePayOnlineLink { get; set; } = true;
     public string? Reference { get; set; }

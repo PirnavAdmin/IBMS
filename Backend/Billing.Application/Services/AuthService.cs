@@ -37,6 +37,10 @@ public class AuthService
 
     private readonly ITenantProvisioningService? _tenantProvisioningService;
 
+    private readonly ICustomerRepository? _customerRepository;
+
+    private readonly IRoleRepository? _roleRepository;
+
 
 
     // Temporary OTP storage
@@ -76,7 +80,11 @@ public class AuthService
 
         IPlatformAdministrationService? platformService = null,
 
-        ITenantProvisioningService? tenantProvisioningService = null)
+        ITenantProvisioningService? tenantProvisioningService = null,
+
+        ICustomerRepository? customerRepository = null,
+
+        IRoleRepository? roleRepository = null)
 
     {
 
@@ -93,6 +101,10 @@ public class AuthService
         _platformService = platformService;
 
         _tenantProvisioningService = tenantProvisioningService;
+
+        _customerRepository = customerRepository;
+
+        _roleRepository = roleRepository;
 
     }
 
@@ -688,7 +700,7 @@ public class AuthService
 
         await _userSessionRepository.CreateSessionAsync(session);
 
-
+        await HydrateCustomerPortalContextAsync(user);
 
         // 3. Generate JWT Access Token with claims
 
@@ -703,6 +715,8 @@ public class AuthService
         {
 
             UserId = user.Id,
+
+            CustomerId = user.CustomerId,
 
             Name = user.Name,
 
@@ -1066,7 +1080,7 @@ public class AuthService
 
         await _userSessionRepository.CreateSessionAsync(newSession);
 
-
+        await HydrateCustomerPortalContextAsync(user);
 
         // Generate new JWT Access Token
 
@@ -1079,6 +1093,8 @@ public class AuthService
         {
 
             UserId = user.Id,
+
+            CustomerId = user.CustomerId,
 
             Name = user.Name,
 
@@ -2218,7 +2234,7 @@ public class AuthService
 
             Roles = new List<string> { "Customer" },
 
-            Permissions = new List<string> { "billing.view" },
+            Permissions = new List<string>(DefaultCustomerPortalPermissions),
 
             IsActive = true,
 
@@ -2230,7 +2246,8 @@ public class AuthService
 
         await _userRepository.AddAsync(customer);
 
-
+        var linkedCustomerId = await EnsureCustomerRecordForUserAsync(customer);
+        customer.CustomerId = linkedCustomerId;
 
         return new LoginResponse
 
@@ -2245,6 +2262,8 @@ public class AuthService
             {
 
                 UserId = customer.Id,
+
+                CustomerId = linkedCustomerId,
 
                 Name = customer.Name,
 
@@ -2427,6 +2446,95 @@ public class AuthService
         };
 
         return (true, "Profile email updated and verified successfully.", profile);
+    }
+
+    private static readonly string[] DefaultCustomerPortalPermissions =
+    {
+        "billing.view",
+        "products.view",
+        "purchaserequests.view",
+        "purchaserequests.create",
+        "quotations.view",
+        "invoices.view",
+        "payments.view",
+        "creditnotes.view"
+    };
+
+    private async Task HydrateCustomerPortalContextAsync(User user)
+    {
+        var roles = user.Roles ?? new List<string>();
+        var isCustomerOnly = roles.Count > 0 && roles.All(r => string.Equals(r, "Customer", StringComparison.OrdinalIgnoreCase));
+        if (!isCustomerOnly)
+        {
+            return;
+        }
+
+        var merged = new HashSet<string>(user.Permissions ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var perm in DefaultCustomerPortalPermissions)
+        {
+            merged.Add(perm);
+        }
+
+        if (_roleRepository != null)
+        {
+            try
+            {
+                var customerRole = await _roleRepository.GetByNameAsync("Customer");
+                if (customerRole?.RolePermissions != null)
+                {
+                    foreach (var rp in customerRole.RolePermissions)
+                    {
+                        if (!string.IsNullOrWhiteSpace(rp.Permission?.Code))
+                        {
+                            merged.Add(rp.Permission.Code);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        user.Permissions = merged.ToList();
+
+        if (_customerRepository != null && user.TenantId.HasValue && user.TenantId.Value > 0 && !string.IsNullOrWhiteSpace(user.Email))
+        {
+            var customer = await _customerRepository.GetByEmailAsync(user.Email.Trim().ToLowerInvariant(), user.TenantId.Value);
+            if (customer != null)
+            {
+                user.CustomerId = customer.Id;
+            }
+        }
+    }
+
+    private async Task<int?> EnsureCustomerRecordForUserAsync(User user)
+    {
+        if (_customerRepository == null || !user.TenantId.HasValue || user.TenantId.Value <= 0 || string.IsNullOrWhiteSpace(user.Email))
+        {
+            return null;
+        }
+
+        var normalizedEmail = user.Email.Trim().ToLowerInvariant();
+        var existing = await _customerRepository.GetByEmailAsync(normalizedEmail, user.TenantId.Value);
+        if (existing != null)
+        {
+            return existing.Id;
+        }
+
+        var code = await _customerRepository.GetNextCustomerCodeAsync(user.TenantId.Value);
+        var customer = new Customer
+        {
+            TenantId = user.TenantId.Value,
+            CustomerCode = code,
+            Name = user.Name,
+            Email = normalizedEmail,
+            Currency = "INR",
+            CustomerType = "Individual",
+            Status = "Active",
+            CreatedAtUtc = DateTime.UtcNow,
+            RowVersion = DateTime.UtcNow
+        };
+        await _customerRepository.AddAsync(customer);
+        return customer.Id;
     }
 
 }

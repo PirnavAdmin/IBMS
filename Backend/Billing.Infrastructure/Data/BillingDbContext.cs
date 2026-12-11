@@ -36,6 +36,8 @@ public class BillingDbContext : DbContext
 
     public DbSet<Product> Products { get; set; }
 
+    public DbSet<ServicePricingPlan> ServicePricingPlans { get; set; }
+
     public DbSet<DiscountRule> DiscountRules { get; set; }
 
     public DbSet<TaxRate> TaxRates { get; set; }
@@ -92,6 +94,10 @@ public class BillingDbContext : DbContext
     public DbSet<PaymentGatewaySetting> PaymentGatewaySettings { get; set; }
     public DbSet<TenantEmailSetting> TenantEmailSettings { get; set; }
     public DbSet<TenantDocumentPreference> TenantDocumentPreferences { get; set; }
+    public DbSet<ExchangeRate> ExchangeRates { get; set; }
+    public DbSet<PurchaseRequest> PurchaseRequests { get; set; }
+    public DbSet<PurchaseRequestItem> PurchaseRequestItems { get; set; }
+    public DbSet<CustomerInvitation> CustomerInvitations { get; set; }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -193,6 +199,7 @@ public class BillingDbContext : DbContext
             entity.Property(t => t.CompanyEmail).HasMaxLength(256);
             entity.Property(t => t.Phone).HasMaxLength(64);
             entity.Property(t => t.TaxId).HasMaxLength(64);
+            entity.Property(t => t.BaseCurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
             entity.Property(t => t.Status).HasMaxLength(32).HasDefaultValue("Active").IsRequired();
             entity.Ignore(t => t.IsActive);
 
@@ -202,6 +209,7 @@ public class BillingDbContext : DbContext
                 Name = "Default Company",
                 TenantCode = "tenant-default",
                 CompanyEmail = "admin@default.com",
+                BaseCurrencyCode = "INR",
                 Status = "Active",
                 CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
@@ -436,6 +444,8 @@ public class BillingDbContext : DbContext
                   .HasDefaultValue(true);
             entity.Property(p => p.DiscountPercent).HasPrecision(5, 2).HasDefaultValue(0.00m);
             entity.Property(p => p.Status).HasMaxLength(32).HasDefaultValue("Active").IsRequired();
+            entity.Property(p => p.ImageUrl).HasMaxLength(1000);
+            entity.Property(p => p.IsVisibleToCustomers).HasDefaultValue(true);
             entity.Ignore(p => p.IsActive);
             entity.Property(p => p.RowVersion).IsRowVersion();
 
@@ -457,6 +467,35 @@ public class BillingDbContext : DbContext
             entity.HasIndex(p => new { p.TenantId, p.CategoryId });
             entity.HasIndex(p => new { p.TenantId, p.Status });
             entity.HasIndex(p => p.CreatedAtUtc);
+        });
+
+        modelBuilder.Entity<ServicePricingPlan>(entity =>
+        {
+            entity.HasKey(sp => sp.Id);
+            entity.Property(sp => sp.BillingCycle).HasMaxLength(32).IsRequired();
+            entity.Property(sp => sp.Price).HasPrecision(18, 2);
+            entity.Property(sp => sp.CurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
+            entity.Property(sp => sp.TaxCategory).HasMaxLength(64);
+            entity.Property(sp => sp.Status).HasMaxLength(32).HasDefaultValue("Active").IsRequired();
+
+            entity.HasOne(sp => sp.Service)
+                  .WithMany(p => p.PricingPlans)
+                  .HasForeignKey(sp => sp.ServiceId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sp => sp.Tenant)
+                  .WithMany()
+                  .HasForeignKey(sp => sp.TenantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(sp => sp.TaxRate)
+                  .WithMany()
+                  .HasForeignKey(sp => sp.TaxRateId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(sp => new { sp.ServiceId, sp.BillingCycle, sp.CurrencyCode })
+                  .IsUnique();
+            entity.HasIndex(sp => new { sp.TenantId, sp.ServiceId });
         });
 
         modelBuilder.Entity<DiscountRule>(entity =>
@@ -619,8 +658,25 @@ public class BillingDbContext : DbContext
             entity.Property(q => q.TaxAmount).HasPrecision(18, 2);
             entity.Property(q => q.ChargesAmount).HasPrecision(18, 2);
             entity.Property(q => q.TotalAmount).HasPrecision(18, 2);
+            entity.Property(q => q.BaseCurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
+            entity.Property(q => q.CurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
+            entity.Property(q => q.ExchangeRate).HasPrecision(18, 8).HasDefaultValue(1m);
+            entity.Property(q => q.OriginalSubtotal).HasPrecision(18, 2);
+            entity.Property(q => q.ConvertedSubtotal).HasPrecision(18, 2);
+            entity.Property(q => q.OriginalDiscountAmount).HasPrecision(18, 2);
+            entity.Property(q => q.ConvertedDiscountAmount).HasPrecision(18, 2);
+            entity.Property(q => q.OriginalTaxAmount).HasPrecision(18, 2);
+            entity.Property(q => q.ConvertedTaxAmount).HasPrecision(18, 2);
+            entity.Property(q => q.OriginalChargesAmount).HasPrecision(18, 2);
+            entity.Property(q => q.ConvertedChargesAmount).HasPrecision(18, 2);
+            entity.Property(q => q.OriginalTotalAmount).HasPrecision(18, 2);
+            entity.Property(q => q.ConvertedTotalAmount).HasPrecision(18, 2);
+            entity.Property(q => q.ExchangeRateProvider).HasMaxLength(128);
             entity.Property(q => q.PublicActionToken).HasMaxLength(64);
             entity.Property(q => q.CustomerDecision).HasMaxLength(32);
+            entity.Property(q => q.CustomerDecisionReason).HasMaxLength(1000);
+            entity.Property(q => q.PurchaseRequestId);
+            entity.HasIndex(q => new { q.TenantId, q.PurchaseRequestId });
             entity.Property(q => q.TemplateId);
             entity.Property(q => q.TemplateVersionId);
             entity.Property(q => q.TemplateConfigJson);
@@ -661,7 +717,12 @@ public class BillingDbContext : DbContext
             entity.Property(i => i.TaxRate).HasPrecision(18, 2);
             entity.Property(i => i.TaxAmount).HasPrecision(18, 2);
             entity.Property(i => i.TotalAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalUnitPrice).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalDiscountAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalTaxAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalTotalAmount).HasPrecision(18, 2);
             entity.Property(i => i.HSNSAC).HasMaxLength(64);
+            entity.Property(i => i.BillingCycle).HasMaxLength(32);
 
             entity.HasOne(i => i.Product)
                   .WithMany()
@@ -687,11 +748,28 @@ public class BillingDbContext : DbContext
             entity.Property(inv => inv.Status).HasMaxLength(32).HasDefaultValue("Draft").IsRequired();
             entity.Property(inv => inv.Reference).HasMaxLength(128);
             entity.Property(inv => inv.IncludePayOnlineButton).HasDefaultValue(true);
+            entity.Property(inv => inv.MinimumPaymentAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.MinimumPaymentPercentage).HasPrecision(5, 2);
+            entity.Ignore(inv => inv.OnlinePaymentEnabled);
+            entity.Ignore(inv => inv.PaymentMode);
             entity.Property(inv => inv.Subtotal).HasPrecision(18, 2);
             entity.Property(inv => inv.DiscountAmount).HasPrecision(18, 2);
             entity.Property(inv => inv.TaxAmount).HasPrecision(18, 2);
             entity.Property(inv => inv.ChargesAmount).HasPrecision(18, 2);
             entity.Property(inv => inv.TotalAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.BaseCurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
+            entity.Property(inv => inv.ExchangeRate).HasPrecision(18, 8).HasDefaultValue(1m);
+            entity.Property(inv => inv.OriginalSubtotal).HasPrecision(18, 2);
+            entity.Property(inv => inv.ConvertedSubtotal).HasPrecision(18, 2);
+            entity.Property(inv => inv.OriginalDiscountAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.ConvertedDiscountAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.OriginalTaxAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.ConvertedTaxAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.OriginalChargesAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.ConvertedChargesAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.OriginalTotalAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.ConvertedTotalAmount).HasPrecision(18, 2);
+            entity.Property(inv => inv.ExchangeRateProvider).HasMaxLength(128);
             entity.Property(inv => inv.PaidAmount).HasPrecision(18, 2);
             entity.Property(inv => inv.CreditedAmount).HasPrecision(18, 2);
             entity.Property(inv => inv.BalanceAmount).HasPrecision(18, 2);
@@ -726,7 +804,12 @@ public class BillingDbContext : DbContext
             entity.Property(i => i.TaxRate).HasPrecision(18, 2);
             entity.Property(i => i.TaxAmount).HasPrecision(18, 2);
             entity.Property(i => i.TotalAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalUnitPrice).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalDiscountAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalTaxAmount).HasPrecision(18, 2);
+            entity.Property(i => i.OriginalTotalAmount).HasPrecision(18, 2);
             entity.Property(i => i.HSNSAC).HasMaxLength(64);
+            entity.Property(i => i.BillingCycle).HasMaxLength(32);
 
             entity.HasOne(i => i.Product)
                   .WithMany()
@@ -1179,6 +1262,120 @@ public class BillingDbContext : DbContext
             entity.Property(e => e.InvoiceUseProtectedDefault).HasDefaultValue(true);
             entity.Property(e => e.UpdatedBy).HasMaxLength(200);
             entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExchangeRate>(entity =>
+        {
+            entity.ToTable("ExchangeRates");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.BaseCurrency).HasMaxLength(10).IsRequired();
+            entity.Property(e => e.TargetCurrency).HasMaxLength(10).IsRequired();
+            entity.Property(e => e.Rate).HasPrecision(18, 8).IsRequired();
+            entity.Property(e => e.Provider).HasMaxLength(128).IsRequired();
+            entity.HasIndex(e => new { e.TenantId, e.BaseCurrency, e.TargetCurrency }).IsUnique();
+            entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseRequest>(entity =>
+        {
+            entity.ToTable("PurchaseRequests");
+            entity.HasKey(pr => pr.Id);
+            entity.Property(pr => pr.RequestNumber).HasMaxLength(64).IsRequired();
+            entity.Property(pr => pr.Status).HasConversion<int>().IsRequired();
+            entity.Property(pr => pr.CustomerMessage).HasMaxLength(2000);
+            entity.Property(pr => pr.TenantResponseReason).HasMaxLength(1000);
+            entity.Property(pr => pr.QuotationNumberSnapshot).HasMaxLength(64);
+            entity.Property(pr => pr.RowVersion).IsRowVersion();
+
+            entity.HasIndex(pr => new { pr.TenantId, pr.RequestNumber }).IsUnique();
+            entity.HasIndex(pr => new { pr.TenantId, pr.Status });
+            entity.HasIndex(pr => new { pr.TenantId, pr.CustomerId, pr.CreatedAtUtc });
+            entity.HasIndex(pr => new { pr.TenantId, pr.QuotationId });
+
+            entity.HasOne(pr => pr.Tenant)
+                  .WithMany()
+                  .HasForeignKey(pr => pr.TenantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(pr => pr.Customer)
+                  .WithMany()
+                  .HasForeignKey(pr => pr.CustomerId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(pr => pr.RequestedByUser)
+                  .WithMany()
+                  .HasForeignKey(pr => pr.RequestedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(pr => pr.Quotation)
+                  .WithMany()
+                  .HasForeignKey(pr => pr.QuotationId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasMany(pr => pr.Items)
+                  .WithOne(i => i.PurchaseRequest)
+                  .HasForeignKey(i => i.PurchaseRequestId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseRequestItem>(entity =>
+        {
+            entity.ToTable("PurchaseRequestItems");
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.ItemNameSnapshot).HasMaxLength(256).IsRequired();
+            entity.Property(i => i.ItemType).HasMaxLength(32).HasDefaultValue("Product").IsRequired();
+            entity.Property(i => i.ProductCodeSnapshot).HasMaxLength(64);
+            entity.Property(i => i.UnitSnapshot).HasMaxLength(32);
+            entity.Property(i => i.HsnSacSnapshot).HasMaxLength(32);
+            entity.Property(i => i.TaxCategorySnapshot).HasMaxLength(64);
+            entity.Property(i => i.Quantity).HasPrecision(18, 4).IsRequired();
+            entity.Property(i => i.BillingPlan).HasMaxLength(32);
+            entity.Property(i => i.RequestedUnitPriceSnapshot).HasPrecision(18, 2);
+            entity.Property(i => i.CurrencyCode).HasMaxLength(10).HasDefaultValue("INR").IsRequired();
+
+            entity.HasIndex(i => i.PurchaseRequestId);
+            entity.HasIndex(i => new { i.TenantId, i.ProductId });
+
+            entity.HasOne(i => i.Product)
+                  .WithMany()
+                  .HasForeignKey(i => i.ProductId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerInvitation>(entity =>
+        {
+            entity.ToTable("CustomerInvitations");
+            entity.HasKey(ci => ci.Id);
+            entity.Property(ci => ci.CustomerName).HasMaxLength(256).IsRequired();
+            entity.Property(ci => ci.Email).HasMaxLength(256).IsRequired();
+            entity.Property(ci => ci.PhoneNumber).HasMaxLength(64);
+            entity.Property(ci => ci.TokenHash).HasMaxLength(128).IsRequired();
+            entity.Property(ci => ci.Status).HasConversion<int>().IsRequired();
+            entity.Property(ci => ci.RowVersion).IsRowVersion();
+
+            entity.HasIndex(ci => ci.TokenHash).IsUnique();
+            entity.HasIndex(ci => new { ci.TenantId, ci.Email, ci.Status });
+            entity.HasIndex(ci => new { ci.TenantId, ci.CreatedAtUtc });
+
+            entity.HasOne(ci => ci.Tenant)
+                  .WithMany()
+                  .HasForeignKey(ci => ci.TenantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(ci => ci.CreatedByUser)
+                  .WithMany()
+                  .HasForeignKey(ci => ci.CreatedByUserId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(ci => ci.AcceptedByUser)
+                  .WithMany()
+                  .HasForeignKey(ci => ci.AcceptedByUserId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(ci => ci.Customer)
+                  .WithMany()
+                  .HasForeignKey(ci => ci.CustomerId)
+                  .OnDelete(DeleteBehavior.SetNull);
         });
 
 

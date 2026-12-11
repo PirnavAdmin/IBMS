@@ -8,6 +8,9 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
+import Radio from '@mui/material/Radio';
+import RadioGroup from '@mui/material/RadioGroup';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Add from '@mui/icons-material/Add';
@@ -378,6 +381,10 @@ export function InvoiceForm() {
       form.termsAndConditions !== initial.termsAndConditions ||
       form.discountAmount !== initial.discountAmount ||
       form.chargesAmount !== initial.chargesAmount ||
+      form.includePayOnlineButton !== initial.includePayOnlineButton ||
+      form.allowPartialPayments !== initial.allowPartialPayments ||
+      form.minimumPaymentAmount !== initial.minimumPaymentAmount ||
+      form.minimumPaymentPercentage !== initial.minimumPaymentPercentage ||
       form.items.length !== initial.items.length ||
       form.items.some((item, i) => {
         const initItem = initial.items[i];
@@ -865,7 +872,7 @@ export function InvoiceForm() {
                       <em>Select Currency</em>
                     </MenuItem>
                   )}
-                  {invoiceCurrencies.map((c) => (
+                  {selectedCurrencies.map((c) => (
                     <MenuItem key={c} value={c}>
                       {c}
                     </MenuItem>
@@ -1526,6 +1533,111 @@ export function InvoiceForm() {
                     minRows: 3,
                     placeholder: "Payment timeline, delayed payment interest, delivery conditions...",
                   })}
+                </div>
+              </section>
+              <section className="invoice-panel invoice-notes-panel" aria-label="Customer Payment Options">
+                <div className="invoice-section-heading">
+                  <div>
+                    <h2>Customer Payment Options</h2>
+                    <p>Configure whether the customer can pay online and set full or partial payment constraints.</p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: 10, background: '#FAF4EC', border: '1px solid #E8DCCE' }}>
+                    <div>
+                      <strong style={{ display: 'block', color: '#35271F', fontSize: 14 }}>Enable Online Payment</strong>
+                      <small style={{ color: '#7E6B5C' }}>
+                        {form.includePayOnlineButton !== false
+                          ? 'Show Pay Now button in Customer Portal and invoice email.'
+                          : 'Online payment disabled — customer can view/download invoice PDF only.'}
+                      </small>
+                    </div>
+                    <Switch
+                      checked={form.includePayOnlineButton !== false}
+                      disabled={!editable || busy}
+                      inputProps={{ 'aria-label': 'Enable Online Payment' }}
+                      onChange={(e) => change('includePayOnlineButton', e.target.checked)}
+                    />
+                  </div>
+                  {form.includePayOnlineButton !== false && (
+                    <div style={{ padding: '14px 16px', borderRadius: 10, background: '#FFFCF9', border: '1px solid #E8DCCE' }}>
+                      <strong style={{ display: 'block', marginBottom: 8, color: '#35271F', fontSize: 13 }}>Payment Mode</strong>
+                      <RadioGroup
+                        value={form.allowPartialPayments ? 'partial' : 'full'}
+                        onChange={(e) => {
+                          const isPartial = e.target.value === 'partial';
+                          change('allowPartialPayments', isPartial);
+                          if (!isPartial) {
+                            change('minimumPaymentAmount', '');
+                            change('minimumPaymentPercentage', '');
+                          }
+                        }}
+                      >
+                        <FormControlLabel
+                          value="full"
+                          disabled={!editable || busy}
+                          control={<Radio size="small" />}
+                          label="Full Payment Only — Customer must pay the entire outstanding balance"
+                        />
+                        <FormControlLabel
+                          value="partial"
+                          disabled={!editable || busy}
+                          control={<Radio size="small" />}
+                          label="Allow Partial Payment — Customer may pay an amount within configured limits"
+                        />
+                      </RadioGroup>
+                      {form.allowPartialPayments && (
+                        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid #EFE4D6' }}>
+                          <TextField
+                            select
+                            size="small"
+                            label="Minimum Payment Rule"
+                            value={form.minimumPaymentType || 'amount'}
+                            disabled={!editable || busy}
+                            onChange={(e) => {
+                              const nextType = e.target.value;
+                              change('minimumPaymentType', nextType);
+                              if (nextType === 'percentage') change('minimumPaymentAmount', '');
+                              else change('minimumPaymentPercentage', '');
+                            }}
+                            sx={{ minWidth: 200 }}
+                          >
+                            <MenuItem value="amount">Fixed Minimum Amount ({form.currency || 'INR'})</MenuItem>
+                            <MenuItem value="percentage">Minimum Percentage (%)</MenuItem>
+                          </TextField>
+                          {form.minimumPaymentType === 'percentage' ? (
+                            <TextField
+                              size="small"
+                              type="number"
+                              label="Minimum Payment (%)"
+                              placeholder="e.g. 20"
+                              value={form.minimumPaymentPercentage ?? ''}
+                              disabled={!editable || busy}
+                              inputProps={{ min: 0, max: 100, step: 0.01 }}
+                              error={Boolean(errors.minimumPaymentPercentage)}
+                              helperText={errors.minimumPaymentPercentage || 'Optional minimum percentage of invoice total'}
+                              onChange={(e) => change('minimumPaymentPercentage', e.target.value)}
+                              sx={{ minWidth: 220 }}
+                            />
+                          ) : (
+                            <TextField
+                              size="small"
+                              type="number"
+                              label={`Minimum Payment (${form.currency || 'INR'})`}
+                              placeholder="e.g. 2000"
+                              value={form.minimumPaymentAmount ?? ''}
+                              disabled={!editable || busy}
+                              inputProps={{ min: 0, step: 0.01 }}
+                              error={Boolean(errors.minimumPaymentAmount)}
+                              helperText={errors.minimumPaymentAmount || 'Optional minimum payable amount per transaction'}
+                              onChange={(e) => change('minimumPaymentAmount', e.target.value)}
+                              sx={{ minWidth: 220 }}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
             </div>

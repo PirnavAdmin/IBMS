@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using Billing.API.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Quotation;
@@ -22,6 +23,7 @@ public class QuotationsController : ControllerBase
     private readonly IQuotationRepository? _quotationRepository;
     private readonly ITenantRepository? _tenantRepository;
     private readonly IInvoiceTemplateService? _invoiceTemplateService;
+    private readonly ICustomerRepository? _customerRepository;
     private readonly ILogger<QuotationsController> _logger;
 
     public QuotationsController(
@@ -32,7 +34,8 @@ public class QuotationsController : ControllerBase
         IQuotationPdfEngine? quotationPdfEngine = null,
         IQuotationRepository? quotationRepository = null,
         ITenantRepository? tenantRepository = null,
-        IInvoiceTemplateService? invoiceTemplateService = null)
+        IInvoiceTemplateService? invoiceTemplateService = null,
+        ICustomerRepository? customerRepository = null)
     {
         _quotationService = quotationService;
         _actionService = actionService;
@@ -42,6 +45,7 @@ public class QuotationsController : ControllerBase
         _quotationRepository = quotationRepository;
         _tenantRepository = tenantRepository;
         _invoiceTemplateService = invoiceTemplateService;
+        _customerRepository = customerRepository;
     }
 
     /// <summary>
@@ -54,7 +58,16 @@ public class QuotationsController : ControllerBase
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
 
-        var result = await _quotationService.GetPagedListAsync(filter ?? new QuotationListFilterRequest(), tenantId.Value);
+        filter ??= new QuotationListFilterRequest();
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0) return Forbid();
+            filter.CustomerId = restrictedCustomerId.Value;
+            filter.ExcludeDrafts = true;
+        }
+
+        var result = await _quotationService.GetPagedListAsync(filter, tenantId.Value);
         return Ok(result);
     }
 
@@ -70,6 +83,38 @@ public class QuotationsController : ControllerBase
         if (!tenantId.HasValue) return Forbid();
 
         var result = await _quotationService.GetByIdAsync(id, tenantId.Value);
+        if (!result.Success || result.Data == null) return NotFound(result);
+
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0 || result.Data.CustomerId != restrictedCustomerId.Value ||
+                string.Equals(result.Data.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbid();
+            }
+        }
+
+        return Ok(result);
+    }
+
+    [HttpGet("{id:int}/currency-details")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetQuotationCurrencyDetails([FromRoute] int id)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0) return Forbid();
+            var detailCheck = await _quotationService.GetByIdAsync(id, tenantId.Value);
+            if (!detailCheck.Success || detailCheck.Data == null) return NotFound(detailCheck);
+            if (detailCheck.Data.CustomerId != restrictedCustomerId.Value) return Forbid();
+        }
+
+        var result = await _quotationService.GetCurrencyDetailsAsync(id, tenantId.Value);
         if (!result.Success) return NotFound(result);
 
         return Ok(result);
@@ -92,6 +137,16 @@ public class QuotationsController : ControllerBase
         var quotation = await _quotationRepository.GetByIdAsync(id, tenantId.Value);
         if (quotation == null) return NotFound("Quotation not found.");
 
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue)
+        {
+            if (restrictedCustomerId.Value <= 0 || quotation.CustomerId != restrictedCustomerId.Value ||
+                quotation.Status == Domain.Enums.QuotationStatus.Draft)
+            {
+                return Forbid();
+            }
+        }
+
         var tenant = quotation.Tenant ?? (_tenantRepository != null ? await _tenantRepository.GetByIdAsync(tenantId.Value) : null);
         byte[] pdfBytes;
         if (_invoiceTemplateService != null)
@@ -110,6 +165,7 @@ public class QuotationsController : ControllerBase
     /// <summary>
     /// Create a new draft quotation.
     /// </summary>
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPost]
     [ProducesResponseType(typeof(ApiResponse<QuotationDetailResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<QuotationDetailResponse>), StatusCodes.Status400BadRequest)]
@@ -129,6 +185,7 @@ public class QuotationsController : ControllerBase
     /// <summary>
     /// Update an existing draft quotation with Draft status and RowVersion validation.
     /// </summary>
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(ApiResponse<QuotationDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<QuotationDetailResponse>), StatusCodes.Status400BadRequest)]
@@ -150,6 +207,7 @@ public class QuotationsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPost("{id:int}/send")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> SendQuotation([FromRoute] int id)
@@ -294,8 +352,14 @@ public class QuotationsController : ControllerBase
       <div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;text-align:left;margin-bottom:22px;'>
         <table style='width:100%;border-collapse:collapse;font-size:14px;'>
           <tr><td style='color:#64748b;padding:6px 0;'>Quote Number:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.QuoteNumber) + @"</td></tr>
-          <tr><td style='color:#64748b;padding:6px 0;'>Customer:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.CustomerName) + @"</td></tr>
-          <tr><td style='color:#64748b;padding:6px 0;'>Total Amount:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.Currency) + " " + data.TotalAmount.ToString("N2") + @"</td></tr>
+          <tr><td style='color:#64748b;padding:6px 0;'>Customer:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>" + System.Net.WebUtility.HtmlEncode(data.CustomerName) + @"</td></tr>" +
+          (data.ValidUntil.HasValue ? $"<tr><td style='color:#64748b;padding:6px 0;'>Valid Until:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>{data.ValidUntil.Value:dd MMM yyyy}</td></tr>" : string.Empty) +
+          (!string.Equals(data.BaseCurrencyCode, data.Currency, StringComparison.OrdinalIgnoreCase) && data.ExchangeRate > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Exchange Rate:</td><td style='font-weight:600;color:#0f172a;text-align:right;padding:6px 0;'>1 {System.Net.WebUtility.HtmlEncode(data.BaseCurrencyCode)} = {data.ExchangeRate:0.######} {System.Net.WebUtility.HtmlEncode(data.Currency)}</td></tr>" : string.Empty) +
+          (data.Subtotal > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Subtotal:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.Subtotal:N2}</td></tr>" : string.Empty) +
+          (data.DiscountAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Discount:</td><td style='color:#dc2626;text-align:right;padding:6px 0;'>-{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.DiscountAmount:N2}</td></tr>" : string.Empty) +
+          (data.TaxAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Tax:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.TaxAmount:N2}</td></tr>" : string.Empty) +
+          (data.ChargesAmount > 0m ? $"<tr><td style='color:#64748b;padding:6px 0;'>Additional Charges:</td><td style='color:#0f172a;text-align:right;padding:6px 0;'>{System.Net.WebUtility.HtmlEncode(data.CurrencySymbol)}{data.ChargesAmount:N2}</td></tr>" : string.Empty) +
+          @"<tr><td style='color:#0f172a;font-weight:700;padding:8px 0;border-top:1px solid #e2e8f0;'>Total Payable:</td><td style='font-weight:700;color:#0f172a;text-align:right;padding:8px 0;border-top:1px solid #e2e8f0;'>" + System.Net.WebUtility.HtmlEncode(data.CurrencySymbol) + data.TotalAmount.ToString("N2") + " " + System.Net.WebUtility.HtmlEncode(data.Currency) + @"</td></tr>
         </table>
       </div>
       <form id='decision-form' method='post' action='/api/v1/quotations/public/decision' style='margin:0;'>
@@ -476,9 +540,31 @@ public class QuotationsController : ControllerBase
         return Content(html, "text/html");
     }
 
+    [Authorize(Roles = "Customer")]
+    [HttpPost("{id:int}/customer-decision")]
+    [ProducesResponseType(typeof(ApiResponse<QuotationPublicDecisionResult>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SubmitCustomerDecision([FromRoute] int id, [FromBody] AuthenticatedCustomerDecisionRequest request)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var customerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+
+        var result = await _actionService.CustomerDecisionAsync(
+            id,
+            tenantId.Value,
+            customerId.Value,
+            request?.Action ?? string.Empty,
+            request?.Reason,
+            GetUserName());
+
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPost("{id:int}/cancel")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer,Customer")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
 
     public async Task<IActionResult> CancelQuotation([FromRoute] int id, [FromBody] CancelQuotationRequest request)
     {
@@ -489,6 +575,7 @@ public class QuotationsController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User")]
     [HttpPost("{id:int}/convert")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ConvertQuotation([FromRoute] int id)
@@ -510,9 +597,14 @@ public class QuotationsController : ControllerBase
         var detail = await _quotationService.GetByIdAsync(id, tenantId.Value);
         if (!detail.Success || detail.Data == null) return NotFound(detail);
 
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue && (restrictedCustomerId.Value <= 0 || detail.Data.CustomerId != restrictedCustomerId.Value))
+            return Forbid();
+
         return Ok(ApiResponse<List<QuotationCommunicationDto>>.Ok(detail.Data.Communications, "Communication history fetched"));
     }
 
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager,Accountant,User,Viewer")]
     [HttpGet("{id:int}/audit")]
     [ProducesResponseType(typeof(ApiResponse<List<AuditLog>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAuditLogs([FromRoute] int id)

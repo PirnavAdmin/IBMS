@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Billing.API.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.Payment;
@@ -16,15 +17,21 @@ public class PaymentsController : ControllerBase
     private readonly IPaymentService _paymentService;
     private readonly IPaymentGatewayService? _gatewayService;
     private readonly IPaymentLedgerService? _ledgerService;
+    private readonly ICustomerRepository? _customerRepository;
+    private readonly IInvoiceRepository? _invoiceRepository;
 
     public PaymentsController(
         IPaymentService paymentService,
         IPaymentGatewayService? gatewayService = null,
-        IPaymentLedgerService? ledgerService = null)
+        IPaymentLedgerService? ledgerService = null,
+        ICustomerRepository? customerRepository = null,
+        IInvoiceRepository? invoiceRepository = null)
     {
         _paymentService = paymentService;
         _gatewayService = gatewayService;
         _ledgerService = ledgerService;
+        _customerRepository = customerRepository;
+        _invoiceRepository = invoiceRepository;
     }
 
     private int? GetTenantId()
@@ -345,7 +352,17 @@ public class PaymentsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> CreateGatewayOrder([FromBody] CreatePaymentOrderRequest request, [FromQuery] int? tenantId)
     {
-        var targetTenant = tenantId ?? request.TenantId ?? GetTenantId() ?? 2;
+        var targetTenant = User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser()
+            ? (GetTenantId() ?? tenantId ?? request.TenantId ?? 2)
+            : (tenantId ?? request.TenantId ?? GetTenantId() ?? 2);
+
+        if (User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser())
+        {
+            var restrictedCid = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, targetTenant);
+            var bal = await _paymentService.GetInvoiceBalanceAsync(targetTenant, request.InvoiceId, null);
+            if (!restrictedCid.HasValue || restrictedCid.Value <= 0 || !bal.IsSuccess || bal.Data?.CustomerId != restrictedCid.Value)
+                return Forbid();
+        }
 
         if (_gatewayService == null) return BadRequest(ApiResponse<PaymentOrderDto>.Fail("Payment gateway service not configured."));
         var result = await _gatewayService.CreateOrderAsync(targetTenant, request);
@@ -356,7 +373,17 @@ public class PaymentsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> VerifyGatewayPayment([FromBody] VerifyGatewayPaymentRequest request, [FromQuery] int? tenantId)
     {
-        var targetTenant = tenantId ?? request.TenantId ?? GetTenantId() ?? 2;
+        var targetTenant = User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser()
+            ? (GetTenantId() ?? tenantId ?? request.TenantId ?? 2)
+            : (tenantId ?? request.TenantId ?? GetTenantId() ?? 2);
+
+        if (User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser())
+        {
+            var restrictedCid = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, targetTenant);
+            var bal = await _paymentService.GetInvoiceBalanceAsync(targetTenant, request.InvoiceId, null);
+            if (!restrictedCid.HasValue || restrictedCid.Value <= 0 || !bal.IsSuccess || bal.Data?.CustomerId != restrictedCid.Value)
+                return Forbid();
+        }
 
         var performedBy = GetUserDisplayName() ?? "Customer (Online)";
         if (_gatewayService == null) return BadRequest(ApiResponse<PaymentDetailDto>.Fail("Payment gateway service not configured."));
@@ -372,23 +399,49 @@ public class PaymentsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> GetInvoiceQrCode(int invoiceId, [FromQuery] int? tenantId)
     {
-        var targetTenant = tenantId ?? GetTenantId() ?? 1;
+        var targetTenant = User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser()
+            ? (GetTenantId() ?? tenantId ?? 1)
+            : (tenantId ?? GetTenantId() ?? 1);
+        if (User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser())
+        {
+            var restrictedCid = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, targetTenant);
+            var bal = await _paymentService.GetInvoiceBalanceAsync(targetTenant, invoiceId, null);
+            if (!restrictedCid.HasValue || restrictedCid.Value <= 0 || !bal.IsSuccess || bal.Data?.CustomerId != restrictedCid.Value)
+                return Forbid();
+        }
         if (_gatewayService == null) return NotFound();
-        var qrBytes = await _gatewayService.GenerateInvoiceQrCodeAsync(targetTenant, invoiceId);
-        return File(qrBytes, "image/png");
+        try
+        {
+            var qrBytes = await _gatewayService.GenerateInvoiceQrCodeAsync(targetTenant, invoiceId);
+            return File(qrBytes, "image/png");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse<object>.Fail(ex.Message, errorCode: "UNSUPPORTED_CURRENCY_FOR_METHOD"));
+        }
     }
 
     [HttpGet("gateway/invoice-status/{invoiceId:int}")]
     [AllowAnonymous]
     public async Task<IActionResult> GetInvoiceStatus(int invoiceId, [FromQuery] int? tenantId)
     {
-        var targetTenant = tenantId ?? GetTenantId() ?? 2;
+        var targetTenant = User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser()
+            ? (GetTenantId() ?? tenantId ?? 2)
+            : (tenantId ?? GetTenantId() ?? 2);
         var balanceResult = await _paymentService.GetInvoiceBalanceAsync(targetTenant, invoiceId, null);
         if (!balanceResult.IsSuccess || balanceResult.Data == null)
         {
             return NotFound(ApiResponse<object>.Fail("Invoice not found."));
         }
 
+        if (User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser())
+        {
+            var restrictedCid = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, targetTenant);
+            if (!restrictedCid.HasValue || restrictedCid.Value <= 0 || balanceResult.Data.CustomerId != restrictedCid.Value)
+                return Forbid();
+        }
+
+        var invEntity = _invoiceRepository != null ? await _invoiceRepository.GetByIdAsync(invoiceId, targetTenant) : null;
         var data = balanceResult.Data;
         return Ok(ApiResponse<object>.Ok(new
         {
@@ -399,6 +452,10 @@ public class PaymentsController : ControllerBase
             balanceAmount = data.BalanceAmount,
             status = data.Status,
             currency = data.Currency,
+            includePayOnlineButton = invEntity?.IncludePayOnlineButton ?? true,
+            allowPartialPayments = invEntity?.AllowPartialPayments ?? true,
+            minimumPaymentAmount = invEntity?.MinimumPaymentAmount,
+            minimumPaymentPercentage = invEntity?.MinimumPaymentPercentage,
             isPaid = string.Equals(data.Status, "Paid", StringComparison.OrdinalIgnoreCase) || data.BalanceAmount <= 0,
             isPartiallyPaid = string.Equals(data.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase)
         }));
@@ -408,7 +465,16 @@ public class PaymentsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> SimulateQrPayment(int invoiceId, [FromQuery] int? tenantId, [FromBody] SimulateQrPaymentRequest? request)
     {
-        var targetTenant = tenantId ?? request?.TenantId ?? GetTenantId() ?? 2;
+        var targetTenant = User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser()
+            ? (GetTenantId() ?? tenantId ?? request?.TenantId ?? 2)
+            : (tenantId ?? request?.TenantId ?? GetTenantId() ?? 2);
+        if (User.Identity?.IsAuthenticated == true && User.IsCustomerPortalUser())
+        {
+            var restrictedCid = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, targetTenant);
+            var bal = await _paymentService.GetInvoiceBalanceAsync(targetTenant, invoiceId, null);
+            if (!restrictedCid.HasValue || restrictedCid.Value <= 0 || !bal.IsSuccess || bal.Data?.CustomerId != restrictedCid.Value)
+                return Forbid();
+        }
         if (_gatewayService == null) return BadRequest(ApiResponse<PaymentDetailDto>.Fail("Payment gateway service not configured."));
         if (!await _gatewayService.IsTestSimulationAllowedAsync(targetTenant))
         {

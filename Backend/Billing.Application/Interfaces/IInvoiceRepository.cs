@@ -14,4 +14,6 @@ public interface IInvoiceRepository
     Task<Invoice> UpdateAsync(Invoice invoice, CancellationToken cancellationToken = default);
     Task<PagedResult<Invoice>> GetPagedAsync(int tenantId, InvoiceFilterRequest filter, CancellationToken cancellationToken = default);
     Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, CancellationToken cancellationToken = default);
+    Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, int? customerId, CancellationToken cancellationToken = default)
+        => GetSummaryAsync(tenantId, cancellationToken);
 }
