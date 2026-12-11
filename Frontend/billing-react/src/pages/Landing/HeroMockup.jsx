@@ -1,57 +1,69 @@
-import { BrandName } from '../../components/BrandName';
 import React from 'react';
+import { BrandName } from '../../components/BrandName';
 import Typography from '@mui/material/Typography';
-import WhatsApp from '@mui/icons-material/WhatsApp';
 import Check from '@mui/icons-material/Check';
+import ReceiptLong from '@mui/icons-material/ReceiptLong';
+import Email from '@mui/icons-material/Email';
+import SyncAlt from '@mui/icons-material/SyncAlt';
 
 export const HeroMockup = () => (
   <div className="hero-mockup-wrapper">
-    {/* Floating Invoice Sent Card */}
-    <div className="hero-card-invoice">
-      <div className="mockup-card-header">
+    <div className="hero-features-card">
+      <div className="features-card-topline">
         <BrandName />
-        <span className="mockup-status-paid">PAID ✓</span>
+        <span className="features-card-label">BUSINESS SUITE</span>
       </div>
-      <div className="mockup-card-body">
-        <div className="mockup-bill-line header">
-          <span>TAX INVOICE</span>
-          <span className="mockup-inv-id">#AMZ-8921</span>
+
+      <div className="features-card-intro">
+        <span className="features-eyebrow">BILLING, MADE SIMPLE</span>
+        <h2>More time for your business.</h2>
+        <p>Everyday billing tools, working together in one place.</p>
+      </div>
+
+      <div className="hero-feature-list">
+        <div className="hero-feature-row">
+          <span className="hero-feature-icon"><ReceiptLong /></span>
+          <div>
+            <strong>GST-ready invoices</strong>
+            <span>Capture customer, item, and tax details</span>
+          </div>
         </div>
-        <div className="mockup-divider" />
-        <div className="mockup-bill-line">
-          <span>Samsung Galaxy 5G</span>
-          <span className="mockup-amt">₹16,999</span>
+        <div className="hero-feature-row">
+          <span className="hero-feature-icon"><Check /></span>
+          <div>
+            <strong>Payment records</strong>
+            <span>Keep received payments linked to invoices</span>
+          </div>
         </div>
-        <div className="mockup-bill-line">
-          <span>GST (18% Tax)</span>
-          <span className="mockup-amt">₹2,974</span>
-        </div>
-        <div className="mockup-divider" />
-        <div className="mockup-bill-total">
-          <span>Total Settled</span>
-          <span className="total-highlight">₹19,498.00</span>
+        <div className="hero-feature-row">
+          <span className="hero-feature-icon"><Email /></span>
+          <div>
+            <strong>Email invoice PDFs</strong>
+            <span>Include an online payment link if needed</span>
+          </div>
         </div>
       </div>
-      <div className="whatsapp-sent-bubble">
-        <WhatsApp sx={{ fontSize: 16, color: '#25d366' }} />
-        <span>Invoice Sent on WhatsApp!</span>
+
+      <div className="features-card-footer">
+        <SyncAlt />
+        <span>Review invoices and payments in IBMS</span>
       </div>
     </div>
 
-    {/* Floating Payment Received Phone Mockup */}
+    {/* Phone Mockup */}
     <div className="hero-phone-mockup">
       <div className="phone-screen">
         <div className="phone-check-circle">
-          <Check sx={{ fontSize: 26, color: '#ffffff' }} />
+          <Check sx={{ fontSize: 22, color: '#ffffff' }} />
         </div>
         <Typography variant="subtitle2" className="phone-success-title">
-          Payment Received!
+          Payment recorded
         </Typography>
         <Typography variant="h5" className="phone-success-amount">
           ₹19,498.00
         </Typography>
         <div className="phone-payment-method">
-          <span>UPI Auto-Reconciled</span>
+          <span>Recorded via UPI</span>
         </div>
       </div>
     </div>

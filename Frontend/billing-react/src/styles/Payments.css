@@ -6,12 +6,12 @@
 .payment-eyebrow { color: var(--secondary); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .payments-heading h1 { margin: 4px 0 6px; font-size: clamp(20px, 1.65vw, 24px); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
 .payments-heading p, .payment-card-heading p { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 0; }
-.payment-actions { display: flex; min-width: 0; gap: 8px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-.payments-heading .payment-actions .MuiButton-root { min-width: 0; min-height: 38px; height: 38px; padding: 6px 14px; border-radius: 9px; font-size: 13px; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
+.payment-actions { display: flex; min-width: 0; gap: 7px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.payments-page .payments-heading .payment-actions .MuiButton-root { min-width: 0; min-height: 34px; height: 34px; padding: 5px 11px; border-radius: 8px; font-size: 12.5px; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; }
 .payments-heading .payment-actions .MuiButton-outlined { background: #FFFFFF; border-color: #D8C7B6; color: var(--primary); }
 .payments-heading .payment-actions .MuiButton-outlined:hover { background: #FBF6F0; border-color: var(--secondary); }
-.payments-heading .payment-actions .MuiButton-startIcon { margin-left: 0; margin-right: 6px; }
-.payments-heading .payment-actions .MuiButton-startIcon > svg { font-size: 17px; }
+.payments-heading .payment-actions .MuiButton-startIcon { margin-left: 0; margin-right: 5px; }
+.payments-heading .payment-actions .MuiButton-startIcon > svg { font-size: 16px; }
 .payments-page .payments-heading { min-width: 0; }
 .payments-page .payments-heading > div { min-width: 0; }
 .payments-page .payments-heading > div:first-child { flex: 1 1 260px; }
@@ -61,26 +61,28 @@
 .payments-page .MuiTableSortLabel-root { flex-direction: row; gap: 3px; }
 .payments-page .MuiTableSortLabel-icon { font-size: 16px; margin: 0; }
 .payments-page .payment-number, .payments-page .payment-amount { font-weight: 600; }
-.payments-page .payment-list-table .MuiTableCell-root { padding: 4px 8px; white-space: nowrap; font-size: 12.5px; line-height: 1.25; }
-.payments-page .payment-list-table .MuiTableCell-head { padding: 5px 8px; font-size: 11px; font-weight: 700; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(1) { width: 13%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(2) { width: 9%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(3) { width: 15%; }
+.payments-page .payment-list-table .MuiTableCell-root { padding: 9px 12px; white-space: nowrap; font-size: 13px; line-height: 1.35; text-align: center; }
+.payments-page .payment-list-table .MuiTableCell-head { padding: 10px 12px; font-size: 11.5px; font-weight: 700; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(1) { width: 14%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(2) { width: 10%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(3) { width: 14%; }
 .payments-page .payment-list-table .MuiTableRow-root > :nth-child(4) { width: 14%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(5) { width: 16%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(6) { width: 12%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(7) { width: 10%; }
-.payments-page .payment-list-table .MuiTableRow-root > :nth-child(8) { width: 11%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(5) { width: 10%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(6) { width: 10%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(7) { width: 16%; }
+.payments-page .payment-list-table .MuiTableRow-root > :nth-child(8) { width: 12%; }
 .payments-page .payment-list-table .MuiTableCell-head { vertical-align: middle; line-height: 1.25; white-space: normal; overflow-wrap: normal; }
 .payments-page .payment-list-table :is(.MuiTableCell-head, .MuiTableCell-body):nth-child(4) { text-align: center; }
 .payments-page .payment-list-table .MuiTableCell-head:last-child { text-align: center; white-space: nowrap; }
 .payments-page .payment-list-table .MuiTableCell-head:last-child { overflow: visible; text-overflow: clip; }
-.payments-page .payment-list-table .MuiTableCell-head .MuiTableSortLabel-root { display: inline-flex; align-items: center; gap: 3px; white-space: normal; }
-.payments-page .payment-list-table .MuiTableCell-body:nth-child(5) { white-space: normal; overflow-wrap: anywhere; }
-.payments-page .payment-list-table .MuiTableCell-body:nth-child(6) { font-variant-numeric: tabular-nums; font-weight: 650; }
+.payments-page .payment-list-table .MuiTableCell-head .MuiTableSortLabel-root { display: flex; width: 100%; align-items: center; justify-content: center; gap: 3px; white-space: normal; }
+.payments-page .payment-list-table :is(.MuiTableCell-head, .MuiTableCell-body):nth-child(6) { text-align: center; font-variant-numeric: tabular-nums; }
+.payments-page .payment-list-table .payment-row-actions { justify-content: center; }
 .payments-page .payment-list-table .MuiTableCell-root:first-child { padding-left: 10px; }
 .payments-page .payment-list-table .MuiTableCell-root:last-child { padding-right: 10px; }
-.payments-page .payment-list-table .MuiTableRow-root { height: 32px; min-height: 32px; }
+.payments-page .payment-list-table .MuiTableRow-root { height: 44px; min-height: 44px; }
+.payments-page .payment-list-table .payment-clickable-row { cursor: pointer; }
+.payments-page .payment-list-table .payment-clickable-row:focus-visible { outline: 2px solid var(--secondary); outline-offset: -2px; }
 .payment-row-actions { display: flex; justify-content: flex-start; gap: 8px; }
 .payment-row-actions .MuiIconButton-root { width: 24px; height: 24px; min-height: 24px; padding: 2px; border-radius: 6px; background: var(--bg-main); color: var(--secondary); }
 .payment-row-actions .MuiIconButton-root:hover { background: var(--border); }

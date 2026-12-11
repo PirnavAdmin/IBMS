@@ -2,7 +2,7 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import ListSubheader from '@mui/material/ListSubheader';
 import { DateRangeFilter } from '../DateRangeFilter';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import Refresh from '@mui/icons-material/Refresh';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
@@ -29,18 +29,22 @@ const CurrencyFlag = ({ code }) => {
     ? <CountryFlag code={country.code} name={country.name} width={18} height={14} />
     : <PublicOutlined className="premium-currency-globe" aria-label="International currency" />;
 };
+const currencyDisplayNames = typeof Intl.DisplayNames === 'function'
+  ? new Intl.DisplayNames(['en'], { type: 'currency' })
+  : null;
 
 export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, currencies = [], currency = '' }) => {
   const currencyLabelId = useId();
   const periodLabelId = useId();
   const [currencySearch, setCurrencySearch] = useState('');
-  const [debouncedCurrencySearch, setDebouncedCurrencySearch] = useState('');
   const currencySearchRef = useRef(null);
-  useEffect(() => {
-    const timeout = setTimeout(() => setDebouncedCurrencySearch(currencySearch), 250);
-    return () => clearTimeout(timeout);
-  }, [currencySearch]);
-  const visibleCurrencies = currencies.filter(code => code.toLowerCase().includes(debouncedCurrencySearch.trim().toLowerCase()));
+  const normalizedCurrencySearch = currencySearch.trim().toLocaleLowerCase();
+  const visibleCurrencies = currencies.filter(code => {
+    if (!normalizedCurrencySearch) return true;
+    const countryName = preferredCurrencyCountries[code]?.name || countryByCurrency.get(code)?.name || '';
+    const currencyName = currencyDisplayNames?.of(code) || '';
+    return [code, currencyName, countryName].some(value => value.toLocaleLowerCase().includes(normalizedCurrencySearch));
+  });
   const periods = dashboardPeriods();
   const selectedPeriod = periods.find(period => period.start === values.start && period.end === values.end)?.id || 'custom';
   const selectPeriod = id => {
@@ -87,11 +91,11 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           IconComponent={KeyboardArrowDown}
           onChange={event => onChange({ ...values, currency: event.target.value })}
           onOpen={() => {
-            setCurrencySearch('');
-            setDebouncedCurrencySearch('');
-            requestAnimationFrame(() => currencySearchRef.current?.focus());
+            window.setTimeout(() => currencySearchRef.current?.focus(), 0);
           }}
           MenuProps={{
+            autoFocus: false,
+            disableAutoFocusItem: true,
             PaperProps: { className: 'premium-currency-menu' },
             MenuListProps: { 'aria-label': 'Billing Currency options' },
             marginThreshold: 8,

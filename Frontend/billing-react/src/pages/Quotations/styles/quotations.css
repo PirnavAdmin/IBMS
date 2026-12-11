@@ -117,9 +117,16 @@
 
 /* Tighter create/edit page heading. */
 .quotation-form-page { padding-top: 14px; }
-.quotation-form-page .quotation-header { margin-bottom: 12px; gap: 14px; }
-.quotation-form-page .quote-back-link { display: flex; align-items: center; gap: 5px; margin: 0 0 7px; padding: 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.quotation-form-page .quotation-header { margin-bottom: 12px; gap: 14px; align-items: flex-start; }
+.quotation-form-page .quote-form-header-content { width: 100%; }
+.quotation-form-page .quote-form-header-meta { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.quotation-form-page .quote-back-link { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; white-space: nowrap; }
 .quotation-form-page .quote-back-link svg { font-size: 1rem; }
+.app-layout .quotation-form-page button.quote-back-link.workspace-back-button { min-height: 38px; margin: 0; padding: 6px 12px; background: #fff; }
+@media (max-width: 480px) {
+  .quotation-form-page .quote-form-header-meta { align-items: flex-start; gap: 10px; }
+  .app-layout .quotation-form-page button.quote-back-link.workspace-back-button { min-height: 34px; padding: 5px 8px; font-size: 12px; }
+}
 .quotation-form-page .quote-eyebrow { margin-bottom: 4px; font-size: 11px; }
 .quotation-form-page .quotation-header h1 { font-size: clamp(22px, 1.85vw, 27px); line-height: 1.2; }
 .quotation-form-page .quotation-header p { margin-top: 4px; font-size: 13.5px; line-height: 1.5; }
@@ -1838,6 +1845,64 @@
   box-shadow: 0 8px 28px rgba(53, 35, 28, .12);
 }
 
+/* Keep service plan editing compact and align every item value with its header. */
+.quotation-form-page .quote-service-plan-details { margin-top: 7px; min-width: 0; }
+.quotation-form-page .quote-service-plan-details > summary,
+.quotation-form-page .quote-service-plan-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid #eee0d6;
+  border-radius: 7px;
+  background: #fbf7f3;
+  color: var(--text-secondary);
+  font-size: .7rem;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+}
+.quotation-form-page .quote-service-plan-details > summary::-webkit-details-marker { display: none; }
+.quotation-form-page .quote-service-plan-details > summary::after { content: '▾'; color: var(--primary); font-size: .8rem; }
+.quotation-form-page .quote-service-plan-details[open] > summary { border-color: #d8c2b2; border-radius: 7px 7px 0 0; }
+.quotation-form-page .quote-service-plan-details > summary > span,
+.quotation-form-page .quote-service-plan-summary strong { overflow: hidden; color: var(--text-primary); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.quotation-form-page .quote-service-plan-details > summary > small,
+.quotation-form-page .quote-service-plan-summary > span { flex: 0 0 auto; color: var(--secondary); font-size: .66rem; font-weight: 700; }
+.quotation-form-page .quote-service-plan-summary { margin-top: 7px; cursor: default; }
+.quotation-form-page .quote-service-plan-editor { display: grid; gap: 7px; padding: 8px; border: 1px solid #d8c2b2; border-top: 0; border-radius: 0 0 7px 7px; background: #fffdfb; }
+.quotation-form-page .quote-service-plan-editor select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid #d9cec5; border-radius: 6px; background: #fff; color: var(--text-primary); font: inherit; font-size: .72rem; }
+.quotation-form-page .quote-service-custom-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.quotation-form-page .quote-service-custom-inputs label { display: grid; min-width: 0; gap: 4px; color: var(--text-secondary); font-size: .62rem; font-weight: 700; }
+.quotation-form-page .quote-service-custom-inputs input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 5px 6px; font-size: .72rem; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td { vertical-align: top; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(1),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(1),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(2),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(2) { text-align: left; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(3),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(3),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(4),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(4),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(6),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(6),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(7),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(7),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(9),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(9) { text-align: center; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(5),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(5),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(8),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(8) { text-align: right; }
+.quotation-form-page .quote-items-table .quote-item-quantity,
+.quotation-form-page .quote-items-table .quote-item-discount input,
+.quotation-form-page .quote-items-table .quote-item-tax { text-align: center; }
+.quotation-form-page .quote-items-table .quote-item-unit-price,
+.quotation-form-page .quote-items-table .quote-item-total strong { text-align: right; }
+.quotation-form-page .quote-items-table .quote-item-remove { text-align: center; }
+
 /* Clear, responsive quotation overview without changing document/print styles. */
 .quotation-details-page .quote-details-combined { grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 20px; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; align-items: start; }
 .quote-details-combined > .quote-card, .quote-details-notes > .quote-card { min-width: 0; padding: 24px; }
@@ -1881,8 +1946,3 @@
 .quote-note-card .quote-overview-icon svg { font-size: 18px; }
 
 @media (max-width: 600px) { .quote-overview-card .quote-detail-list dd { padding-left: 0; } }
-
-.quote-service-plan-controls { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.quote-service-plan-select { width: 100%; height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: .78rem; }
-.quote-service-custom-inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-.quote-service-custom-inputs input { width: 100%; min-width: 0; height: 32px; padding: 4px 8px; font-size: .76rem; }

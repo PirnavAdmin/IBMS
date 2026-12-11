@@ -52,6 +52,7 @@ export function CreditNoteDetails() {
   const note = query.data;
   const isPreview = location.pathname.endsWith('/preview');
   const balance = refundableBalance(note);
+  const refundCap = balance + Number(note?.refunded || 0);
   const refundAmountValidation = validateRefundAmount(amount, balance);
   const { roundingAdjustment, ...taxBreakdown } = summarizeCreditTaxBreakdown(note);
 
@@ -156,8 +157,8 @@ export function CreditNoteDetails() {
         </div>
 
         <aside className="cn-detail-aside">
-          <section className="cn-detail-card cn-linked-invoice"><div className="cn-detail-card-heading"><div><h2>Customer &amp; invoice</h2><p>Original billing record</p></div></div><small>Customer</small><strong>{note.customer}</strong>{note.email && <a href={`mailto:${note.email}`}>{note.email}</a>}<hr /><div><small>Invoice</small><span>{note.invoiceNumber}</span></div><div><small>Credit note date</small><strong>{formatDate(note.date)}</strong></div><div><small>Original invoice total</small><strong>{money(note.invoiceTotal || 0, note.currency)}</strong></div></section>
-          <section className="cn-detail-card cn-refund-balance"><div className="cn-refund-balance-icon"><PaymentsOutlined /></div><small>Remaining refundable</small><strong>{money(balance, note.currency)}</strong><span>{money(note.refunded, note.currency)} of {money(note.total, note.currency)} refunded</span><div className="cn-refund-progress"><i style={{ width: `${note.total ? Math.min(100, note.refunded / note.total * 100) : 0}%` }} /></div></section>
+          <section className="cn-detail-card cn-linked-invoice"><div className="cn-detail-card-heading"><div><h2>Customer &amp; invoice</h2><p>Original billing record</p></div></div><small>Customer</small><strong>{note.customer}</strong>{note.email && <a href={`mailto:${note.email}`}>{note.email}</a>}<hr /><div><small>Invoice</small><span>{note.invoiceNumber}</span></div><div><small>Credit note date</small><strong>{formatDate(note.date)}</strong></div><div><small>Original invoice total</small><strong>{money(note.invoiceTotal || 0, note.currency)}</strong></div><div><small>Customer paid</small><strong>{money(note.invoicePaid || 0, note.currency)}</strong></div></section>
+          <section className="cn-detail-card cn-refund-balance"><div className="cn-refund-balance-icon"><PaymentsOutlined /></div><small>{['Issued', 'Partially Refunded'].includes(note.status) ? 'Remaining refundable' : 'Refund limit after issue'}</small><strong>{money(balance, note.currency)}</strong><span>Refunds are limited by paid amount: {money(note.invoicePaid || 0, note.currency)}</span><span>{money(note.refunded, note.currency)} of {money(refundCap, note.currency)} refundable amount returned</span><div className="cn-refund-progress"><i style={{ width: `${refundCap ? Math.min(100, note.refunded / refundCap * 100) : 0}%` }} /></div></section>
           <section className="cn-detail-card"><div className="cn-detail-card-heading"><div><h2>Activity</h2><p>Lifecycle events provided by the billing API</p></div></div><div className="cn-timeline">{[...(note.timeline || [])].reverse().map((entry, index) => <div className="cn-timeline-item" key={`${entry.label}-${index}`}><span className="cn-timeline-dot" /><div><strong>{entry.label}</strong><small>{entry.timestamp ? formatDateTime(entry.timestamp) : entry.date}</small><small>{entry.actor || ''}{entry.previousStatus || entry.newStatus ? ` · ${entry.previousStatus || '—'} → ${entry.newStatus || '—'}` : ''}</small>{(entry.reason || entry.referenceId) && <small>{entry.reason}{entry.referenceId ? ` · Ref ${entry.referenceId}` : ''}</small>}</div></div>)}</div></section>
         </aside>
       </div>

@@ -1,5 +1,6 @@
 import * as yup from 'yup';
 import { hasRecognizedEmailDomain, hasExcessiveNameRepetition } from '../../../utils/authValidation.js';
+import { countryIdentityField, validateCountryIdentityNumber } from '../utils/countryIdentity.js';
 
 function parsePhoneNumberFromString(value) {
   const text = String(value || '').trim();
@@ -265,6 +266,13 @@ export const customerValidationSchema = yup.object({
   taxId: yup
     .string()
     .trim()
+    .when('billingAddress.country', ([country], schema) => {
+      if (!country || String(country).trim().toLowerCase() === 'india') return schema.notRequired();
+      const label = countryIdentityField(country).label;
+      return schema
+        .required(`${label} is required`)
+        .test('country-identity-format', `Enter a valid ${label} for ${country}`, value => !value || validateCountryIdentityNumber(country, value));
+    })
     .max(64, 'Tax ID must not exceed 64 characters')
     .nullable()
     .transform((curr, orig) => (orig === '' ? null : curr)),
@@ -528,7 +536,7 @@ export const DEFAULT_CUSTOMER_VALUES = {
 export const STEP_FIELDS = {
   0: ['name', 'customerCode', 'companyName', 'customerType', 'status', 'currency', 'billingAddress.country'],
   1: ['email', 'phoneCountryCode', 'phone', 'website'],
-  2: ['taxRegistrationType', 'pan', 'gstin', 'openingBalance'],
+  2: ['taxRegistrationType', 'pan', 'gstin', 'taxId', 'openingBalance'],
   3: ['billingAddress.street', 'billingAddress.city', 'billingAddress.state', 'billingAddress.postalCode', 'billingAddress.country', 'isShippingSameAsBilling'],
   4: ['notes'],
 };

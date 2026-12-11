@@ -1392,7 +1392,11 @@ public class CreditNoteService : ICreditNoteService
 
         var invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
         var detail = MapToDetailDto(creditNote, invoice);
-        if (invoice != null && IsIssuedCredit(creditNote))
+        if (invoice != null &&
+            (IsIssuedCredit(creditNote) ||
+             string.Equals(creditNote.Status, "Draft", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(creditNote.Status, "Pending Approval", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(creditNote.Status, "Approved", StringComparison.OrdinalIgnoreCase)))
         {
             var invoiceCredits = await _creditNoteRepository.GetByInvoiceIdAsync(invoice.Id, tenantId, cancellationToken);
             var refundedOnOtherCredits = invoiceCredits
