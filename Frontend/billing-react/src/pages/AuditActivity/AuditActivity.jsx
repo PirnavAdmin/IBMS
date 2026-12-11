@@ -2,7 +2,6 @@ import { DateRangeFilter } from '../../components/DateRangeFilter';
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
@@ -18,6 +17,7 @@ import Tooltip from '@mui/material/Tooltip';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
 import Refresh from '@mui/icons-material/Refresh';
+import RestartAlt from '@mui/icons-material/RestartAlt';
 import { DashboardErrorState } from '../../components/dashboard/DashboardStates';
 import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { errorPresentation } from '../../utils/errorPresentation';
@@ -69,14 +69,19 @@ export function AuditActivity() {
     return () => { active = false; controller.abort(); };
   }, [filters, page, pageSize, refresh]);
 
-  const apply = event => {
-    event.preventDefault();
-    try { auditQuery(draft, 1, pageSize); }
-    catch (invalid) { setValidation(invalid.message); return; }
-    setValidation(''); setPage(1); setFilters({ ...draft });
+  const updateFilters = nextFilters => {
+    try { auditQuery(nextFilters, 1, pageSize); }
+    catch (invalid) {
+      setValidation(invalid.message);
+      return;
+    }
+    setValidation('');
+    setDraft(nextFilters);
+    setFilters(nextFilters);
+    setPage(1);
   };
-  const reset = () => { setDraft({ ...emptyAuditFilters }); setFilters({ ...emptyAuditFilters }); setValidation(''); setPage(1); };
-  const field = key => ({ value: draft[key], onChange: event => setDraft(current => ({ ...current, [key]: event.target.value })) });
+  const reset = () => updateFilters({ ...emptyAuditFilters });
+  const field = key => ({ value: draft[key], onChange: event => updateFilters({ ...draft, [key]: event.target.value }) });
   const renderSelect = (key, label, optionKey, allLabel) => (
     <TextField key={key} select size="small" label={label}
       disabled={optionsLoading || Boolean(optionsError)} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true,
@@ -117,21 +122,21 @@ export function AuditActivity() {
         <div className="audit-heading-title"><span className="audit-heading-icon"><HistoryOutlined /></span><div>
           <h1 id="audit-page-title">Audit Activity</h1><p>Review organization activity. Dates and times are shown in IST.</p>
         </div></div>
-        <div className="audit-heading-actions">{data && <Chip label={`${data.totalCount.toLocaleString('en-IN')} ${filtered ? 'matching' : 'total'} records`} variant="outlined" />}
-          <Button variant="outlined" startIcon={<Refresh />} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</Button>
-        </div>
+        <div className="audit-heading-actions">{data && <Chip label={`${data.totalCount.toLocaleString('en-IN')} ${filtered ? 'matching' : 'total'} records`} variant="outlined" />}</div>
       </header>
-      <form className="audit-filters" aria-label="Filter audit activity" onSubmit={apply}>
-        <div className="audit-filter-actions">
-          <Button onClick={reset} disabled={loading}>Clear filters</Button>
-          <Button type="submit" variant="contained" disabled={loading}>Apply filters</Button>
-        </div>
+      <form className="audit-filters" aria-label="Filter audit activity" onSubmit={event => event.preventDefault()}>
         {validation && <Alert severity="error" className="audit-validation-alert">{validation}</Alert>}
         <div className="audit-filter-grid">
           {renderSelect('action', 'Event name', 'actions', 'All events')}
-          <DateRangeFilter popoverClassName="audit-activity-date-range-popover" startDate={draft.startDate} endDate={draft.endDate} onApply={range => setDraft(current => ({ ...current, ...range }))} />
           {renderSelect('userName', 'Performed by', 'userNames', 'All actors')}
           {renderSelect('entityName', 'Module / entity', 'entityNames', 'All modules')}
+          <div className="audit-filter-icon-actions">
+            <DateRangeFilter iconOnly className="audit-date-range-control" popoverClassName="audit-activity-date-range-popover" startDate={draft.startDate} endDate={draft.endDate} onApply={range => updateFilters({ ...draft, ...range })} />
+            <Tooltip title="Refresh audit activity">
+              <span><IconButton className="audit-refresh-button" aria-label="Refresh audit activity" disabled={loading} onClick={() => setRefresh(value => value + 1)}><Refresh /></IconButton></span>
+            </Tooltip>
+            <IconButton type="button" className="audit-clear-filters" aria-label="Clear filters" title="Clear filters" onClick={reset}><RestartAlt /></IconButton>
+          </div>
         </div>
       </form>
       <div className="audit-results" aria-label="Activity history" aria-busy={loading}>
