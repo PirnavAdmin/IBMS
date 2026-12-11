@@ -852,6 +852,67 @@ public class NotificationService : INotificationService
         }
     }
 
+    public async Task<ApiResponse<NotificationLogDto>> SendCustomerCreditNoteRequestNotificationAsync(
+        int creditNoteId,
+        int tenantId,
+        string eventType,
+        bool notifyTenant,
+        string? userName = null,
+        string? remarks = null)
+    {
+        var note = await _creditNoteRepository.GetByIdAsync(creditNoteId, tenantId);
+        if (note == null || !note.IsCustomerRequest) return ApiResponse<NotificationLogDto>.Fail("Customer credit note request not found.");
+        var tenant = await _tenantRepository.GetByIdAsync(tenantId);
+        var recipient = notifyTenant ? tenant?.CompanyEmail : note.Customer?.Email;
+        if (string.IsNullOrWhiteSpace(recipient)) return ApiResponse<NotificationLogDto>.Fail("Notification recipient email is not configured.");
+
+        var companyName = tenant?.Name ?? "IBMS";
+        var state = note.Status.Replace("PendingApproval", "Pending Approval", StringComparison.OrdinalIgnoreCase);
+        var subject = $"{companyName}: Credit note request {note.CreditNoteNumber} {state}";
+        var safeCompany = System.Net.WebUtility.HtmlEncode(companyName);
+        var safeCustomer = System.Net.WebUtility.HtmlEncode(note.Customer?.Name ?? "Customer");
+        var safeNumber = System.Net.WebUtility.HtmlEncode(note.CreditNoteNumber);
+        var safeInvoice = System.Net.WebUtility.HtmlEncode(note.Invoice?.InvoiceNumber ?? "Invoice");
+        var safeReason = System.Net.WebUtility.HtmlEncode(note.Reason);
+        var safeRemarks = System.Net.WebUtility.HtmlEncode(remarks ?? note.ApprovalRemarks ?? note.RejectionReason ?? string.Empty);
+        var actionUrl = notifyTenant
+            ? $"{AppUrlResolver.GetFrontendBaseUrl()}/credit-notes/{note.Id}"
+            : $"{AppUrlResolver.GetFrontendBaseUrl()}/portal/credit-note-requests";
+        var body = $"<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#3d2b1f'><h2>{safeCompany}</h2><p>Hello {(notifyTenant ? "Billing team" : safeCustomer)},</p><p>Credit note request <strong>{safeNumber}</strong> for invoice <strong>{safeInvoice}</strong> is now <strong>{System.Net.WebUtility.HtmlEncode(state)}</strong>.</p><p>Reason: {safeReason}</p><p>Requested amount: {note.TotalAmount:N2} {System.Net.WebUtility.HtmlEncode(note.Invoice?.GetCurrency() ?? "INR")}</p>{(string.IsNullOrWhiteSpace(safeRemarks) ? string.Empty : $"<p>Response: {safeRemarks}</p>")}<p><a href='{System.Net.WebUtility.HtmlEncode(actionUrl)}'>Open request</a></p></div>";
+        var log = new NotificationLog
+        {
+            TenantId = tenantId,
+            EventType = eventType,
+            EntityType = "CreditNote",
+            EntityId = note.Id,
+            Channel = "Email",
+            Recipient = recipient.Trim(),
+            Subject = subject,
+            Message = body,
+            Status = "Queued",
+            SentAtUtc = DateTime.UtcNow,
+            SentBy = userName ?? "System",
+            RetryCount = 0
+        };
+        try
+        {
+            using (AmbientTenantContext.SetTenantId(tenantId))
+                await _emailService.SendEmailForTenantAsync(tenantId, recipient.Trim(), subject, body);
+            log.Status = "Sent";
+            await _logRepository.AddAsync(log);
+            return ApiResponse<NotificationLogDto>.Ok(MapToDto(log), "Credit note request notification sent.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send customer credit note request notification for {CreditNoteId}", creditNoteId);
+            log.Status = "Failed";
+            log.FailureReason = ex.Message;
+            log.NextRetryAtUtc = DateTime.UtcNow.AddMinutes(5);
+            await _logRepository.AddAsync(log);
+            return ApiResponse<NotificationLogDto>.Fail($"Failed to send request notification: {ex.Message}");
+        }
+    }
+
     public async Task<ApiResponse<int>> ProcessOverdueInvoicesAsync(int tenantId, string? userName = null)
     {
         var today = DateTime.UtcNow.Date;

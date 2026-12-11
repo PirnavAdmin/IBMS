@@ -16,7 +16,12 @@ const request = async (operation) => {
   try {
     return await operation();
   } catch (error) {
-    throw new Error(error?.userMessage || error?.message || 'The billing API request failed.', { cause: error });
+    const normalized = new Error(error?.userMessage || error?.message || 'The billing API request failed.', { cause: error });
+    normalized.userMessage = error?.userMessage || normalized.message;
+    normalized.status = error?.response?.status ?? error?.status;
+    normalized.response = error?.response;
+    normalized.code = error?.code;
+    throw normalized;
   }
 };
 
@@ -41,6 +46,7 @@ const mapListItem = (item) => {
     customer: item.customerName,
     date: item.creditDate,
     createdAt: item.createdAtUtc,
+    updatedAt: item.updatedAtUtc,
     type: item.type,
     subtotal: Number(item.subtotal || 0),
     discountAmount: Number(item.discountAmount || 0),
@@ -58,6 +64,10 @@ const mapListItem = (item) => {
     status: statusFromApi(item.status),
     reason: item.reason,
     currency: item.currency || 'INR',
+    isCustomerRequest: Boolean(item.isCustomerRequest),
+    itemCount: Number(item.itemCount || 0),
+    approvalRemarks: item.approvalRemarks || '',
+    rejectionReason: item.rejectionReason || '',
   };
 };
 
@@ -67,7 +77,7 @@ const mapDetail = (item) => {
   const referenceMatch = storedNotes.match(/(?:^|\n)\[Internal reference\]: (.*)(?=\n|$)/);
   const reasonNote = storedNotes.replace(/(?:^|\n)\[Internal reference\]: .*?(?=\n|$)/, '').trim();
   const timeline = [
-    { label: 'Created', timestamp: item.createdAtUtc, actor: item.createdBy, newStatus: 'Draft' },
+    { label: item.isCustomerRequest ? 'Customer request submitted' : 'Created', timestamp: item.createdAtUtc, actor: item.createdBy, newStatus: item.isCustomerRequest ? 'Pending Approval' : 'Draft' },
     { label: 'Approved', timestamp: item.approvedAtUtc, actor: item.approvedBy, newStatus: 'Approved' },
     { label: 'Rejected', timestamp: item.rejectedAtUtc, actor: item.rejectedBy, newStatus: 'Rejected', reason: item.rejectionReason },
     { label: 'Issued', timestamp: item.issuedAtUtc, actor: item.issuedBy, newStatus: 'Issued' },
@@ -81,6 +91,11 @@ const mapDetail = (item) => {
   return {
     ...note,
     reasonNote,
+    isCustomerRequest: Boolean(item.isCustomerRequest),
+    customerEmail: item.customerEmail || '',
+    email: item.customerEmail || '',
+    customerPhone: item.customerPhone || '',
+    approvalRemarks: item.approvalRemarks || '',
     reference: referenceMatch?.[1] || '',
     invoiceTotal: Number(item.invoiceTotalAmount || 0),
     invoicePaid: Number(item.invoicePaidAmount || 0),
@@ -102,6 +117,12 @@ const mapDetail = (item) => {
       id: line.invoiceItemId ?? line.id,
       invoiceItemId: line.invoiceItemId,
       description: line.description,
+      originalQuantity: Number(line.originalQuantity ?? line.quantity ?? 0),
+      previouslyCreditedQuantity: Number(line.previouslyCreditedQuantity || 0),
+      remainingQuantity: Number(line.remainingEligibleQuantity ?? line.quantity ?? 0),
+      itemType: line.itemType || 'Product',
+      productCode: line.productCode || '',
+      billingCycle: line.billingCycle || '',
       code: line.hsnsac || line.hsnSac || line.hsnSAC || '',
       quantity: Number(line.quantity || 0),
       unitPrice: Number(line.unitPrice || 0),
@@ -172,6 +193,9 @@ const mapInvoiceSummary = (summary, invoice = {}) => ({
     totalAmount: Number(line.totalAmount || 0),
     previouslyCreditedAmount: Number(line.previouslyCreditedAmount || 0),
     remainingEligibleAmount: Number(line.remainingEligibleAmount || 0),
+    itemType: line.itemType || 'Product',
+    productCode: line.productCode || '',
+    billingCycle: line.billingCycle || '',
   }])).values()],
 });
 
@@ -203,6 +227,7 @@ export const creditNoteService = {
       ...(params.invoiceId ? { InvoiceId: params.invoiceId } : {}),
       ...(params.fromDate ? { FromDate: params.fromDate } : {}),
       ...(params.toDate ? { ToDate: params.toDate } : {}),
+      ...(params.customerRequestsOnly ? { CustomerRequestsOnly: true } : {}),
     };
     return request(async () => unwrapList(await apiClient.get(creditNotesPath, { params: query })));
   },
@@ -227,6 +252,32 @@ export const creditNoteService = {
 
   async get(id) {
     return request(async () => mapDetail(unwrap(await apiClient.get(`${creditNotesPath}/${id}`))));
+  },
+
+  async createCustomerRequest(payload) {
+    return request(async () => mapDetail(unwrap(await apiClient.post(`${creditNotesPath}/customer-requests`, payload))));
+  },
+
+  async listMyCustomerRequests(params = {}) {
+    const query = { Page: params.page || 1, PageSize: params.pageSize || 10, ...(params.search ? { Search: params.search } : {}), ...(params.status ? { Status: statusToApi(params.status) } : {}) };
+    return request(async () => unwrapList(await apiClient.get(`${creditNotesPath}/customer-requests/my`, { params: query })));
+  },
+
+  async getMyCustomerRequest(id) {
+    return request(async () => mapDetail(unwrap(await apiClient.get(`${creditNotesPath}/customer-requests/my/${id}`))));
+  },
+
+  async cancelMyCustomerRequest(id) {
+    return request(async () => mapDetail(unwrap(await apiClient.post(`${creditNotesPath}/customer-requests/my/${id}/cancel`))));
+  },
+
+  async listCustomerRequests(params = {}) {
+    const query = { Page: params.page || 1, PageSize: params.pageSize || 10, SortBy: params.sortBy || 'CreatedAt', SortDescending: params.sortDescending !== false, ...(params.search ? { Search: params.search } : {}), ...(params.status ? { Status: statusToApi(params.status) } : {}), ...(params.fromDate ? { FromDate: params.fromDate } : {}), ...(params.toDate ? { ToDate: params.toDate } : {}) };
+    return request(async () => unwrapList(await apiClient.get(`${creditNotesPath}/customer-requests`, { params: query })));
+  },
+
+  async getCustomerRequest(id) {
+    return request(async () => mapDetail(unwrap(await apiClient.get(`${creditNotesPath}/customer-requests/${id}`))));
   },
 
   async getInvoiceCreditableSummary(invoiceId) {
@@ -295,7 +346,7 @@ export const creditNoteService = {
     return request(async () => {
       const endpoints = {
         submit: { method: 'post', path: `${creditNotesPath}/${id}/submit` },
-        approve: { method: 'post', path: `${creditNotesPath}/${id}/approve` },
+        approve: { method: 'post', path: `${creditNotesPath}/${id}/approve`, body: details.remarks ? { remarks: details.remarks } : undefined },
         reject: { method: 'post', path: `${creditNotesPath}/${id}/reject`, body: { reason: details.reason } },
         issue: { method: 'post', path: `${creditNotesPath}/${id}/issue` },
         cancel: { method: 'post', path: `${creditNotesPath}/${id}/cancel`, body: { reason: details.reason } },

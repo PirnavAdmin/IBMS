@@ -49,7 +49,6 @@ public class CreditNote
     [NotMapped]
     public decimal RoundingAmount { get; set; }
 
-    [NotMapped]
     public string? IdempotencyKey { get; set; }
 
     /// <summary>
@@ -57,9 +56,14 @@ public class CreditNote
     /// </summary>
     public string Status { get; set; } = "Draft";
 
+    /// <summary>True when submitted by the linked customer from the customer portal.</summary>
+    public bool IsCustomerRequest { get; set; }
+
     public string Reason { get; set; } = string.Empty;
 
     public string? Notes { get; set; }
+
+    public string? ApprovalRemarks { get; set; }
 
     public string CreatedBy { get; set; } = "System";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

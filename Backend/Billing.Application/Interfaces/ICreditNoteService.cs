@@ -14,6 +14,22 @@ public interface ICreditNoteService
         int? restrictedCustomerId = null,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResponse<CreditNoteDetailDto>> CreateCustomerCreditNoteRequestAsync(
+        int tenantId,
+        CreateCreditNoteRequest request,
+        string userDisplayName,
+        List<string> userRoles,
+        int customerId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResponse<CreditNoteDetailDto>> CancelCustomerCreditNoteRequestAsync(
+        int tenantId,
+        int id,
+        int customerId,
+        string userDisplayName,
+        List<string> userRoles,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResponse<CreditNoteDetailDto>> UpdateCreditNoteDraftAsync(
         int tenantId,
         int id,
@@ -38,7 +54,8 @@ public interface ICreditNoteService
         string userDisplayName,
         List<string> userRoles,
         List<string> userPermissions,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? approvalRemarks = null);
 
     Task<ApiResponse<CreditNoteDetailDto>> RejectCreditNoteAsync(
         int tenantId,

@@ -37,6 +37,7 @@
 .cn-demo-banner span:not(.cn-demo-dot):not(.cn-demo-tag) { color: #887560; font-size: .76rem; }
 .cn-demo-tag { margin-left: auto; padding: 4px 8px; border-radius: 999px; background: #f0e2cf; color: #775333; font-size: .61rem; font-weight: 800; letter-spacing: .08em; }
 .cn-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.cn-customer-request-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .cn-summary-card { position: relative; display: grid; min-width: 0; min-height: 112px; grid-template-columns: 1fr auto; grid-template-rows: auto auto 1fr; gap: 3px 10px; padding: 12px 18px; border: 1px solid #e8d9c9; border-top: 3px solid #cba989; border-radius: 13px; background: #fffdf9; color: #3c2d22; text-align: left; box-shadow: 0 5px 16px #5a35100a; }
 button.cn-summary-card { cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
 button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20px #5a351014; }
@@ -61,6 +62,10 @@ button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20
 .cn-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px 16px; border-bottom: 1px solid #efe5db; }
 .cn-list-heading h2 { color: #51331f; font-size: 1.05rem; }
 .cn-list-heading p { margin-top: 4px; color: #89796c; font-size: .78rem; }
+.cn-request-tabs { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .cn-request-tabs { width: 100%; } .cn-request-tabs .MuiButton-root { flex: 1; min-width: 0; } }
+@media (max-width: 1100px) { .cn-customer-request-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .cn-customer-request-summary { grid-template-columns: minmax(0, 1fr); } }
 .cn-filter-bar { display: flex; align-items: center; gap: 11px; padding: 15px 20px; background: #fcf8f3; border-bottom: 1px solid #f0e6dc; }
 .cn-filter-bar:has(.date-range-inline-panel) { flex-wrap: wrap; align-items: flex-start; }
 .cn-filter-bar:has(.date-range-inline-panel) > .date-range-control-inline { flex: 1 1 100%; }
