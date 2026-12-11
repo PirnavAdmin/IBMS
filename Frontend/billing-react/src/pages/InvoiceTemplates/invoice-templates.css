@@ -41,14 +41,9 @@
 .template-list-card,.template-document-state { padding:22px; border:1px solid #e9e2db; border-radius:10px; background:white; }
 .template-live-preview { padding:16px; margin-top:18px; border:1px solid #eee7e0; border-radius:8px; background:#fcfaf8; }.template-logo-preview { display:block; max-width:180px; max-height:100px; object-fit:contain; margin:12px 0; }
 .template-logo-controls { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }.template-section-toggles { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:2px 12px; }.template-section-toggles .MuiFormControlLabel-root { margin-left:0; }.template-section-toggles .MuiFormControlLabel-label { font-size:13px; }
-.template-list-filters { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0 16px; padding:12px; border:1px solid var(--border,#eadfd2); border-radius:10px; background:#fcfaf8; }
-.template-list-filters > .MuiTextField-root:first-child { flex:1 1 280px; width:280px; max-width:420px; min-width:180px; }
-.template-list-filters > .MuiTextField-root { flex:0 1 180px; width:180px; max-width:220px; min-width:150px; }
-.template-list-filters .MuiOutlinedInput-root { height:42px; min-height:42px; border-radius:8px; background:#fff; }
-.template-list-filters .MuiOutlinedInput-notchedOutline { border-color:#e4d8c8; }
-.template-list-filters .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline { border-color:#ba9774; }
-.template-list-filters .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color:#8b572f; }
-.template-list-card[aria-labelledby="template-list-heading"] .template-list-pagination { margin-top:14px; border:1px solid #e4d8c8; border-radius:9px; background:#fcfaf8; }
+.template-list-filters { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:18px 0; }
+.template-list-filters > .MuiTextField-root:first-child { width:280px; max-width:100%; }
+.template-list-filters > .MuiTextField-root { width:180px; max-width:100%; }
 .template-table-wrap { overflow-x:auto; border:1px solid #eee7e0; border-radius:7px; }
 .template-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
 .template-table th { padding:12px; background:#f5eee7; color:#4b3525; white-space:nowrap; }
@@ -115,7 +110,7 @@
 .template-disabled-fields { margin-top:20px; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @media(max-width:1000px) { .template-grid { grid-template-columns:1fr; }.template-preview-card { grid-row:1; } }
-@media(max-width:700px) { .template-list-filters { flex-direction:column; align-items:stretch; }.template-list-filters > .MuiTextField-root:first-child,.template-list-filters > .MuiTextField-root { flex:1 1 auto; width:100%; max-width:none; min-width:0; }.template-list-card,.template-document-state { padding:15px; } }
+@media(max-width:700px) { .template-list-filters { grid-template-columns:1fr; }.template-list-card,.template-document-state { padding:15px; } }
 @media(max-width:560px) { .template-page { padding:18px 12px 32px; }.template-heading { align-items:flex-start; flex-direction:column; }.template-heading-actions { flex-wrap:wrap; }.template-form-card,.template-preview-card { padding:15px; }.template-creation-steps { align-items:flex-start; gap:7px; }.template-creation-step { min-width:0; flex:1; }.template-creation-arrow { padding-top:6px; }.template-color-fields { grid-template-columns:1fr; }.sample-brand { flex-direction:column; }.sample-title { align-items:flex-start; }.sample-meta { flex-direction:column; }.sample-meta div:last-child { text-align:left; }.sample-bottom { grid-template-columns:1fr; }.sample-lines { font-size:10px; }.sample-lines th,.sample-lines td { padding:7px 3px; }.template-actions { justify-content:stretch; flex-direction:column; }.template-actions button { width:100%; }.template-gallery-grid { grid-template-columns:1fr; }.template-gallery-card { padding:12px; } }
 
 .template-actions-menu.MuiPaper-root { background:var(--bg-main,#fffaf2); color:var(--text-primary,#2f2523); border:1px solid var(--border,#dcd1c6); border-radius:8px; box-shadow:var(--shadow-card,0 6px 20px #4a2c2a22); }
