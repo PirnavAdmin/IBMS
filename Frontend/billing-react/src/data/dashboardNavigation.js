@@ -40,7 +40,6 @@ export const customerPortalNavigation = [
     items: [
       { id: 'portal-products', label: 'Products & Services', icon: 'product', route: '/portal/products', permission: 'products.view' },
       { id: 'portal-purchase-requests', label: 'Purchase Requests', icon: 'purchase-request', route: '/portal/purchase-requests', permission: 'purchaserequests.view' },
-      { id: 'portal-credit-note-requests', label: 'My Credit Note Requests', icon: 'credit', route: '/portal/credit-note-requests', permission: 'creditnotes.view' },
       { id: 'quotations', label: 'My Quotations', icon: 'quotation', route: '/quotations', permission: 'quotations.view' },
       { id: 'invoices', label: 'My Invoices', icon: 'invoice', route: '/invoices', permission: 'invoices.view' },
       { id: 'payments', label: 'My Payments', icon: 'payment', route: '/payments', permission: 'payments.view' },

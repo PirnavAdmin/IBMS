@@ -709,11 +709,6 @@ public class BillingDbContext : DbContext
             entity.HasKey(i => i.Id);
             entity.Property(i => i.Description).HasMaxLength(500).IsRequired();
             entity.Property(i => i.Quantity).HasPrecision(18, 4);
-            entity.Property(i => i.OriginalQuantity).HasPrecision(18, 4);
-            entity.Property(i => i.PreviouslyCreditedQuantity).HasPrecision(18, 4);
-            entity.Property(i => i.ItemType).HasMaxLength(32).IsRequired().HasDefaultValue("Product");
-            entity.Property(i => i.ProductCode).HasMaxLength(64);
-            entity.Property(i => i.BillingCycle).HasMaxLength(64);
             entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
             entity.Property(i => i.DiscountType).HasMaxLength(32);
             entity.Property(i => i.DiscountRate).HasPrecision(18, 2);
@@ -951,9 +946,6 @@ public class BillingDbContext : DbContext
         {
             entity.HasKey(c => c.Id);
             entity.Property(c => c.CreditNoteNumber).HasMaxLength(64).IsRequired();
-            entity.Property(c => c.IdempotencyKey).HasMaxLength(128);
-            entity.Property(c => c.IsCustomerRequest).HasDefaultValue(false);
-            entity.Property(c => c.ApprovalRemarks).HasMaxLength(500);
             entity.Property(c => c.Type).HasMaxLength(32).HasDefaultValue("Full").IsRequired();
             entity.Property(c => c.Status).HasMaxLength(32).HasDefaultValue("Draft").IsRequired();
             entity.Property(c => c.Reason).HasMaxLength(250).IsRequired();
@@ -998,7 +990,6 @@ public class BillingDbContext : DbContext
                   .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(c => new { c.TenantId, c.CreditNoteNumber }).IsUnique();
-            entity.HasIndex(c => new { c.TenantId, c.IdempotencyKey }).IsUnique();
             entity.HasIndex(c => new { c.TenantId, c.InvoiceId });
             entity.HasIndex(c => new { c.TenantId, c.CustomerId });
             entity.HasIndex(c => new { c.TenantId, c.Status });

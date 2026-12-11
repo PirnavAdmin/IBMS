@@ -220,10 +220,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<DateTime?>("ApprovedAtUtc")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<string>("ApprovalRemarks")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
-
                     b.Property<string>("ApprovedBy")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
@@ -260,15 +256,6 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<int>("InvoiceId")
                         .HasColumnType("int");
-
-                    b.Property<string>("IdempotencyKey")
-                        .HasMaxLength(128)
-                        .HasColumnType("varchar(128)");
-
-                    b.Property<bool>("IsCustomerRequest")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("tinyint(1)")
-                        .HasDefaultValue(false);
 
                     b.Property<DateTime?>("IssuedAtUtc")
                         .HasColumnType("datetime(6)");
@@ -353,9 +340,6 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("TenantId", "CreditNoteNumber")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "IdempotencyKey")
-                        .IsUnique();
-
                     b.HasIndex("TenantId", "CustomerId");
 
                     b.HasIndex("TenantId", "InvoiceId");
@@ -381,17 +365,6 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
-                    b.Property<string>("BillingCycle")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)");
-
-                    b.Property<string>("ItemType")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(32)
-                        .HasColumnType("varchar(32)")
-                        .HasDefaultValue("Product");
-
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -405,18 +378,6 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<int?>("ProductId")
                         .HasColumnType("int");
-
-                    b.Property<string>("ProductCode")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)");
-
-                    b.Property<decimal>("OriginalQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
-
-                    b.Property<decimal>("PreviouslyCreditedQuantity")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)

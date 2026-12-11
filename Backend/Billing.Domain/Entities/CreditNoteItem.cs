@@ -19,16 +19,6 @@ public class CreditNoteItem
 
     public decimal Quantity { get; set; } = 1m;
 
-    public decimal OriginalQuantity { get; set; }
-
-    public decimal PreviouslyCreditedQuantity { get; set; }
-
-    public string ItemType { get; set; } = "Product";
-
-    public string? ProductCode { get; set; }
-
-    public string? BillingCycle { get; set; }
-
     public decimal UnitPrice { get; set; }
 
     public decimal DiscountAmount { get; set; }
