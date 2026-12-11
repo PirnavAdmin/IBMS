@@ -11,6 +11,7 @@ import Search from '@mui/icons-material/Search';
 
 const ALL_CATEGORIES = '';
 const ALL_STATUSES = '';
+const ALL_TYPES = '';
 
 const SORT_OPTIONS = [
   { label: 'Recently Added', sortBy: 'createdAt', sortOrder: 'desc' },
@@ -30,6 +31,7 @@ function getSortValue(sortBy, sortOrder) {
 export function ProductFilters({ search, onSearch, params, onChange, categories, categoriesLoading, active, onClear }) {
   const categorySelectProps = useProductSelectProps();
   const statusSelectProps = useProductSelectProps();
+  const typeSelectProps = useProductSelectProps();
   const sortSelectProps = useProductSelectProps();
 
   const sortValue = getSortValue(params.sortBy, params.sortOrder);
@@ -62,6 +64,9 @@ export function ProductFilters({ search, onSearch, params, onChange, categories,
       {SORT_OPTIONS.map(o => (
         <MenuItem key={`${o.sortBy}:${o.sortOrder}`} value={`${o.sortBy}:${o.sortOrder}`}>{o.label}</MenuItem>
       ))}
+    </FilterSelectField>
+    <FilterSelectField select SelectProps={typeSelectProps} size="small" inputProps={{ 'aria-label': 'Filter products by type' }} value={params.type || ALL_TYPES} onChange={event => onChange({ type: event.target.value === ALL_TYPES ? '' : event.target.value })}>
+      <MenuItem value={ALL_TYPES}>All Types</MenuItem><MenuItem value="Product">Products</MenuItem><MenuItem value="Service">Services</MenuItem>
     </FilterSelectField>
     <FilterSelectField className="product-category-filter" disabled={categoriesLoading} select SelectProps={{ ...categorySelectProps, SelectDisplayProps: { title: selectedCategory?.name || 'All Categories' } }} size="small" inputProps={{ 'aria-label': 'Filter products by category' }} value={params.category || ALL_CATEGORIES} onChange={event => onChange({ category: event.target.value === ALL_CATEGORIES ? '' : event.target.value })}>
       <MenuItem value={ALL_CATEGORIES}>All Categories</MenuItem>{categories.map(category => <MenuItem key={category.id} value={String(category.id)}>{category.name}</MenuItem>)}

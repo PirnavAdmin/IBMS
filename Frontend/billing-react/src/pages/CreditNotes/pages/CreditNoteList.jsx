@@ -18,6 +18,7 @@ import Autorenew from '@mui/icons-material/Autorenew';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
+import RestartAlt from '@mui/icons-material/RestartAlt';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -170,8 +171,8 @@ export function CreditNoteList() {
           <TextField className="cn-search" size="small" placeholder="Search note number, customer, invoice, or reason" value={searchInput} onFocus={() => { if (searchInput) { setSearchInput(''); setSearch(''); setPage(0); } }} onChange={(event) => { setSearchInput(event.target.value); setPage(0); }} InputProps={{ startAdornment: <Search className="cn-search-icon" /> }} inputProps={{ 'aria-label': 'Search note number, customer, invoice, or reason', autoComplete: 'off', name: 'credit-note-register-search' }} />
           <FilterSelectField select size="small" value={status} inputProps={{ 'aria-label': 'Filter credit notes by status' }} onChange={(event) => { setStatus(event.target.value); setPage(0); }} className="cn-status-filter" SelectProps={{ onOpen: openFilterMenu, MenuProps: filterMenuProps }}><MenuItem value="">All Statuses</MenuItem>{statuses.slice(1).map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</FilterSelectField>
           <FilterSelectField select size="small" value={type} inputProps={{ 'aria-label': 'Filter credit notes by type' }} onChange={(event) => { setType(event.target.value); setPage(0); }} className="cn-status-filter" SelectProps={{ onOpen: openFilterMenu, MenuProps: filterMenuProps }}><MenuItem value="">All types</MenuItem><MenuItem value="Full">Full</MenuItem><MenuItem value="Partial">Partial</MenuItem></FilterSelectField>
-          <DateRangeFilter placement="bottomRight" popoverClassName="cn-date-range-popover" lockScroll scrollBasedPlacement startDate={fromDate} endDate={toDate} onApply={({ startDate, endDate }) => { setFromDate(startDate); setToDate(endDate); setPage(0); }} />
-          {hasFilters && <Button className="cn-clear-filter" onClick={clearFilters}>Clear filters</Button>}
+          <DateRangeFilter iconOnly placement="bottomRight" popoverClassName="cn-date-range-popover" lockScroll scrollBasedPlacement startDate={fromDate} endDate={toDate} onApply={({ startDate, endDate }) => { setFromDate(startDate); setToDate(endDate); setPage(0); }} />
+          {hasFilters && <IconButton className="cn-clear-filter" aria-label="Clear filters" title="Clear filters" onClick={clearFilters}><RestartAlt /></IconButton>}
         </div>
         {!query.isPending && !query.isFetching && !query.isError && items.length === 0 ? (
           <div className="cn-empty-state">

@@ -262,6 +262,61 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         ValidateIfscCode(request.PaymentInstructions);
         ValidateBranchName(request.PaymentInstructions);
         ValidateNetBankingBanks(request.PaymentInstructions);
+        var existingByName = await _templateRepository.GetByNameAsync(validName, tenantId);
+        if (existingByName != null && existingByName.Status != DomainStatus.Archived)
+            throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
+
+        if (existingByName != null && existingByName.Status == DomainStatus.Archived)
+        {
+            var nextVersionNumber = (existingByName.Versions.Count > 0
+                ? existingByName.Versions.Max(v => v.VersionNumber)
+                : existingByName.CurrentVersionNumber) + 1;
+
+            existingByName.Name = validName;
+            existingByName.Description = request.Description;
+            existingByName.Style = (DomainStyle)request.Style;
+            existingByName.Status = request.SetAsDefault ? DomainStatus.Active : DomainStatus.Draft;
+            existingByName.IsDefault = request.SetAsDefault;
+            existingByName.CurrentVersionNumber = nextVersionNumber;
+            existingByName.UpdatedAtUtc = DateTime.UtcNow;
+            existingByName.UpdatedBy = user;
+
+            var restoredVersion = new TemplateVersion
+            {
+                TemplateId = existingByName.Id,
+                TenantId = tenantId,
+                VersionNumber = nextVersionNumber,
+                Status = existingByName.Status,
+                VersionDescription = "Restored template version",
+                BrandingJson = JsonSerializer.Serialize(request.Branding, JsonOpts),
+                CompanyDetailsJson = JsonSerializer.Serialize(request.CompanyDetails, JsonOpts),
+                LayoutJson = JsonSerializer.Serialize(request.Layout, JsonOpts),
+                PaymentInstructionsJson = JsonSerializer.Serialize(request.PaymentInstructions, JsonOpts),
+                TermsJson = JsonSerializer.Serialize(request.Terms, JsonOpts),
+                CreatedBy = user,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            foreach (var oldVer in existingByName.Versions.Where(v => v.Status == DomainStatus.Active))
+            {
+                oldVer.Status = DomainStatus.Archived;
+                await _templateRepository.UpdateVersionAsync(oldVer);
+            }
+
+            await _templateRepository.AddVersionAsync(restoredVersion);
+            existingByName.Versions.Add(restoredVersion);
+            existingByName.ActiveVersionId = request.SetAsDefault ? restoredVersion.Id : null;
+            if (request.SetAsDefault)
+            {
+                await _templateRepository.ClearDefaultTemplateAsync(tenantId, existingByName.Id, ct);
+            }
+            await _templateRepository.UpdateAsync(existingByName);
+
+            await RecordAuditAsync(tenantId, "Template Restored", "InvoiceTemplate", existingByName.Id.ToString(), user, $"Restored archived template '{existingByName.Name}' with version v{nextVersionNumber}", ct);
+
+            return MapToDto(existingByName);
+        }
+
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
@@ -452,8 +507,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var phone = companyDetails?.Phone?.Trim();
         if (string.IsNullOrEmpty(phone)) return;
 
-        var normalized = phone.Replace("(", string.Empty).Replace(")", string.Empty).Replace("-", string.Empty);
-        if (!Regex.IsMatch(phone, @"^[0-9()+-]+$", RegexOptions.CultureInvariant)
+        var normalized = Regex.Replace(phone, @"[\s()-]+", string.Empty, RegexOptions.CultureInvariant);
+        if (!Regex.IsMatch(phone, @"^[0-9()\s+-]+$", RegexOptions.CultureInvariant)
             || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
         {
             throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
@@ -767,26 +822,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (invoice == null)
             throw new KeyNotFoundException($"Invoice with ID {request.InvoiceId} not found.");
 
-        // Check if an existing physical document exists and regeneration is not forced
-        var existingDoc = await _documentRepository.GetByInvoiceIdAsync(request.InvoiceId, tenantId);
-        if (existingDoc != null && !request.ForceRegenerate)
-        {
-            var existsOnDisk = await _storageService.ExistsAsync(existingDoc.StoragePath, tenantId, ct);
-            if (existsOnDisk)
-            {
-                return new InvoicePdfResponse
-                {
-                    InvoiceId = invoice.Id,
-                    InvoiceNumber = invoice.InvoiceNumber,
-                    DocumentId = existingDoc.Id,
-                    FileName = existingDoc.FileName,
-                    DownloadUrl = $"/api/v1/invoices/{invoice.Id}/pdf",
-                    FileSizeBytes = existingDoc.FileSizeBytes,
-                    GeneratedAtUtc = existingDoc.CreatedAtUtc,
-                    IsHistoricalReproduction = true
-                };
-            }
-        }
+        var isDraftInvoice = string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase);
 
         // Determine template & version to use
         InvoiceTemplate? template = null;
@@ -822,18 +858,47 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 throw new InvalidOperationException("Publish an active template version before generating an invoice PDF.");
         }
 
-        // Resolve or create immutable invoice snapshot
+        // Resolve existing snapshot/document; Drafts and newly-issued invoices that only had a Draft snapshot
+        // must always pick up any template selection change made prior to issuing.
         var snapshot = await _snapshotRepository.GetByInvoiceIdAsync(invoice.Id, tenantId);
+        var existingDoc = await _documentRepository.GetByInvoiceIdAsync(request.InvoiceId, tenantId);
+        var isDraftSnapshot = snapshot != null && (
+            isDraftInvoice ||
+            (!string.Equals(snapshot.InvoiceNumber, invoice.InvoiceNumber, StringComparison.OrdinalIgnoreCase) &&
+             snapshot.InvoiceNumber.StartsWith("DRAFT-", StringComparison.OrdinalIgnoreCase)));
+        var draftTemplateChanged = snapshot != null && version != null && snapshot.TemplateVersionId != version.Id && isDraftSnapshot;
+
+        if (existingDoc != null && !request.ForceRegenerate && !request.OverrideTemplateId.HasValue && !draftTemplateChanged &&
+            (!isDraftInvoice || snapshot != null))
+        {
+            var existsOnDisk = await _storageService.ExistsAsync(existingDoc.StoragePath, tenantId, ct);
+            if (existsOnDisk)
+            {
+                return new InvoicePdfResponse
+                {
+                    InvoiceId = invoice.Id,
+                    InvoiceNumber = invoice.InvoiceNumber,
+                    DocumentId = existingDoc.Id,
+                    FileName = existingDoc.FileName,
+                    DownloadUrl = $"/api/v1/invoices/{invoice.Id}/pdf",
+                    FileSizeBytes = existingDoc.FileSizeBytes,
+                    GeneratedAtUtc = existingDoc.CreatedAtUtc,
+                    IsHistoricalReproduction = true
+                };
+            }
+        }
+
         InvoiceSnapshotDto snapshotDto;
         TemplateVersionDto versionDto;
         var refreshSnapshotTemplate = false;
 
         if (snapshot != null)
         {
-            if (request.ForceRegenerate)
+            if (request.ForceRegenerate || isDraftInvoice || isDraftSnapshot)
             {
                 snapshotDto = await BuildSnapshotDtoAsync(invoice, tenantId);
                 snapshotDto.IncludePayOnlineLink = request.IncludePayOnlineLink ?? invoice.IncludePayOnlineButton;
+                snapshot.InvoiceNumber = invoice.InvoiceNumber;
                 snapshot.SnapshotDataJson = JsonSerializer.Serialize(snapshotDto, JsonOpts);
                 refreshSnapshotTemplate = true;
             }
@@ -844,9 +909,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             }
 
             var hasFrozenTemplate = !string.IsNullOrWhiteSpace(snapshot.TemplateConfigJson) && snapshot.TemplateConfigJson != "{}";
-            var isDraftInvoice = string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase);
 
-            if ((request.OverrideTemplateId.HasValue || (request.ForceRegenerate && (isDraftInvoice || !hasFrozenTemplate))) && version != null)
+            if ((request.OverrideTemplateId.HasValue || ((isDraftSnapshot || !hasFrozenTemplate) && (request.ForceRegenerate || isDraftInvoice || draftTemplateChanged))) && version != null)
             {
                 versionDto = MapVersionToDto(version);
                 snapshot.TemplateVersionId = version.Id;
@@ -1370,13 +1434,10 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             {
                 var template = await GetSelectableTemplateAsync(request.TemplateId.Value, tenantId);
 
-                if (template.Status != DomainStatus.Active)
-                {
-                    template.Status = DomainStatus.Active;
-                    template.UpdatedAtUtc = DateTime.UtcNow;
-                    template.UpdatedBy = user;
-                    await _templateRepository.UpdateAsync(template);
-                }
+                template.Status = DomainStatus.Active;
+                template.UpdatedAtUtc = DateTime.UtcNow;
+                template.UpdatedBy = user;
+                await _templateRepository.UpdateAsync(template);
 
                 pref.QuotationTemplateId = template.Id;
                 await RecordAuditAsync(tenantId, "Quotation Template Selected", "InvoiceTemplate", template.Id.ToString(), user, $"Selected template '{template.Name}' for future Quotations.", ct);

@@ -27,6 +27,8 @@ public interface IInvoiceTemplateRepository
 
     Task<bool> ExistsByNameAsync(string name, int tenantId, int? excludeId = null);
 
+    Task<InvoiceTemplate?> GetByNameAsync(string name, int tenantId) => Task.FromResult<InvoiceTemplate?>(null);
+
     Task<TemplateVersion?> GetVersionAsync(int templateId, int versionNumber, int tenantId);
 
     Task AddVersionAsync(TemplateVersion version);

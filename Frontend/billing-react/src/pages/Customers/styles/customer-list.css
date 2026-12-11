@@ -3058,3 +3058,59 @@
   color: var(--primary, #5a2508);
   font-weight: 700;
 }
+
+/* Match the inset, outlined filter toolbar used by the other billing tables. */
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) {
+  display: grid;
+  grid-template-columns: minmax(250px, .95fr) minmax(0, 2.2fr);
+  align-items: start;
+  gap: 14px;
+  margin: 12px 20px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border, #eadfd2);
+  border-radius: 12px;
+  background: #fcfaf8;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-search {
+  max-width: none;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-search .MuiOutlinedInput-root {
+  height: 42px;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-search .MuiFormHelperText-root {
+  margin-left: 12px;
+  margin-top: 6px;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row {
+  display: grid;
+  grid-template-columns: minmax(105px, .72fr) repeat(3, minmax(120px, 1fr)) auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row > .MuiTextField-root {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row .MuiOutlinedInput-root {
+  height: 42px;
+}
+.customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row > .MuiButton-root {
+  min-width: max-content;
+  white-space: nowrap;
+}
+@media (max-width: 1150px) {
+  .customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-search {
+    max-width: 480px;
+  }
+  .customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .customers-page .customer-panel > .customer-filters:not(.customer-invitations-filters) .customer-filter-row > .MuiButton-root {
+    justify-self: start;
+  }
+}
