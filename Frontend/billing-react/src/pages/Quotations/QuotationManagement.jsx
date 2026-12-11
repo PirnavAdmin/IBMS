@@ -130,8 +130,10 @@ export function QuotationManagement() {
         setListFailed(q.status === 'rejected');
         if (q.status === 'fulfilled') setQuotes(q.value.map(normalizeQuotation));
         if (profile.status === 'fulfilled') setTenantProfile(profile.value);
-        const failures = results.filter(r => r.status === 'rejected').map(r => message(r.reason));
-        setError([...new Set(failures)].join(' '));
+        // Tenant profile/template data is optional in the customer portal. A 403
+        // from that background request must not be reported as quotation access
+        // failure when the customer's quotation list loaded successfully.
+        setError(q.status === 'rejected' ? message(q.reason) : '');
       } catch (e) { setListFailed(true); setError(message(e)); } finally { setLoading(false); }
       return;
     }
