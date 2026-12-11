@@ -1,6 +1,6 @@
 import { BrandName, BRAND_FULL_NAME } from '../../components/BrandName';
 import { useAppBranding } from '../../hooks/useAppBranding';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
@@ -8,29 +8,24 @@ import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import CreditCard from '@mui/icons-material/CreditCard';
 import AccountBalance from '@mui/icons-material/AccountBalance';
 import QrCode2 from '@mui/icons-material/QrCode2';
 import Payments from '@mui/icons-material/Payments';
-import WhatsApp from '@mui/icons-material/WhatsApp';
 import Email from '@mui/icons-material/Email';
-import Smartphone from '@mui/icons-material/Smartphone';
 import Check from '@mui/icons-material/Check';
 import AccountBalanceWallet from '@mui/icons-material/AccountBalanceWallet';
+import ReceiptLong from '@mui/icons-material/ReceiptLong';
 import { useAuthNav } from 'billing-react';
 import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
 import { HeroMockup } from './HeroMockup';
 import { TaxInvoiceSheet } from './TaxInvoiceSheet';
+import invoiceWorkspaceImage from '../../assets/login_office_bg.jpg';
 import {
   INVOICE_TEMPLATES,
-  CAPABILITIES,
   PAYMENT_MODES,
-  SHARE_ITEMS,
-  RECON_LEDGER_ITEMS,
-  STATS_METRICS,
 } from './landingData';
 import '../../styles/Landing.css';
 
@@ -38,13 +33,60 @@ const PAYMENT_ICONS = {
   card: <CreditCard sx={{ fontSize: 20 }} />,
   upi: <QrCode2 sx={{ fontSize: 20 }} />,
   netbanking: <AccountBalance sx={{ fontSize: 20 }} />,
-  cash: <Payments sx={{ fontSize: 20 }} />,
+  bankTransfer: <AccountBalanceWallet sx={{ fontSize: 20 }} />,
 };
 
 const CHANNEL_ICONS = {
-  whatsapp: <WhatsApp sx={{ fontSize: 24, color: '#25d366' }} />,
   email: <Email sx={{ fontSize: 24, color: '#9A4F2F' }} />,
-  sms: <Smartphone sx={{ fontSize: 24, color: '#74371F' }} />,
+};
+
+const LANDING_FEATURE_CARDS = [
+  {
+    icon: <ReceiptLong />,
+    title: 'GST invoice creation',
+    description: 'Prepare invoices with customer, item, and tax details.',
+    imagePosition: 'left 70%',
+  },
+  {
+    icon: <Payments />,
+    title: 'Payment recording',
+    description: 'Record received payments against their invoices.',
+    imagePosition: 'center 72%',
+  },
+  {
+    icon: <Email />,
+    title: 'Invoice PDFs by email',
+    description: 'Send invoice PDFs and optionally include a payment link.',
+    imagePosition: 'center 86%',
+  },
+  {
+    icon: <AccountBalanceWallet />,
+    title: 'Invoice and payment records',
+    description: 'Review saved records, details, and payment status.',
+    imagePosition: 'right 76%',
+  },
+];
+
+const useScrollReveal = (rootRef) => {
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const targets = root.querySelectorAll('[data-scroll-reveal]');
+    targets.forEach(target => target.classList.add('scroll-reveal-pending'));
+
+    const observer = new IntersectionObserver((entries, currentObserver) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('scroll-reveal-visible');
+        entry.target.classList.remove('scroll-reveal-pending');
+        currentObserver.unobserve(entry.target);
+      });
+    }, { threshold: 0, rootMargin: '0px' });
+
+    targets.forEach(target => observer.observe(target));
+    return () => observer.disconnect();
+  }, [rootRef]);
 };
 
 export const Landing = () => {
@@ -56,6 +98,9 @@ export const Landing = () => {
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [showNavbar, setShowNavbar] = useState(true);
   const [isScrolled, setIsScrolled] = useState(false);
+  const landingRootRef = useRef(null);
+
+  useScrollReveal(landingRootRef);
 
   useEffect(() => {
     let lastScrollY = window.scrollY;
@@ -78,7 +123,7 @@ export const Landing = () => {
   const handleSignIn = () => handleNav('/login');
 
   return (
-    <Box id="top" className={`landing-root ${isExiting ? 'page-exit-active' : 'page-enter-active'}`}>
+    <Box ref={landingRootRef} id="top" className={`landing-root ${isExiting ? 'page-exit-active' : 'page-enter-active'}`}>
       {/* Dynamic Fintech Ambient Background */}
       <div className="landing-bg-container" aria-hidden="true">
         <div className="landing-bg-photo" />
@@ -120,15 +165,11 @@ export const Landing = () => {
             <Box className="navbar-center-links">
               <a className="nav-link" href="#templates">Invoices</a>
               <a className="nav-link" href="#payments">Payments</a>
-              <a className="nav-link" href="#share">WhatsApp</a>
-              <a className="nav-link" href="#inventory">Reconciliation</a>
+              <a className="nav-link" href="#share">Email invoices</a>
+              <a className="nav-link" href="#inventory">Records</a>
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <div className="secure-badge-pill">
-                <span className="secure-dot" />
-                <span>100% Safe &amp; GST Ready</span>
-              </div>
               <Button variant="contained" onClick={handleSignIn} endIcon={<ArrowForward sx={{ fontSize: 16 }} />} className="nav-signup-btn">
                 Sign in
               </Button>
@@ -141,10 +182,10 @@ export const Landing = () => {
       <Box component="section" className="swipe-hero-section">
         <Container maxWidth="lg">
           <Grid container spacing={5} alignItems="center">
-            <Grid item xs={12} md={6.5}>
+            <Grid item xs={12} md={6.5} data-scroll-reveal="fade-right" data-scroll-duration="2000">
               <div className="hero-safe-pill">
-                <span className="pill-dot">🛡️</span>
-                <span>100% Safe, Secure &amp; GST Compliant!</span>
+                <ReceiptLong sx={{ fontSize: 17 }} />
+                <span>GST invoicing and payment tracking in one place</span>
               </div>
 
               <Typography variant="h1" className="swipe-hero-title">
@@ -153,7 +194,7 @@ export const Landing = () => {
               </Typography>
 
               <Typography variant="body1" className="swipe-hero-desc">
-                Create <strong>GST invoices in 10 seconds ⚡</strong>. Customize professional templates, share bills instantly on WhatsApp, and collect payments with automated bank reconciliation.
+                Create GST invoices, record customer payments, and email invoice PDFs with an optional online payment link.
               </Typography>
 
               <Box className="hero-cta-row">
@@ -172,59 +213,100 @@ export const Landing = () => {
                   href="#templates"
                   className="hero-secondary-btn"
                 >
-                  View Sample Invoices &rarr;
+                  View Sample Invoices
                 </Button>
               </Box>
 
               <div className="hero-trust-bar">
-                <span className="trust-heart">💛</span>
-                <span className="trust-text">Trusted by <strong>50,000+ Fast-Growing Businesses</strong> across India</span>
+                <span className="trust-heart" aria-hidden="true">✓</span>
+                <span className="trust-text">Invoice records, payment records, and customer-ready PDFs</span>
               </div>
             </Grid>
 
             {/* Right: Hero Interactive Visual Mockup */}
-            <Grid item xs={12} md={5.5}>
+            <Grid item xs={12} md={5.5} data-scroll-reveal="fade-left" data-scroll-duration="2000">
               <HeroMockup />
             </Grid>
           </Grid>
         </Container>
       </Box>
 
-      {/* 3. Moving Platform Capabilities Flashcards Ribbon */}
-      <Box component="section" className="capabilities-ribbon-section">
-        <div className="capabilities-ribbon-label">
-          <Typography variant="overline" className="ribbon-text">
-            ⚡ EVERYTHING YOUR BILLING &amp; REVENUE OPERATIONS NEED &bull; BUILT FOR SCALE
-          </Typography>
-        </div>
-        <div className="capabilities-marquee-wrapper">
-          <div className="capabilities-marquee-track">
-            {CAPABILITIES.concat(CAPABILITIES).map((c, idx) => (
-              <div key={idx} className="capability-pill-card">
-                <span className="pill-icon">{c.icon}</span>
-                <div className="pill-content">
-                  <div className="pill-top">
-                    <span className="pill-title">{c.title}</span>
-                    <span className="pill-badge">{c.tag}</span>
-                  </div>
-                  <span className="pill-desc">{c.desc}</span>
-                </div>
+      <Box component="section" className="landing-trust-strip" aria-label="IBMS product capabilities">
+        <Container maxWidth="lg">
+          <div className="landing-trust-items">
+            {['GST invoice creation', 'Payment recording', 'Invoice PDF by email', 'UPI and bank transfer'].map((item, index) => (
+              <div className="landing-trust-item" data-scroll-reveal="fade-up" key={item}>
+                <CheckCircle sx={{ fontSize: 18 }} />
+                <span>{item}</span>
               </div>
             ))}
           </div>
-        </div>
+        </Container>
       </Box>
 
-      {/* 4. Real Tax Invoice Templates Showcase (Directly from Swipe Image 2) */}
+      <Box component="section" className="how-it-works-section">
+        <Container maxWidth="lg">
+          <div className="section-title-wrap" data-scroll-reveal="fade-up">
+            <span className="section-pill-tag">A SIMPLE WORKFLOW</span>
+            <Typography variant="h2" className="section-main-heading">From invoice to payment record</Typography>
+            <Typography variant="body1" className="section-main-sub">
+              Keep the everyday billing steps clear and connected.
+            </Typography>
+          </div>
+          <div className="workflow-steps">
+            {[
+              {
+                number: '01',
+                title: 'Create an invoice',
+                desc: 'Add customer and item details, then prepare a GST invoice.',
+                icon: <CreditCard sx={{ fontSize: 20, color: '#9A4F2F' }} />,
+                accent: '#9A4F2F',
+              },
+              {
+                number: '02',
+                title: 'Record the payment',
+                desc: 'Choose a supported method and save the payment against the invoice.',
+                icon: <Payments sx={{ fontSize: 20, color: '#DFA24B' }} />,
+                accent: '#DFA24B',
+              },
+              {
+                number: '03',
+                title: 'Send the invoice',
+                desc: 'Email the invoice PDF, with an online payment link when needed.',
+                icon: <Email sx={{ fontSize: 20, color: '#74371F' }} />,
+                accent: '#74371F',
+              },
+            ].map((step, index) => (
+              <article className="workflow-step-card" data-scroll-reveal="fade-up" key={step.number}>
+                <div className="workflow-step-head">
+                  <span className="workflow-step-number">{step.number}</span>
+                  <div className="workflow-step-icon" style={{ background: `${step.accent}1a`, color: step.accent }}>
+                    {step.icon}
+                  </div>
+                </div>
+                <div className={`workflow-step-preview workflow-step-preview-${step.number}`} aria-hidden="true">
+                  <span className="workflow-preview-symbol">{step.icon}</span>
+                  <span className="workflow-preview-lines"><i /><i /><i /></span>
+                  <span className="workflow-preview-status">{['GST READY', 'PAYMENT SAVED', 'PDF SHARED'][index]}</span>
+                </div>
+                <h3>{step.title}</h3>
+                <p>{step.desc}</p>
+              </article>
+            ))}
+          </div>
+        </Container>
+      </Box>
+
+      {/* 3. Real Tax Invoice Templates Showcase */}
       <Box component="section" id="templates" className="templates-showcase-section">
         <Container maxWidth="lg">
-          <div className="section-title-wrap">
+          <div className="section-title-wrap" data-scroll-reveal="fade-up">
             <span className="section-pill-tag">TAX INVOICE TEMPLATES</span>
             <Typography variant="h2" className="section-main-heading">
               Professional GST Invoices for Every Business
             </Typography>
             <Typography variant="body1" className="section-main-sub">
-              Pre-configured, government-compliant invoice designs formatted for GST, dynamic UPI QR codes, HSN breakdowns, and digital signatures. Select a company to view its invoice.
+              Preview invoice layouts with GST, HSN/SAC, QR payment, and signature areas. Select a company to view a sample design.
             </Typography>
           </div>
 
@@ -255,10 +337,16 @@ export const Landing = () => {
             </Button>
           </Container>
         ) : (
-        <div id="invoice-preview" className="invoices-marquee-container">
+        <div id="invoice-preview" className="invoices-marquee-container" data-scroll-reveal="fade-up-left" data-scroll-duration="1500">
           <div className="invoices-marquee-track">
             {INVOICE_TEMPLATES.concat(INVOICE_TEMPLATES).map((inv, idx) => (
               <div key={`${inv.id}-${idx}`} className="invoice-carousel-item">
+                <div className="invoice-showcase-art" style={{ '--invoice-image-position': ['left 68%', 'center 72%', 'center 84%', 'right 70%', 'right 84%', 'center 62%'][idx % INVOICE_TEMPLATES.length] }}>
+                  <img src={invoiceWorkspaceImage} alt="" aria-hidden="true" />
+                  <span className="invoice-showcase-shade" />
+                  <span className="invoice-showcase-label"><ReceiptLong sx={{ fontSize: 16 }} /> Invoice preview</span>
+                  <span className="invoice-showcase-company">{inv.company}</span>
+                </div>
                 <TaxInvoiceSheet
                   inv={inv}
                   isSelected={selectedTemplate === inv.id}
@@ -271,50 +359,92 @@ export const Landing = () => {
         )}
       </Box>
 
-      {/* 5. Feature Block: Record Payments Effortlessly (Inspired by Swipe Image 4) */}
+      <Box component="section" className="landing-feature-ribbon" aria-label="IBMS billing features">
+        <Container maxWidth="lg">
+          <div className="landing-feature-ribbon-heading" data-scroll-reveal="fade-up">
+            <span className="feature-ribbon-spark" aria-hidden="true">✦</span>
+            <span>Billing tools for everyday work</span>
+          </div>
+        </Container>
+        <div className="feature-ribbon-viewport" data-scroll-reveal="fade-up-right" data-scroll-duration="1500">
+          <div className="feature-ribbon-track">
+            {LANDING_FEATURE_CARDS.concat(LANDING_FEATURE_CARDS).map((feature, index) => (
+              <article
+                className="feature-ribbon-card"
+                key={`${feature.title}-${index}`}
+                aria-hidden={index >= LANDING_FEATURE_CARDS.length}
+              >
+                <span className="feature-ribbon-art" style={{ '--feature-image-position': feature.imagePosition }}>
+                  <img src={invoiceWorkspaceImage} alt="" aria-hidden="true" />
+                  <span className="feature-ribbon-icon" aria-hidden="true">{feature.icon}</span>
+                </span>
+                <div className="feature-ribbon-content">
+                  <h3>{feature.title}</h3>
+                  <p>{feature.description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </Box>
+
+      <Box component="section" className="feature-showcase-intro">
+        <Container maxWidth="md">
+          <div className="section-title-wrap" data-scroll-reveal="fade-up">
+            <span className="section-pill-tag">MADE FOR DAILY BILLING</span>
+            <Typography variant="h2" className="section-main-heading">The tools you need, in a clear flow</Typography>
+            <Typography variant="body1" className="section-main-sub">
+              Move from creating an invoice to recording and sharing it, with the supporting details easy to find.
+            </Typography>
+          </div>
+        </Container>
+      </Box>
+
+      {/* 4. Payment recording */}
       <Box component="section" id="payments" className="feature-interactive-section">
         <Container maxWidth="lg">
           <Grid container spacing={6} alignItems="center">
-            <Grid item xs={12} md={6}>
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-right" data-scroll-duration="2000">
               <span className="feature-pill-badge">PAYMENT COLLECTION</span>
               <Typography variant="h2" className="feature-section-heading">
-                Record payments effortlessly.
+                Record payments with the details that matter.
               </Typography>
               <Typography variant="body1" className="feature-section-desc">
-                Track every payment, every time — without lifting a finger. While others make it complicated, we make it simple. Provide your customers with instant UPI QR codes, card payments, netbanking, or direct bank transfer options.
+                Keep received payments associated with their invoices. IBMS supports recording UPI, card, cash, cheque, bank transfer, and internet banking payments.
               </Typography>
 
               <div className="feature-points-list">
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 0 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Sub-second reconciliation with 99.99% ledger accuracy</span>
+                  <span>Record payment method, amount, and transaction reference</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 1 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Instant UPI Dynamic QR code printed on every bill</span>
+                  <span>Review payment status and related invoice details</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 2 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Automatic payment receipt sent immediately upon settlement</span>
+                  <span>Use UPI, bank transfer, card, cash, cheque, or internet banking</span>
                 </div>
               </div>
 
             </Grid>
 
-            <Grid item xs={12} md={6}>
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-left" data-scroll-duration="2000">
               {/* Interactive Payment UI Card */}
               <div className="interactive-payment-card">
                 <div className="payment-card-header">
                   <div className="inv-badge-group">
-                    <span className="inv-label">Invoice #8942</span>
-                    <span className="inv-verified-pill">
-                      <CheckCircle sx={{ fontSize: 14, color: '#236C39' }} />
-                      <span>Ready to Collect</span>
-                    </span>
+                    <span className="inv-label">Sample invoice #8942</span>
+                    <span className="inv-example-pill">Example</span>
                   </div>
                   <span className="payment-amount-display">₹1,24,500.00</span>
                 </div>
 
+                <div className="payment-options-heading">
+                  <strong>Choose a payment method</strong>
+                  <span>{PAYMENT_MODES.length} supported methods</span>
+                </div>
                 <div className="payment-methods-selector" role="group" aria-label="Sample payment method">
                   {PAYMENT_MODES.map((mode) => (
                     <button
@@ -333,7 +463,7 @@ export const Landing = () => {
 
                 <div className="payment-status-footer">
                   <span className="status-live-dot" />
-                  <span>Auto-Reconciliation Active: Matched directly with HDFC &amp; ICICI bank feeds</span>
+                  <span>Example payment options — record the received payment in IBMS</span>
                 </div>
               </div>
             </Grid>
@@ -341,49 +471,48 @@ export const Landing = () => {
         </Container>
       </Box>
 
-      {/* 6. Feature Block: Share Anywhere via WhatsApp (Inspired by Swipe Image 5) */}
+      {/* 5. Email invoice sharing */}
       <Box component="section" id="share" className="feature-interactive-section alt-bg">
         <Container maxWidth="lg">
           <Grid container spacing={6} alignItems="center">
-            <Grid item xs={12} md={6}>
-              {/* Interactive Multi-Channel Sharing Preview Card */}
-              <div className="interactive-share-card">
-                {SHARE_ITEMS.map((item) => (
-                  <div key={item.id} className={`share-channel-row ${item.id}-channel`}>
-                    <div className={`channel-icon-pill ${item.color}`}>
-                      {CHANNEL_ICONS[item.id]}
-                    </div>
-                    <div className="channel-meta">
-                      <span className="channel-title">{item.name}</span>
-                      <span className="channel-sub">{item.sub}</span>
-                    </div>
-                    <Chip label={item.chip} size="small" className={`channel-status-chip ${item.color}`} />
-                  </div>
-                ))}
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-right" data-scroll-duration="2000">
+              <div className="invoice-email-preview">
+                <div className="email-preview-header">
+                  <span className="email-preview-icon">{CHANNEL_ICONS.email}</span>
+                  <div><strong>Invoice email</strong><span>PDF attachment</span></div>
+                  <CheckCircle sx={{ color: '#548268' }} />
+                </div>
+                <div className="email-preview-divider" />
+                <div className="email-preview-line"><span>To</span><strong>Customer email address</strong></div>
+                <div className="email-preview-document">
+                  <span className="email-document-icon">PDF</span>
+                  <div><strong>Invoice document</strong><span>Generated from the invoice record</span></div>
+                </div>
+                <div className="email-preview-note">Option to include an online payment link</div>
               </div>
             </Grid>
 
-            <Grid item xs={12} md={6}>
-              <span className="feature-pill-badge">MULTI-CHANNEL DISTRIBUTION</span>
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-left" data-scroll-duration="2000">
+              <span className="feature-pill-badge">INVOICE EMAIL</span>
               <Typography variant="h2" className="feature-section-heading">
-                Share anywhere.<br />Get paid faster.
+                Send the invoice PDF to your customer.
               </Typography>
               <Typography variant="body1" className="feature-section-desc">
-                Send invoices instantly via WhatsApp, email, or SMS. And with smart automated reminders, you don't have to chase anyone. Clients can open the invoice on their phone and pay immediately via UPI.
+                Send an issued invoice to the customer’s email address with its generated PDF attached. Include an online payment button when it’s useful.
               </Typography>
 
               <div className="feature-points-list">
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 0 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>WhatsApp Business API delivery with branded invoice cards</span>
+                  <span>Send from the invoice details view</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 1 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Automated payment reminders reduce overdue bills by 40%</span>
+                  <span>Attach the generated invoice PDF</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 2 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Track when the recipient opens, downloads, or pays the invoice</span>
+                  <span>Optionally include an online payment link</span>
                 </div>
               </div>
 
@@ -392,112 +521,107 @@ export const Landing = () => {
         </Container>
       </Box>
 
-      {/* 7. Feature Block: Real-Time Ledger & Inventory (Inspired by Swipe Image 3) */}
+      {/* 6. Invoice and payment records */}
       <Box component="section" id="inventory" className="feature-interactive-section">
         <Container maxWidth="lg">
           <Grid container spacing={6} alignItems="center">
-            <Grid item xs={12} md={6}>
-              <span className="feature-pill-badge">LEDGER &amp; RECONCILIATION</span>
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-right" data-scroll-duration="2000">
+              <span className="feature-pill-badge">RECORD MANAGEMENT</span>
               <Typography variant="h2" className="feature-section-heading">
-                Reconciliation so simple,<br />it feels like magic.
+                Find invoice and payment details in one workspace.
               </Typography>
               <Typography variant="body1" className="feature-section-desc">
-                Automated two-way ledger reconciliation matches bank credits with outstanding invoices in real-time. Know exactly who has paid, who owes you money, and generate GST reports in one click.
+                Use the dashboard and dedicated lists to review invoice and payment records, check their statuses, and open the details you need.
               </Typography>
 
               <div className="feature-points-list">
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 0 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Sub-second matching of bank credits directly to unpaid invoices</span>
+                  <span>See invoice and payment summaries on the dashboard</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 1 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>One-click export of GSTR-1, GSTR-3B, and financial audit files</span>
+                  <span>Open individual records to review their details</span>
                 </div>
-                <div className="point-item">
+                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 2 }}>
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
-                  <span>Eliminate revenue leakage and manual bank statement cross-checking</span>
+                  <span>Search invoice and payment records from the dashboard</span>
                 </div>
               </div>
 
             </Grid>
 
-            <Grid item xs={12} md={6}>
-              {/* Interactive Bank Reconciliation & Invoice Settlement Ledger */}
-              <div className="interactive-reconciliation-card">
-                <div className="reconciliation-card-top">
-                  <div className="reconciliation-badge">
-                    <AccountBalanceWallet sx={{ fontSize: 20, color: '#9A4F2F' }} />
-                    <span>Invoice Settlement Ledger</span>
-                  </div>
-                  <span className="reconciliation-status-pill">Live 2-Way Sync</span>
+            <Grid item xs={12} md={6} data-scroll-reveal="fade-left" data-scroll-duration="2000">
+              <div className="records-overview-card">
+                <div className="records-overview-header">
+                  <div><span className="records-overview-eyebrow">WORKSPACE</span><strong>Business records</strong></div>
+                  <AccountBalanceWallet sx={{ fontSize: 22, color: '#9A4F2F' }} />
                 </div>
-
-                <div className="reconciliation-table" tabIndex={0} role="region" aria-label="Sample invoice settlement ledger">
-                  <div className="reconciliation-table-header">
-                    <span>Invoice #</span>
-                    <span>Client / Payer</span>
-                    <span>Status</span>
-                    <span style={{ textAlign: 'right' }}>Amount</span>
-                  </div>
-                  {RECON_LEDGER_ITEMS.map((item, idx) => (
-                    <div className="reconciliation-row" key={idx}>
-                      <span className="rec-inv-id mono">{item.id}</span>
-                      <span className="rec-client">{item.client}</span>
-                      <span className={`rec-status-chip ${item.type}`}>{item.status}</span>
-                      <span className="rec-amount mono">{item.amount}</span>
-                    </div>
-                  ))}
+                <div className="records-overview-row">
+                  <span className="records-overview-icon"><ReceiptLong /></span>
+                  <div><strong>Invoices</strong><span>View invoice details and status</span></div>
+                  <ArrowForward />
                 </div>
-
-
+                <div className="records-overview-row">
+                  <span className="records-overview-icon"><Payments /></span>
+                  <div><strong>Payments</strong><span>Review recorded payments and status</span></div>
+                  <ArrowForward />
+                </div>
+                <div className="records-overview-footer">Invoice and payment records are available in their respective modules.</div>
               </div>
             </Grid>
           </Grid>
         </Container>
       </Box>
 
-      {/* 8. Stats Strip */}
-      <Box component="section" className="swipe-stats-strip">
+      {/* 7. Benefits */}
+      <Box component="section" className="landing-benefits-section">
         <Container maxWidth="lg">
-          <Grid container spacing={4}>
-            {STATS_METRICS.map((stat, idx) => (
-              <Grid item xs={6} md={3} key={idx}>
-                <Typography variant="h3" className="stat-big-number">{stat.val}</Typography>
-                <Typography variant="body2" className="stat-sub-label">{stat.label}</Typography>
-              </Grid>
+          <div className="section-title-wrap" data-scroll-reveal="fade-up">
+            <span className="section-pill-tag">BUILT FOR EVERYDAY BILLING</span>
+            <Typography variant="h2" className="section-main-heading">A clearer way to manage the details</Typography>
+          </div>
+          <div className="landing-benefit-grid">
+            {[
+              [ReceiptLong, 'Invoice information, organized', 'Create, view, and manage invoices with customer, item, and GST details.'],
+              [Payments, 'Payment records you can review', 'Record supported payment methods and keep payment details accessible.'],
+              [Email, 'Documents ready to share', 'Generate invoice PDFs and send them to customers by email.'],
+            ].map(([Icon, title, description], index) => (
+              <article className="landing-benefit-card" data-scroll-reveal="fade-up" key={title}>
+                <div className="benefit-card-topline">
+                  <span className="benefit-card-mark"><Icon /></span>
+                  <span className="benefit-card-index">0{index + 1}</span>
+                </div>
+                <div className="benefit-card-copy">
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </div>
+                <span className="benefit-card-accent" aria-hidden="true" />
+              </article>
             ))}
-          </Grid>
-        </Container>
-      </Box>
-
-      {/* 9. High-Converting Final CTA Banner */}
-      <Box component="section" className="swipe-cta-banner">
-        <Container maxWidth="md">
-          <div className="swipe-cta-card">
-            <div className="cta-top-spark">
-              <span className="spark-emoji">🚀</span>
-              <span>GET STARTED IN MINUTES</span>
-            </div>
-            <Typography variant="h2" className="cta-bold-title">
-              Ready to Simplify Your Invoicing &amp; Payments?
-            </Typography>
-            <Typography variant="body1" className="cta-bold-sub">
-              Create professional GST invoices, share bills directly on WhatsApp, and collect payments with automated bank reconciliation today.
-            </Typography>
-            <Button href="/register" variant="contained" className="cta-action-btn">Create Account</Button>
-            <div className="cta-footer-trust">
-              <span>✓ 100% Free Trial</span>
-              <span>&bull;</span>
-              <span>🛡️ 256-Bit Bank-Grade Security</span>
-              <span>&bull;</span>
-              <span>🏛️ GST Portal Verified</span>
-            </div>
           </div>
         </Container>
       </Box>
 
-      {/* 10. Modern Clean Footer */}
+      {/* 8. Final CTA Banner */}
+      <Box component="section" className="swipe-cta-banner">
+        <Container maxWidth="md">
+          <div className="swipe-cta-card">
+            <div className="cta-top-spark" data-scroll-reveal="fade-up">
+              <span>INVOICE AND PAYMENT MANAGEMENT</span>
+            </div>
+            <Typography variant="h2" className="cta-bold-title" data-scroll-reveal="fade-up">
+              Ready to Simplify Your Invoicing &amp; Payments?
+            </Typography>
+            <Typography variant="body1" className="cta-bold-sub" data-scroll-reveal="fade-up">
+              Create GST invoices, record payments, and email customer-ready invoice PDFs.
+            </Typography>
+            <Button href="/register" variant="contained" className="cta-action-btn" data-scroll-reveal="fade-up">Create Account</Button>
+          </div>
+        </Container>
+      </Box>
+
+      {/* 9. Footer */}
       <Box component="footer" className="swipe-footer">
         <Container maxWidth="lg">
           <div className="footer-top-row">
@@ -505,17 +629,30 @@ export const Landing = () => {
               <InvoiceBillingLogo size={18} />
               <BrandName />
             </Box>
-            <div className="footer-nav-links">
-              <a href="/privacy">Privacy Policy</a>
-              <a href="/terms">Terms of Service</a>
+            <div className="footer-link-groups">
+              <nav className="footer-link-group" aria-label="Product links">
+                <span className="footer-link-heading">Explore</span>
+                <div className="footer-nav-links">
+                  <a href="#templates">Invoices</a>
+                  <a href="#payments">Payments</a>
+                  <a href="#share">Email invoices</a>
+                  <a href="#inventory">Records</a>
+                </div>
+              </nav>
+              <nav className="footer-link-group" aria-label="Legal links">
+                <span className="footer-link-heading">Legal</span>
+                <div className="footer-nav-links">
+                  <a href="/privacy">Privacy Policy</a>
+                  <a href="/terms">Terms of Service</a>
+                </div>
+              </nav>
             </div>
           </div>
-          <div className="footer-divider" />
           <div className="footer-bottom-row">
             <Typography variant="body2" className="footer-copyright">
-              &copy; 2026 IBMS Platform. Protected by TLS 1.3 &amp; ISO 27001 Security.
+              &copy; 2026 IBMS Platform.
             </Typography>
-            <span className="footer-badge">Made for Fast-Growing Indian Businesses 🇮🇳</span>
+            <span className="footer-badge">Billing and invoicing for Indian businesses</span>
           </div>
         </Container>
       </Box>
