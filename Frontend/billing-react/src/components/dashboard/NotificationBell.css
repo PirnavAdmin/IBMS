@@ -196,3 +196,39 @@
   .notification-footer-actions { gap: 6px; }
   .notification-footer-btn { padding-inline: 7px; font-size: 11px; }
 }
+
+/* Borderless notification cards with a quiet unread accent. */
+.notification-list { gap: 8px; padding: 9px 10px; }
+.notification-list li {
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(72, 50, 34, .07), 0 8px 18px -16px rgba(45, 33, 28, .32);
+  transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.notification-list li::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: transparent;
+}
+.notification-list li.is-unread {
+  background: linear-gradient(105deg, #fff8f0, #ffffff 78%);
+  box-shadow: 0 3px 10px rgba(121, 81, 55, .1), 0 9px 20px -17px rgba(45, 33, 28, .38);
+}
+.notification-list li.is-unread::before { background: linear-gradient(180deg, #9a4f2f, #d6a56d); }
+.notification-list li.is-clickable:hover {
+  background: #fffdfa;
+  box-shadow: 0 5px 13px rgba(72, 50, 34, .1), 0 12px 22px -17px rgba(45, 33, 28, .42);
+  transform: translateY(-1px);
+}
+.notification-list li.is-unread.is-clickable:hover { background: linear-gradient(105deg, #fff3e5, #fffdfa 78%); }
+.notification-list li:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  .notification-list li { transition: none; }
+  .notification-list li.is-clickable:hover { transform: none; }
+}
