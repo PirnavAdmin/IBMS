@@ -121,7 +121,7 @@ public class InvoiceTemplateRepository : IInvoiceTemplateRepository
     public async Task<bool> ExistsByNameAsync(string name, int tenantId, int? excludeId = null)
     {
         var query = _dbContext.InvoiceTemplates
-            .Where(t => t.TenantId == tenantId && t.Name == name);
+            .Where(t => t.TenantId == tenantId && t.Name == name && t.Status != TemplateStatus.Archived);
 
         if (excludeId.HasValue)
         {
@@ -129,6 +129,14 @@ public class InvoiceTemplateRepository : IInvoiceTemplateRepository
         }
 
         return await query.AnyAsync();
+    }
+
+    public async Task<InvoiceTemplate?> GetByNameAsync(string name, int tenantId)
+    {
+        return await _dbContext.InvoiceTemplates
+            .Include(t => t.Versions.OrderByDescending(v => v.VersionNumber))
+            .Where(t => t.TenantId == tenantId && t.Name == name)
+            .FirstOrDefaultAsync();
     }
 
     public async Task<TemplateVersion?> GetVersionAsync(int templateId, int versionNumber, int tenantId)

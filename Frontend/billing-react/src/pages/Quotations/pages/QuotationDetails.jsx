@@ -23,14 +23,23 @@ import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import SaveOutlined from '@mui/icons-material/SaveOutlined';
 import UndoOutlined from '@mui/icons-material/UndoOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { displayDate } from '../../../utils/localDate';
 import { formatQuotationTimestamp } from '../utils/quotationDates';
+import { templateApi } from 'billing-api-client';
 import { apiClient } from 'billing-api-client/apiClient.js';
 import { hasPermission, isCustomerPortalRole } from '../../../utils/permissionUtils';
 import { currency, currencyDecimals, currencySymbol, lineTotals, quotationTotals } from '../utils/quotationCalculations';
 import { QuotationStatusBadge } from '../components/QuotationStatusBadge';
+import {
+  configFromTemplate,
+  configFromTemplateVersion,
+  quotationSnapshotFromQuotation,
+} from '../../InvoiceTemplates/templateCustomizationHelpers';
+import { LiveGalleryDocumentPreview } from '../../InvoiceTemplates/LiveGalleryDocumentPreview';
+import '../../InvoiceTemplates/invoice-templates.css';
 
 const wordsBelowHundred = value => {
   const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -113,6 +122,37 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   const signatureCanvasRef = useRef(null);
   const currentStrokeRef = useRef(null);
   const signatureStorageKey = `quotation-signature-${quotation.id || quotation.quoteNumber}`;
+  const templateSelectionsQuery = useQuery({
+    queryKey: ['template-selections'],
+    queryFn: () => templateApi.getSelections(),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const quotationTemplateConfig = useMemo(() => {
+    const isDraftQuote = String(quotation?.status || '').toLowerCase() === 'draft';
+    const rawFrozen = !isDraftQuote ? quotation?.templateConfigJson : null;
+    if (rawFrozen) {
+      if (rawFrozen === '__BUILT_IN_DEFAULT__') return null;
+      try {
+        const parsed = JSON.parse(rawFrozen);
+        return configFromTemplateVersion(parsed, {
+          name: templateSelectionsQuery.data?.quotationTemplateName || '',
+        });
+      } catch {
+        // Ignore malformed frozen JSON and fall back to active quotation selection
+      }
+    }
+    const sel = templateSelectionsQuery.data;
+    if (sel && sel.quotationUsesDefault === false && sel.quotationSelectedTemplate) {
+      return configFromTemplate(sel.quotationSelectedTemplate, true);
+    }
+    return null;
+  }, [quotation?.status, quotation?.templateConfigJson, templateSelectionsQuery.data]);
+  const quotationGalleryDoc = useMemo(
+    () => (quotationTemplateConfig ? quotationSnapshotFromQuotation(quotation, tenantProfile) : null),
+    [quotationTemplateConfig, quotation, tenantProfile],
+  );
   const customer = quotation.customer || {};
   const quoteCurrency = quotation.currencyCode || quotation.currency || customer.currency || 'INR';
   const baseCurrency = quotation.baseCurrencyCode || 'INR';
@@ -257,7 +297,9 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     if (quotation.id) {
       try {
         const response = await apiClient.get(`/api/v1/quotations/${quotation.id}/pdf`, { responseType: 'blob' });
-        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const pdfPayload = response instanceof Blob ? response : response?.data;
+        if (!pdfPayload) throw new Error('Empty PDF response.');
+        const blob = pdfPayload instanceof Blob ? pdfPayload : new Blob([pdfPayload], { type: 'application/pdf' });
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -381,6 +423,20 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     </section>}
     {tab === 'Items' && <section className="quote-card"><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Product</th><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Discount</th><th>Tax</th><th>Total</th></tr></thead><tbody>{quotation.items.map(item => <tr key={item.id}><td>{item.productName}</td><td>{item.description}</td><td>{item.quantity}</td><td>{formatQuoteMoney(item.unitPrice)}</td><td>{formatQuoteMoney(item.discountAmount)}</td><td>{item.taxType} {item.taxRate}% ({formatQuoteMoney(item.taxAmount)})</td><td>{formatQuoteMoney(item.totalAmount)}</td></tr>)}</tbody></table></div>{quotation.charges?.length > 0 && <div className="quote-item-charges"><h2>Additional charges</h2><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Charge</th><th>Type</th><th>Amount</th></tr></thead><tbody>{quotation.charges.map((charge, index) => { const amount = Number(charge.amount || 0); const total = charge.type === 'percentage' ? quotationTotals(quotation.items, quotation.invoiceDiscount, [charge]).chargesAmount : amount; return <tr key={charge.id || `${charge.name}-${index}`}><td>{charge.name || 'Additional charge'}</td><td>{charge.type === 'percentage' ? 'Percentage' : 'Fixed'}</td><td>{charge.type === 'percentage' ? `${amount}% (${formatQuoteMoney(total)})` : formatQuoteMoney(total)}</td></tr>; })}</tbody></table></div></div>}</section>}
     {tab === 'Communication' && <section className="quote-card"><h2>Communication history</h2>{quotation.communications?.length ? <div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Date</th><th>Type</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent By</th><th>Message</th></tr></thead><tbody>{quotation.communications.map((entry, index) => <tr key={index}><td style={{ whiteSpace: 'nowrap' }}>{formatCommunicationDate(entry.date)}</td><td>{entry.type}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td><QuotationStatusBadge status={entry.status} /></td><td>{entry.sentBy}</td><td>{entry.message}</td></tr>)}</tbody></table></div> : <p className="quote-state">No communication has been sent yet.</p>}</section>}
+    {quotationTemplateConfig && quotationGalleryDoc ? (
+      <div
+        ref={invoiceRef}
+        className="quotation-print-sheet"
+        style={{ padding: 0, border: 'none', background: 'transparent', boxShadow: 'none' }}
+        aria-label="Quotation document"
+      >
+        <LiveGalleryDocumentPreview
+          config={quotationTemplateConfig}
+          documentType="Quotation"
+          actualDocument={quotationGalleryDoc}
+        />
+      </div>
+    ) : (
     <article ref={invoiceRef} className="quotation-print-sheet invoice-design-sheet" aria-label="Quotation document">
       <header className="invoice-brand-header">
         <div className="invoice-brand-block">
@@ -562,6 +618,7 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
         <div className="invoice-thanks">Thank You<br /><span>for shopping with us!</span></div>
       </footer>
     </article>
+    )}
     {preview && <div className="invoice-document-actions">
       <button className="quote-btn secondary" onClick={printInvoice}><PrintOutlined /> Print</button>
       <button className="quote-btn primary" onClick={downloadInvoice} disabled={pdfBusy}>
