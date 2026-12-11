@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Billing.API.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.CreditNote;
@@ -13,10 +14,12 @@ namespace Billing.API.Controllers;
 public class CreditNotesController : ControllerBase
 {
     private readonly ICreditNoteService _creditNoteService;
+    private readonly ICustomerRepository? _customerRepository;
 
-    public CreditNotesController(ICreditNoteService creditNoteService)
+    public CreditNotesController(ICreditNoteService creditNoteService, ICustomerRepository? customerRepository = null)
     {
         _creditNoteService = creditNoteService;
+        _customerRepository = customerRepository;
     }
 
     private int? GetTenantId()
@@ -99,6 +102,20 @@ public class CreditNotesController : ControllerBase
         return permissions.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    private bool CanViewCustomerRequests()
+    {
+        var roles = GetUserRoles();
+        if (roles.Any(role => string.Equals(role, "Customer", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var allowedRoles = new[] { "TenantAdmin", "SuperAdmin", "Admin", "BillingManager", "Accountant", "Finance", "FinanceAdmin", "Viewer" };
+        var allowedPermissions = new[] { "all", "billing.admin", "creditnote.view", "creditnotes.view", "creditnote.manage", "creditnotes.manage", "creditnote.approve", "creditnotes.approve" };
+        return roles.Any(role => allowedRoles.Contains(role, StringComparer.OrdinalIgnoreCase))
+            || GetUserPermissions().Any(permission => allowedPermissions.Contains(permission, StringComparer.OrdinalIgnoreCase));
+    }
+
     private int? GetRestrictedCustomerId()
     {
         var roles = GetUserRoles();
@@ -173,6 +190,78 @@ public class CreditNotesController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("customer-requests")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> CreateCustomerRequest([FromBody] CreateCreditNoteRequest request, CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var customerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var result = await _creditNoteService.CreateCustomerCreditNoteRequestAsync(tenantId.Value, request, GetUserDisplayName(), GetUserRoles(), customerId.Value, cancellationToken);
+        return result.Success ? StatusCode(201, result) : BadRequest(result);
+    }
+
+    [HttpGet("customer-requests/my")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<PagedResult<CreditNoteListItemDto>>>> GetMyCustomerRequests([FromQuery] CreditNoteFilterRequest filter, CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var customerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+        filter ??= new CreditNoteFilterRequest();
+        filter.CustomerRequestsOnly = true;
+        return Ok(await _creditNoteService.GetPagedCreditNotesAsync(tenantId.Value, filter, GetUserRoles(), customerId.Value, cancellationToken));
+    }
+
+    [HttpGet("customer-requests/my/{id:int}")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> GetMyCustomerRequest(int id, CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var customerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var response = await _creditNoteService.GetCreditNoteByIdAsync(tenantId.Value, id, GetUserRoles(), customerId.Value, cancellationToken);
+        if (!response.Success || response.Data == null || !response.Data.IsCustomerRequest) return NotFound(response);
+        return Ok(response);
+    }
+
+    [HttpPost("customer-requests/my/{id:int}/cancel")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> CancelMyCustomerRequest(int id, CancellationToken cancellationToken)
+    {
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var customerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var response = await _creditNoteService.CancelCustomerCreditNoteRequestAsync(tenantId.Value, id, customerId.Value, GetUserDisplayName(), GetUserRoles(), cancellationToken);
+        return response.Success ? Ok(response) : BadRequest(response);
+    }
+
+    [HttpGet("customer-requests")]
+    public async Task<ActionResult<ApiResponse<PagedResult<CreditNoteListItemDto>>>> GetCustomerRequests([FromQuery] CreditNoteFilterRequest filter, CancellationToken cancellationToken)
+    {
+        if (!CanViewCustomerRequests()) return Forbid();
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        filter ??= new CreditNoteFilterRequest();
+        filter.CustomerRequestsOnly = true;
+        return Ok(await _creditNoteService.GetPagedCreditNotesAsync(tenantId.Value, filter, GetUserRoles(), null, cancellationToken));
+    }
+
+    [HttpGet("customer-requests/{id:int}")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> GetCustomerRequest(int id, CancellationToken cancellationToken)
+    {
+        if (!CanViewCustomerRequests()) return Forbid();
+        var tenantId = this.ResolveTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var response = await _creditNoteService.GetCreditNoteByIdAsync(tenantId.Value, id, GetUserRoles(), null, cancellationToken);
+        if (!response.Success || response.Data == null || !response.Data.IsCustomerRequest) return NotFound(response);
+        return Ok(response);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> GetCreditNoteById(int id)
     {
@@ -243,7 +332,7 @@ public class CreditNotesController : ControllerBase
     }
 
     [HttpPost("{id:int}/approve")]
-    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> ApproveCreditNote(int id)
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> ApproveCreditNote(int id, [FromBody] CreditNoteDecisionRequest? request = null)
     {
         var tenantId = GetTenantId();
         if (!tenantId.HasValue) return Forbid();
@@ -253,7 +342,8 @@ public class CreditNotesController : ControllerBase
             id,
             GetUserDisplayName(),
             GetUserRoles(),
-            GetUserPermissions());
+            GetUserPermissions(),
+            approvalRemarks: request?.Remarks);
 
         if (!result.Success)
         {
@@ -368,14 +458,17 @@ public class CreditNotesController : ControllerBase
     [HttpGet("invoices/{invoiceId:int}/creditable-summary")]
     public async Task<ActionResult<ApiResponse<InvoiceCreditableSummaryDto>>> GetInvoiceCreditableSummary(int invoiceId)
     {
-        var tenantId = GetTenantId();
+        var tenantId = this.ResolveTenantId();
         if (!tenantId.HasValue) return Forbid();
+
+        var restrictedCustomerId = await this.ResolveRestrictedCustomerIdAsync(_customerRepository, tenantId.Value);
+        if (restrictedCustomerId.HasValue && restrictedCustomerId.Value <= 0) return Forbid();
 
         var result = await _creditNoteService.GetInvoiceCreditableSummaryAsync(
             tenantId.Value,
             invoiceId,
             GetUserRoles(),
-            GetRestrictedCustomerId());
+            restrictedCustomerId);
 
         if (!result.Success)
         {

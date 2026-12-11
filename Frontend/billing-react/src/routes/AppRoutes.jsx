@@ -57,6 +57,7 @@ const ProductList = lazyPage(() => import('../pages/Products/ProductList'), 'Pro
 const ProductPurchaseRequests = lazyPage(() => import('../pages/Products/pages/ProductPurchaseRequests'), 'ProductPurchaseRequests');
 const CustomerProducts = lazyPage(() => import('../pages/CustomerPortal/CustomerProducts'), 'CustomerProducts');
 const CustomerPurchaseRequests = lazyPage(() => import('../pages/CustomerPortal/CustomerPurchaseRequests'), 'CustomerPurchaseRequests');
+const CustomerCreditNoteRequests = lazyPage(() => import('../pages/CustomerPortal/CustomerCreditNoteRequests'), 'CustomerCreditNoteRequests');
 const ProductDetails = lazyPage(() => import('../pages/Products/pages/ProductDetails'), 'ProductDetails');
 const CreateProduct = lazyPage(() => import('../pages/Products/pages/CreateProduct'), 'CreateProduct');
 const EditProduct = lazyPage(() => import('../pages/Products/pages/EditProduct'), 'EditProduct');
@@ -134,6 +135,7 @@ export const AppRoutes = () => (
       {/* Customer Portal */}
       <Route path="/portal/products" element={<PermissionRoute permission="products.view"><CustomerProducts /></PermissionRoute>} />
       <Route path="/portal/purchase-requests" element={<PermissionRoute permission="purchaserequests.view"><CustomerPurchaseRequests /></PermissionRoute>} />
+      <Route path="/portal/credit-note-requests" element={<PermissionRoute permission="creditnotes.view"><CustomerCreditNoteRequests /></PermissionRoute>} />
 
       {/* Customers */}
       <Route path="/customers" element={<PermissionRoute permission="customers.view" denyCustomer><CustomerListPage /></PermissionRoute>} />

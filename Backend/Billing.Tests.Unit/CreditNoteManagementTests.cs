@@ -137,6 +137,80 @@ public class CreditNoteManagementTests
         Assert.Single(result.Data.Items);
     }
 
+    [Fact]
+    public async Task CustomerCreditNoteRequest_AllowsPartialQuantitiesAcrossMultipleInvoiceItems()
+    {
+        var ctx = new TestContext();
+        await ctx.SeedCustomerAsync();
+        var invoice = await ctx.SeedInvoiceAsync(subtotal: 1600m, tax: 288m);
+        invoice.Items.Add(new InvoiceItem
+        {
+            Id = invoice.Id * 10 + 2,
+            InvoiceId = invoice.Id,
+            Description = "Support Service",
+            Quantity = 3m,
+            UnitPrice = 200m,
+            DiscountAmount = 0m,
+            TaxRate = 18m,
+            TaxAmount = 108m,
+            TotalAmount = 708m
+        });
+
+        var result = await ctx.CreditNoteService.CreateCustomerCreditNoteRequestAsync(
+            Tenant1,
+            new CreateCreditNoteRequest
+            {
+                InvoiceId = invoice.Id,
+                Type = "Partial",
+                Reason = "Incorrect Quantity",
+                Notes = "Items were returned",
+                IdempotencyKey = "customer-request-multi-item-001",
+                Items = new List<CreateCreditNoteItemRequest>
+                {
+                    new() { InvoiceItemId = invoice.Items[0].Id, Quantity = 1m },
+                    new() { InvoiceItemId = invoice.Items[1].Id, Quantity = 2m }
+                }
+            },
+            "Customer User",
+            new List<string> { "Customer" },
+            customerId: invoice.CustomerId);
+
+        Assert.True(result.Success);
+        Assert.Equal(CreditNote.Statuses.PendingApproval, result.Data!.Status);
+        Assert.True(result.Data.IsCustomerRequest);
+        Assert.Equal(2, result.Data.Items.Count);
+        Assert.Equal(1m, result.Data.Items[0].Quantity);
+        Assert.Equal(2m, result.Data.Items[1].Quantity);
+        Assert.Equal(1062m, result.Data.TotalAmount);
+        Assert.Equal(0m, result.Data.RemainingRefundableAmount);
+        Assert.Equal(0m, invoice.CreditedAmount);
+    }
+
+    [Fact]
+    public async Task CustomerCreditNoteRequest_RejectsAnInvoiceOwnedByAnotherCustomer()
+    {
+        var ctx = new TestContext();
+        await ctx.SeedCustomerAsync(id: 10);
+        await ctx.SeedCustomerAsync(id: 11);
+        var invoice = await ctx.SeedInvoiceAsync(customerId: 10);
+
+        var result = await ctx.CreditNoteService.CreateCustomerCreditNoteRequestAsync(
+            Tenant1,
+            new CreateCreditNoteRequest
+            {
+                InvoiceId = invoice.Id,
+                Type = "Full",
+                Reason = "Incorrect Price",
+                Notes = "The price was incorrect"
+            },
+            "Other Customer",
+            new List<string> { "Customer" },
+            customerId: 11);
+
+        Assert.False(result.Success);
+        Assert.Contains("not authorized", result.Message.ToLowerInvariant());
+    }
+
     // 2. Partial credit without discount
     [Fact]
     public async Task CreateCreditNote_PartialCredit_CalculatesItemTaxesCorrectly()

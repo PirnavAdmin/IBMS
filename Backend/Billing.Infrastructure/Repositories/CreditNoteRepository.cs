@@ -73,6 +73,11 @@ public class CreditNoteRepository : ICreditNoteRepository
             query = query.Where(c => c.CustomerId == restrictedCustomerId.Value);
         }
 
+        if (filter.CustomerRequestsOnly)
+        {
+            query = query.Where(c => c.IsCustomerRequest);
+        }
+
         if (filter.CustomerId.HasValue && filter.CustomerId.Value > 0)
         {
             query = query.Where(c => c.CustomerId == filter.CustomerId.Value);
@@ -155,10 +160,15 @@ public class CreditNoteRepository : ICreditNoteRepository
                 RemainingRefundableAmount = (c.Status == "Issued" || c.Status == "PartiallyRefunded" || c.Status == "Refunded") ? c.RemainingRefundableAmount : 0m,
                 Status = c.Status,
                 Reason = c.Reason,
+                IsCustomerRequest = c.IsCustomerRequest,
+                ItemCount = c.Items.Count,
                 Currency = c.Invoice != null && c.Invoice.Customer != null && !string.IsNullOrWhiteSpace(c.Invoice.Customer.Currency)
                     ? c.Invoice.Customer.Currency
                     : "INR",
                 CreatedAtUtc = c.CreatedAtUtc
+                ,UpdatedAtUtc = c.UpdatedAtUtc
+                ,ApprovalRemarks = c.ApprovalRemarks
+                ,RejectionReason = c.RejectionReason
             })
             .ToListAsync(cancellationToken);
 

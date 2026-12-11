@@ -34,6 +34,12 @@ public class CreateCreditNoteRequest
     public string? IdempotencyKey { get; set; }
 }
 
+public class CreditNoteDecisionRequest
+{
+    [StringLength(500)]
+    public string? Remarks { get; set; }
+}
+
 public class CreateCreditNoteItemRequest
 {
     public int? InvoiceItemId { get; set; }
@@ -130,6 +136,7 @@ public class CreditNoteFilterRequest
     public int PageSize { get; set; } = 10;
     public string? SortBy { get; set; } = "CreditDate";
     public bool SortDescending { get; set; } = true;
+    public bool CustomerRequestsOnly { get; set; }
 }
 
 public class CreditNoteListItemDto
@@ -156,6 +163,11 @@ public class CreditNoteListItemDto
     public string Reason { get; set; } = string.Empty;
     public string Currency { get; set; } = "INR";
     public DateTime CreatedAtUtc { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public bool IsCustomerRequest { get; set; }
+    public int ItemCount { get; set; }
+    public string? ApprovalRemarks { get; set; }
+    public string? RejectionReason { get; set; }
 }
 
 public class CreditNoteDetailDto
@@ -182,6 +194,10 @@ public class CreditNoteDetailDto
     public string Status { get; set; } = "Draft";
     public string Reason { get; set; } = string.Empty;
     public string? Notes { get; set; }
+    public string? ApprovalRemarks { get; set; }
+    public bool IsCustomerRequest { get; set; }
+    public string CustomerEmail { get; set; } = string.Empty;
+    public string CustomerPhone { get; set; } = string.Empty;
     public string Currency { get; set; } = "INR";
 
     // Linked Invoice summary
@@ -230,6 +246,12 @@ public class CreditNoteItemDto
     public bool IsTaxInclusive { get; set; }
     public decimal TotalAmount { get; set; }
     public string? HSNSAC { get; set; }
+    public decimal OriginalQuantity { get; set; }
+    public decimal PreviouslyCreditedQuantity { get; set; }
+    public decimal RemainingEligibleQuantity { get; set; }
+    public string ItemType { get; set; } = "Product";
+    public string? ProductCode { get; set; }
+    public string? BillingCycle { get; set; }
 }
 
 public class CreditNoteRefundDto
@@ -289,4 +311,7 @@ public class InvoiceCreditableLineItemDto
     public decimal PreviouslyCreditedAmount { get; set; }
     public decimal RemainingEligibleAmount { get; set; }
     public string? HSNSAC { get; set; }
+    public string ItemType { get; set; } = "Product";
+    public string? ProductCode { get; set; }
+    public string? BillingCycle { get; set; }
 }

@@ -26,6 +26,7 @@ import { invoiceService, invoiceQuery, INVOICE_STATUSES } from "./services/invoi
 import { billingCurrencyGroups, CURRENCY_CODES, getCurrencySymbol } from '../../utils/currencies';
 import { useRegionalSettings } from '../../services/regionalSettingsService';
 import { getBillingCurrencyPreference, setBillingCurrencyPreference } from '../../utils/billingCurrencyPreference';
+import { isCustomerPortalRole } from '../../utils/permissionUtils';
 import { InvoiceActions } from "./components/InvoiceActions";
 import { WorkspacePagination } from "../../components/WorkspacePagination";
 import { InvoiceDateRangeFilter } from "./components/InvoiceDateRangeFilter";
@@ -88,6 +89,7 @@ export function InvoiceList() {
   const [paymentMenuMaxHeight, setPaymentMenuMaxHeight] = useState(320);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const user = useInvoiceUser();
+  const isCustomer = isCustomerPortalRole();
   const { selectedCountries = [] } = useRegionalSettings();
 
   const enabledCurrencies = useMemo(() => {
@@ -274,12 +276,12 @@ export function InvoiceList() {
           You do not have permission to view invoices.
         </Alert>
       )}
-      {user.permissions.view && summary.isError && (
+      {!isCustomer && user.permissions.view && summary.isError && (
         <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => summary.refetch()}>Retry summary</Button>}>
           Invoice summary cards are unavailable because the summary service did not return the required invoice counts. Restart or update the billing API, then retry.
         </Alert>
       )}
-      {user.permissions.view && !summary.isError && (() => {
+      {!isCustomer && user.permissions.view && !summary.isError && (() => {
         const summaryGroups = billingCurrencyGroups(summary.data || []);
         const currentGroup = summaryGroups.find((g) => g.currency === activeCurrency) || {
           currency: activeCurrency,

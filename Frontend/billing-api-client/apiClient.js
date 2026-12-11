@@ -58,12 +58,12 @@ export const getAccessTokenExpirationMs = (token) => {
 };
 
 const resolveBaseUrl = () => {
-  if (typeof window !== 'undefined' && window.location?.origin && /^https?:\/\//i.test(window.location.origin)) {
-    return window.location.origin;
-  }
   const envUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_BASE_URL : undefined;
   if (envUrl && String(envUrl).trim()) {
     return String(envUrl).trim();
+  }
+  if (typeof window !== 'undefined' && window.location?.origin && /^https?:\/\//i.test(window.location.origin)) {
+    return window.location.origin;
   }
   return 'http://127.0.0.1:5271';
 };
