@@ -453,7 +453,7 @@ export function QuotationForm({ initial, customers = [], products = [], configur
   const canSaveDraft = !readOnly && typeof onSave === 'function' && Object.keys(draftErrors).length === 0;
   const draftHint = Object.values(draftErrors)[0] || 'Ready to save as a draft.';
   const save = () => { if (readOnly) return; const next = validateQuotation(form, customers); setErrors(next); if (Object.keys(next).length === 0 && typeof onSave === 'function') onSave({ ...form, items: applyAdditionalTaxes(applyAdditionalDiscounts(form.items, discountRows), taxRows), charges: form.charges || [], customer: selectedCustomer, ...totals }); };
-  return <main className="quotation-page quotation-form-page"><header className="quotation-header"><div><button className="quote-back-link workspace-back-button" type="button" onClick={onBack || onCancel}><ArrowBack /> Back to quotations</button><span className="quote-eyebrow">QUOTATION WORKSPACE</span><h1>{initial?.id ? `Edit ${initial.quoteNumber}` : 'Create Quotation'}</h1><p>{readOnly ? 'This quotation is read-only because of its current status.' : 'Create a customer-ready quotation with instant preview calculations.'}</p></div></header>
+  return <main className="quotation-page quotation-form-page"><header className="quotation-header"><div className="quote-form-header-content"><div className="quote-form-header-meta"><span className="quote-eyebrow">QUOTATION WORKSPACE</span><button className="quote-back-link workspace-back-button" type="button" onClick={onBack || onCancel}><ArrowBack /> Back to quotations</button></div><h1>{initial?.id ? `Edit ${initial.quoteNumber}` : 'Create Quotation'}</h1><p>{readOnly ? 'This quotation is read-only because of its current status.' : 'Create a customer-ready quotation with instant preview calculations.'}</p></div></header>
 
     <div className="quote-form-card">{Object.entries(errors).filter(([key]) => ['reference','notes','termsAndConditions','discount'].includes(key)).map(([key,message]) => <p className="quote-error" key={key}>{message}</p>)}<div className="quote-form-layout"><div className="quote-form-main">
       <section className="quote-card quote-customer-card"><h2>Customer information</h2><div className="quote-fields two"><label><span>Customer <span className="quote-required" aria-hidden="true">*</span></span><SearchablePicker ariaLabel="Customer" required disabled={readOnly} value={form.customerId} onChange={handleCustomerChange} items={customers} getLabel={customer => `${customer.name} · ${customer.code}`} getSearchText={customer => `${customer.name} ${customer.code} ${customer.email} ${customer.mobile}`} placeholder="Search name, code, email or mobile" error={errors.customerId} />{errors.customerId && <small className="quote-error">{errors.customerId}</small>}</label><label><span>Quotation Currency</span><SearchablePicker ariaLabel="Quotation Currency" disabled={readOnly} value={selectedCurrency} onChange={async nextCurrency => { const code = nextCurrency ? String(nextCurrency).toUpperCase() : ''; patch({ currencyCode: code }); if (code) { await resolveFxRate(code); } else { setExchangeRate(1); setRateInfo({ provider: null, timestamp: null }); setRateError(''); } }} items={currencyPickerOptions.map(o => ({ id: o.value, name: o.label, searchText: o.searchText }))} getLabel={o => o.name} getSearchText={o => o.searchText || o.name} placeholder="Select currency" />{selectedCurrency && <small className="quote-field-guidance">{isForeignCurrency ? (rateLoading ? 'Fetching live exchange rate...' : `1 ${baseCurrency} = ${fxRateValue.toFixed(6)} ${activeCurrency}${rateInfo.provider ? ` (${rateInfo.provider})` : ''}`) : `Company base currency (${baseCurrency})`}</small>}{rateError && <small className="quote-error" role="alert">{rateError}</small>}</label></div>{selectedCustomer && <div className="quote-customer-preview"><strong>{selectedCustomer.name} <span>{selectedCustomer.code}</span></strong><span>{selectedCustomer.email} · {selectedCustomer.mobile}</span><span><b>Preferred Currency:</b> {selectedCustomer.currency || baseCurrency}</span><span><b>Billing:</b> {selectedCustomer.billingAddress}</span><span><b>Shipping:</b> {selectedCustomer.shippingAddress}</span><span><b>Tax:</b> {selectedCustomer.taxInfo}</span></div>}</section>
@@ -468,50 +468,53 @@ export function QuotationForm({ initial, customers = [], products = [], configur
             const matchedCatalogProduct = products.find(candidate => String(candidate.id) === String(item.productId));
             const isServiceRow = String(matchedCatalogProduct?.type || item.productType || '').toLowerCase() === 'service' || Boolean(item.billingCycle);
             const availablePlans = getAvailableServicePlans(matchedCatalogProduct);
+            const selectedPlanLabel = item.billingCycle === 'Custom'
+              ? `Custom · ${item.customDurationDays || 30} days`
+              : (formatBillingCycleLabel(item.billingCycle || availablePlans[0]?.billingCycle || 'Service plan'));
             return <tr key={item.id}>
               <td>
                 <SearchablePicker className="quote-product-picker" ariaLabel="Product or service" required disabled={readOnly} value={item.productId} onChange={productId => chooseProduct(index, productId)} items={products} getLabel={productLabel} getSearchText={product => `${productLabel(product)} ${product.description || ''} ${product.hsnSac || ''}`} placeholder="Select product" showSearchIcon={false} showDropdownIcon />
                 {isServiceRow && item.productId && (
-                  <div className="quote-service-plan-controls">
-                    <select
-                      className="quote-service-plan-select"
-                      aria-label={`Billing plan for item ${index + 1}`}
-                      disabled={readOnly}
-                      value={item.billingCycle || (availablePlans[0]?.billingCycle ?? 'Custom')}
-                      onChange={event => selectServicePlan(index, matchedCatalogProduct, event.target.value)}
-                    >
-                      {availablePlans.map(plan => (
-                        <option key={plan.billingCycle} value={plan.billingCycle}>
-                          {`${formatBillingCycleLabel(plan.billingCycle)} (${currency(plan.price, plan.currencyCode)})`}
-                        </option>
-                      ))}
-                      <option value="Custom">Custom</option>
-                    </select>
-                    {item.billingCycle === 'Custom' && (
-                      <div className="quote-service-custom-inputs">
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          placeholder="Days"
-                          aria-label={`Custom duration in days for item ${index + 1}`}
-                          disabled={readOnly}
-                          value={item.customDurationDays ?? ''}
-                          onChange={event => patchItem(index, { customDurationDays: event.target.value })}
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          placeholder="Custom price"
-                          aria-label={`Custom price for item ${index + 1}`}
-                          disabled={readOnly}
-                          value={item.unitPrice ?? ''}
-                          onChange={event => patchItem(index, { unitPrice: event.target.value })}
-                        />
+                  readOnly
+                    ? <div className="quote-service-plan-summary"><span>Plan</span><strong>{selectedPlanLabel}</strong></div>
+                    : <details className="quote-service-plan-details">
+                      <summary><span>{selectedPlanLabel}</span><small>Edit plan</small></summary>
+                      <div className="quote-service-plan-editor">
+                        {availablePlans.length > 0 && <select
+                          className="quote-service-plan-select"
+                          aria-label={`Billing plan for item ${index + 1}`}
+                          value={item.billingCycle || availablePlans[0].billingCycle}
+                          onChange={event => selectServicePlan(index, matchedCatalogProduct, event.target.value)}
+                        >
+                          {availablePlans.map(plan => (
+                            <option key={plan.billingCycle} value={plan.billingCycle}>
+                              {`${formatBillingCycleLabel(plan.billingCycle)} (${currency(plan.price, plan.currencyCode)})`}
+                            </option>
+                          ))}
+                          <option value="Custom">Custom</option>
+                        </select>}
+                        {item.billingCycle === 'Custom' && (
+                          <div className="quote-service-custom-inputs">
+                            <label>Duration (days)<input
+                              type="number"
+                              min="1"
+                              step="1"
+                              aria-label={`Custom duration in days for item ${index + 1}`}
+                              value={item.customDurationDays ?? ''}
+                              onChange={event => patchItem(index, { customDurationDays: event.target.value })}
+                            /></label>
+                            <label>Price<input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              aria-label={`Custom price for item ${index + 1}`}
+                              value={item.unitPrice ?? ''}
+                              onChange={event => patchItem(index, { unitPrice: event.target.value })}
+                            /></label>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </details>
                 )}
                 {errors[`item-${index}`] && <small className="quote-error">{errors[`item-${index}`]}</small>}
               </td>
