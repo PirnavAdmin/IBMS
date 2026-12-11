@@ -25,6 +25,7 @@ import { useQuery } from "@tanstack/react-query";
 import { invoiceService, invoiceQuery, INVOICE_STATUSES } from "./services/invoiceService";
 import { billingCurrencyGroups, CURRENCY_CODES, getCurrencySymbol } from '../../utils/currencies';
 import { useRegionalSettings } from '../../services/regionalSettingsService';
+import { getBillingCurrencyPreference, setBillingCurrencyPreference } from '../../utils/billingCurrencyPreference';
 import { InvoiceActions } from "./components/InvoiceActions";
 import { WorkspacePagination } from "../../components/WorkspacePagination";
 import { InvoiceDateRangeFilter } from "./components/InvoiceDateRangeFilter";
@@ -42,7 +43,7 @@ export const initialFilters = {
   status: "",
   startDate: "",
   endDate: "",
-  currency: "",
+  currency: "INR",
   paymentState: "",
   page: 1,
   pageSize: 20,
@@ -91,7 +92,11 @@ export function InvoiceList() {
   const location = useLocation();
   const navigationFilters = () => {
     const params = new URLSearchParams(location.search);
-    return { ...initialFilters, ...Object.fromEntries(['status', 'paymentState', 'currency', 'startDate', 'endDate'].filter(key => params.has(key)).map(key => [key, params.get(key)])) };
+    return {
+      ...initialFilters,
+      currency: params.has('currency') ? params.get('currency') : getBillingCurrencyPreference('INR'),
+      ...Object.fromEntries(['status', 'paymentState', 'startDate', 'endDate'].filter(key => params.has(key)).map(key => [key, params.get(key)])),
+    };
   };
 
   const [search, setSearch] = useState("");
@@ -115,6 +120,10 @@ export function InvoiceList() {
       const symbol = country.currencySymbol || getCurrencySymbol(code);
       const label = symbol && symbol !== code ? `${code} (${symbol})` : code;
       result.push({ code, label });
+    }
+    if (!seen.has('INR')) {
+      const symbol = getCurrencySymbol('INR');
+      result.unshift({ code: 'INR', label: symbol && symbol !== 'INR' ? `INR (${symbol})` : 'INR' });
     }
     return result;
   }, [selectedCountries]);
@@ -164,7 +173,7 @@ export function InvoiceList() {
     });
   }, [enabledCurrencies, filters.currency, summary.data]);
 
-  const defaultCurrency = selectedCountries[0]?.currency || currencyOptions[0]?.code || 'INR';
+  const defaultCurrency = getBillingCurrencyPreference('INR');
   const activeCurrency = filters.currency || defaultCurrency;
   const selectValue = currencyOptions.some(o => o.code === activeCurrency) ? activeCurrency : (currencyOptions[0]?.code || activeCurrency);
 
@@ -229,6 +238,7 @@ export function InvoiceList() {
               }}
               onChange={(event) => {
                 const newCurrency = event.target.value;
+                setBillingCurrencyPreference(newCurrency);
                 setFilters((previous) => ({
                   ...previous,
                   currency: newCurrency,

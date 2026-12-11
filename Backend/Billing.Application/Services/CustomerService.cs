@@ -697,6 +697,7 @@ public class CustomerService : ICustomerService
             }
         }
         if (request.TaxId?.Length > 64) errors.Add("Tax ID must not exceed 64 characters.");
+        ValidateCountryIdentityNumber(request.Country, request.TaxId, errors);
         if (!string.IsNullOrWhiteSpace(request.Address))
         {
             var address = request.Address.Trim();
@@ -834,6 +835,7 @@ public class CustomerService : ICustomerService
             }
         }
         if (request.TaxId?.Length > 64) errors.Add("Tax ID must not exceed 64 characters.");
+        ValidateCountryIdentityNumber(request.Country, request.TaxId, errors);
         if (!string.IsNullOrWhiteSpace(request.Address))
         {
             var address = request.Address.Trim();
@@ -902,6 +904,17 @@ public class CustomerService : ICustomerService
         if (request.PaymentTerms?.Length > 64) errors.Add("Payment terms must not exceed 64 characters.");
 
         return errors;
+    }
+
+    private static void ValidateCountryIdentityNumber(string? country, string? taxId, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(country) || string.Equals(country.Trim(), "India", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (string.IsNullOrWhiteSpace(taxId))
+            errors.Add($"Identification number is required for {country}.");
+        else if (!CustomerIdentityNumberValidator.IsValid(country, taxId))
+            errors.Add($"Identification number format is invalid for {country}.");
     }
 
     private static CustomerDto MapToDto(Customer customer)

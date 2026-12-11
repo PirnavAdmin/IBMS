@@ -54,6 +54,7 @@ import {
 } from "./components/InvoiceShared";
 import { numberingService } from "../NumberingSettings/services/numberingService";
 import { useRegionalSettings } from "../../services/regionalSettingsService";
+import { getBillingCurrencyPreference } from "../../utils/billingCurrencyPreference";
 function ProductSelect({ item, onSelect, error, disabled }) {
   const [search, setSearch] = useState("");
   const term = useDebounced(search);
@@ -112,7 +113,13 @@ export function InvoiceForm() {
   const client = useQueryClient();
   const user = useInvoiceUser();
   const { selectedCurrencies = [] } = useRegionalSettings();
-  const defaultCurrency = selectedCurrencies.length === 1 ? selectedCurrencies[0] : "";
+  const preferredCurrency = getBillingCurrencyPreference();
+  const invoiceCurrencies = preferredCurrency && !selectedCurrencies.includes(preferredCurrency)
+    ? [...selectedCurrencies, preferredCurrency]
+    : selectedCurrencies;
+  const defaultCurrency = preferredCurrency && invoiceCurrencies.includes(preferredCurrency)
+    ? preferredCurrency
+    : selectedCurrencies.length === 1 ? selectedCurrencies[0] : "";
   const [form, setForm] = useDraftState(draftKey, 'form', () => blankInvoice(defaultCurrency));
   const [loaded, setLoaded] = useState(!id);
   const [errors, setErrors] = useState({});
@@ -839,7 +846,7 @@ export function InvoiceForm() {
                 helperText={errors.dueDate}
                 disabled={busy || !editable}
               />
-              {selectedCurrencies.length > 0 ? (
+              {invoiceCurrencies.length > 0 ? (
                 <TextField
                   select
                   required
@@ -858,7 +865,7 @@ export function InvoiceForm() {
                       <em>Select Currency</em>
                     </MenuItem>
                   )}
-                  {selectedCurrencies.map((c) => (
+                  {invoiceCurrencies.map((c) => (
                     <MenuItem key={c} value={c}>
                       {c}
                     </MenuItem>
