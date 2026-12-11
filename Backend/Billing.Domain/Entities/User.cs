@@ -85,5 +85,8 @@ public class User
         set => PermissionsString = value;
     }
 
+    [NotMapped]
+    public int? CustomerId { get; set; }
+
     public ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();
 }

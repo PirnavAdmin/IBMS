@@ -2992,3 +2992,69 @@
 .customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(6) { width: 12%; }
 .customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(7) { width: 19%; }
 .customers-page .customer-panel .customer-table:not(.is-inactive-view) .MuiTableCell-root:nth-child(8) { width: 7%; }
+
+/* Customer directory / invitations view switcher and invitations filter bar */
+.customers-page .customer-view-tabs {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: #f3e9dd;
+  border: 1px solid #e7dbcd;
+}
+
+.customers-page .customer-view-tabs .customer-view-tab {
+  padding: 6px 16px;
+  border-radius: 9px;
+  text-transform: none;
+  font-weight: 600;
+  color: #55483d;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.customers-page .customer-view-tabs .customer-view-tab:hover {
+  background-color: #eadccf;
+  box-shadow: none;
+}
+
+.customers-page .customer-view-tabs .customer-view-tab.is-active {
+  background-color: #65442e;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.customers-page .customer-view-tabs .customer-view-tab.is-active .MuiButton-startIcon,
+.customers-page .customer-view-tabs .customer-view-tab.is-active svg {
+  color: #ffffff;
+}
+
+.customers-page .customer-view-tabs .customer-view-tab.is-active:hover {
+  background-color: #533724;
+  color: #ffffff;
+}
+
+.customers-page .customer-invitations-filters {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.customers-page .customer-invitations-filter-row {
+  flex: 0 0 auto;
+}
+
+.customers-page .customer-invitations-status-select {
+  flex: 0 0 180px;
+  width: 180px;
+  min-width: 160px;
+  max-width: 220px;
+}
+
+.customers-page .customer-invitations-table .MuiTableCell-head {
+  background: var(--bg-main, #f8f1e7);
+  color: var(--primary, #5a2508);
+  font-weight: 700;
+}

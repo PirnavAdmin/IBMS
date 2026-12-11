@@ -310,6 +310,16 @@ public class InvoiceService : IInvoiceService
             invoice.ExchangeRateTimestamp = rateResult.Data.LastUpdatedAtUtc;
         }
 
+        if (invoice.MinimumPaymentAmount.HasValue && invoice.MinimumPaymentAmount.Value < 0m)
+            return ApiResponse<Invoice>.Fail("Minimum payment amount cannot be negative.");
+        if (invoice.MinimumPaymentPercentage.HasValue && (invoice.MinimumPaymentPercentage.Value < 0m || invoice.MinimumPaymentPercentage.Value > 100m))
+            return ApiResponse<Invoice>.Fail("Minimum payment percentage must be between 0 and 100.");
+        if (!invoice.AllowPartialPayments)
+        {
+            invoice.MinimumPaymentAmount = null;
+            invoice.MinimumPaymentPercentage = null;
+        }
+
         if (!invoice.QuotationId.HasValue || invoice.ConvertedTotalAmount == 0m)
         {
             await RecalculateInvoiceTotalsAsync(invoice, tenantId);
@@ -333,12 +343,21 @@ public class InvoiceService : IInvoiceService
         if (existing.RowVersion != updatedInvoice.RowVersion)
             return ApiResponse<Invoice>.Fail("Concurrency error: The invoice was modified by another user.");
 
+        if (updatedInvoice.MinimumPaymentAmount.HasValue && updatedInvoice.MinimumPaymentAmount.Value < 0m)
+            return ApiResponse<Invoice>.Fail("Minimum payment amount cannot be negative.");
+        if (updatedInvoice.MinimumPaymentPercentage.HasValue && (updatedInvoice.MinimumPaymentPercentage.Value < 0m || updatedInvoice.MinimumPaymentPercentage.Value > 100m))
+            return ApiResponse<Invoice>.Fail("Minimum payment percentage must be between 0 and 100.");
+
         existing.CustomerId = updatedInvoice.CustomerId;
         existing.InvoiceDate = updatedInvoice.InvoiceDate;
         existing.DueDate = updatedInvoice.DueDate;
         existing.Reference = updatedInvoice.Reference;
         existing.Notes = updatedInvoice.Notes;
         existing.TermsAndConditions = updatedInvoice.TermsAndConditions;
+        existing.IncludePayOnlineButton = updatedInvoice.IncludePayOnlineButton;
+        existing.AllowPartialPayments = updatedInvoice.AllowPartialPayments;
+        existing.MinimumPaymentAmount = existing.AllowPartialPayments ? updatedInvoice.MinimumPaymentAmount : null;
+        existing.MinimumPaymentPercentage = existing.AllowPartialPayments ? updatedInvoice.MinimumPaymentPercentage : null;
         
         // Take charges/discounts from request before recalculating
         existing.DiscountAmount = updatedInvoice.DiscountAmount;
@@ -442,6 +461,16 @@ public class InvoiceService : IInvoiceService
             invoice.ExchangeRate = rateResult.Data.Rate;
             invoice.ExchangeRateProvider = rateResult.Data.Provider;
             invoice.ExchangeRateTimestamp = rateResult.Data.LastUpdatedAtUtc;
+        }
+
+        if (invoice.MinimumPaymentAmount.HasValue && invoice.MinimumPaymentAmount.Value < 0m)
+            return ApiResponse<Invoice>.Fail("Minimum payment amount cannot be negative.");
+        if (invoice.MinimumPaymentPercentage.HasValue && (invoice.MinimumPaymentPercentage.Value < 0m || invoice.MinimumPaymentPercentage.Value > 100m))
+            return ApiResponse<Invoice>.Fail("Minimum payment percentage must be between 0 and 100.");
+        if (!invoice.AllowPartialPayments)
+        {
+            invoice.MinimumPaymentAmount = null;
+            invoice.MinimumPaymentPercentage = null;
         }
 
         if (!invoice.QuotationId.HasValue || invoice.ConvertedTotalAmount == 0m)
@@ -601,8 +630,23 @@ public class InvoiceService : IInvoiceService
     public Task<ApiResponse<bool>> DeliverInvoiceAsync(int id, int tenantId, string? userName = null, bool? allowPartialPayments = null)
         => DeliverInvoiceAsync(id, tenantId, userName, allowPartialPayments, includePayOnlineButton: true);
 
-    public async Task<ApiResponse<bool>> DeliverInvoiceAsync(int id, int tenantId, string? userName, bool? allowPartialPayments, bool includePayOnlineButton)
+    public Task<ApiResponse<bool>> DeliverInvoiceAsync(int id, int tenantId, string? userName, bool? allowPartialPayments, bool includePayOnlineButton)
+        => DeliverInvoiceAsync(id, tenantId, userName, allowPartialPayments, includePayOnlineButton, minimumPaymentAmount: null, minimumPaymentPercentage: null);
+
+    public async Task<ApiResponse<bool>> DeliverInvoiceAsync(
+        int id,
+        int tenantId,
+        string? userName,
+        bool? allowPartialPayments,
+        bool includePayOnlineButton,
+        decimal? minimumPaymentAmount,
+        decimal? minimumPaymentPercentage)
     {
+        if (minimumPaymentAmount.HasValue && minimumPaymentAmount.Value < 0m)
+            return ApiResponse<bool>.Fail("Minimum payment amount cannot be negative.");
+        if (minimumPaymentPercentage.HasValue && (minimumPaymentPercentage.Value < 0m || minimumPaymentPercentage.Value > 100m))
+            return ApiResponse<bool>.Fail("Minimum payment percentage must be between 0 and 100.");
+
         var invoice = await _invoiceRepository.GetByIdAsync(id, tenantId);
         if (invoice == null) return ApiResponse<bool>.Fail("Invoice not found.");
         if (invoice.Status == "Draft" || invoice.Status == "Cancelled" || invoice.Status == "Voided") 
@@ -610,13 +654,29 @@ public class InvoiceService : IInvoiceService
 
         var hydratedFromQuotation = await HydrateInvoiceFromLinkedQuotationAsync(invoice, tenantId);
         var payOnlineChoiceChanged = invoice.IncludePayOnlineButton != includePayOnlineButton;
+        var minSettingsProvided = minimumPaymentAmount.HasValue || minimumPaymentPercentage.HasValue;
         invoice.IncludePayOnlineButton = includePayOnlineButton;
 
-        if ((includePayOnlineButton && allowPartialPayments.HasValue) || payOnlineChoiceChanged || hydratedFromQuotation)
+        if ((includePayOnlineButton && (allowPartialPayments.HasValue || minSettingsProvided)) || payOnlineChoiceChanged || hydratedFromQuotation)
         {
             if (includePayOnlineButton && allowPartialPayments.HasValue)
             {
                 invoice.AllowPartialPayments = allowPartialPayments.Value;
+            }
+            if (includePayOnlineButton && invoice.AllowPartialPayments)
+            {
+                if (minimumPaymentAmount.HasValue)
+                    invoice.MinimumPaymentAmount = minimumPaymentAmount.Value > 0m ? Math.Round(minimumPaymentAmount.Value, 2, MidpointRounding.AwayFromZero) : null;
+                if (minimumPaymentPercentage.HasValue)
+                    invoice.MinimumPaymentPercentage = minimumPaymentPercentage.Value > 0m ? Math.Round(minimumPaymentPercentage.Value, 2, MidpointRounding.AwayFromZero) : null;
+            }
+            else if (!invoice.AllowPartialPayments || !includePayOnlineButton)
+            {
+                if (!invoice.AllowPartialPayments)
+                {
+                    invoice.MinimumPaymentAmount = null;
+                    invoice.MinimumPaymentPercentage = null;
+                }
             }
             invoice.UpdatedAtUtc = DateTime.UtcNow;
             await _invoiceRepository.UpdateAsync(invoice);

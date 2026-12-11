@@ -190,6 +190,17 @@ export const productValidationSchema = yup.object({
     .string()
     .oneOf(['Active', 'Inactive'], 'Select a valid status')
     .default('Active'),
+
+  imageUrl: yup
+    .string()
+    .trim()
+    .max(1000, 'Image URL must not exceed 1000 characters')
+    .nullable()
+    .transform((curr, orig) => (orig === '' ? null : curr)),
+
+  isVisibleToCustomers: yup
+    .boolean()
+    .default(true),
 });
 
 export const DEFAULT_PRODUCT_VALUES = {
@@ -212,6 +223,8 @@ export const DEFAULT_PRODUCT_VALUES = {
   discountPercentage: '',
   discountAllowed: false,
   status: 'Active',
+  imageUrl: '',
+  isVisibleToCustomers: true,
 };
 
 export function resolveProductUnit({ unit, customUnit }) {

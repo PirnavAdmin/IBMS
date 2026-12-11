@@ -81,6 +81,11 @@ public class CreateProductRequest
     [StringLength(32, ErrorMessage = "Status cannot exceed 32 characters.")]
     public string Status { get; set; } = "Active";
 
+    [StringLength(1000, ErrorMessage = "Image URL cannot exceed 1000 characters.")]
+    public string? ImageUrl { get; set; }
+
+    public bool IsVisibleToCustomers { get; set; } = true;
+
     public List<ServicePricingPlanRequest>? PricingPlans { get; set; }
 
     [Range(0.00, 999999999.99, ErrorMessage = "Weekly price must be a non-negative number.")]

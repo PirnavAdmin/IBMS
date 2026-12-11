@@ -16,6 +16,8 @@ public class ProductQueryParameters
 
     public bool? IsActive { get; set; }
 
+    public bool? IsVisibleToCustomers { get; set; }
+
     public string? Type { get; set; }
 
     public int PageNumber

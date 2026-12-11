@@ -52,4 +52,55 @@ public static class ControllerTenantExtensions
 
         return null;
     }
+
+    public static bool IsCustomerPortalUser(this ClaimsPrincipal? user)
+    {
+        if (user == null) return false;
+        var roles = user.FindAll(ClaimTypes.Role).Concat(user.FindAll("role")).Concat(user.FindAll("roles"))
+            .SelectMany(c => c.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return roles.Count > 0 && roles.All(r => string.Equals(r, "Customer", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static int? ResolveUserId(this ClaimsPrincipal? user)
+    {
+        if (user == null) return null;
+        var raw = user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? user.FindFirst("UserId")?.Value
+            ?? user.FindFirst("sub")?.Value;
+        return int.TryParse(raw, out var id) && id > 0 ? id : null;
+    }
+
+    public static async Task<int?> ResolveRestrictedCustomerIdAsync(
+        this ControllerBase controller,
+        Billing.Application.Interfaces.ICustomerRepository? customerRepository = null,
+        int? tenantId = null)
+    {
+        var user = controller.User;
+        if (!user.IsCustomerPortalUser())
+        {
+            return null;
+        }
+
+        var claimVal = user.FindFirst("customer_id")?.Value ?? user.FindFirst("CustomerId")?.Value;
+        if (int.TryParse(claimVal, out var cid) && cid > 0)
+        {
+            return cid;
+        }
+
+        var effectiveTenant = tenantId ?? controller.ResolveTenantId();
+        var email = user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("email")?.Value;
+        if (customerRepository != null && effectiveTenant.HasValue && !string.IsNullOrWhiteSpace(email))
+        {
+            var customer = await customerRepository.GetByEmailAsync(email.Trim().ToLowerInvariant(), effectiveTenant.Value);
+            if (customer != null)
+            {
+                return customer.Id;
+            }
+        }
+
+        return -1;
+    }
 }

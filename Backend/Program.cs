@@ -162,7 +162,9 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<ISmtpSecurityValidator, SmtpSecurityValidator>();
 builder.Services.AddScoped<ITenantEmailSettingService, TenantEmailSettingService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
+builder.Services.AddScoped<ICustomerInvitationService, CustomerInvitationService>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IPurchaseRequestService, PurchaseRequestService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IDiscountService, DiscountService>();
 builder.Services.AddScoped<IDiscountSettingService, DiscountSettingService>();
@@ -248,6 +250,8 @@ builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 builder.Services.AddScoped<ITenantRepository, TenantRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IPurchaseRequestRepository, PurchaseRequestRepository>();
+builder.Services.AddScoped<ICustomerInvitationRepository, CustomerInvitationRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IDiscountRuleRepository, DiscountRuleRepository>();
 builder.Services.AddScoped<IDiscountSettingRepository, DiscountSettingRepository>();
@@ -678,18 +682,27 @@ app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 if (frontendFileProvider != null)
 {
-    app.MapGet("/pay/{**slug}", async context =>
+    var spaIndexPath = Path.Combine(frontendDistPath, "index.html");
+    async Task ServeSpaIndexAsync(HttpContext context)
     {
-        var indexPath = Path.Combine(frontendDistPath, "index.html");
-        if (File.Exists(indexPath))
+        if (File.Exists(spaIndexPath))
         {
             context.Response.ContentType = "text/html; charset=utf-8";
-            await context.Response.SendFileAsync(indexPath);
+            await context.Response.SendFileAsync(spaIndexPath);
             return;
         }
 
         context.Response.StatusCode = StatusCodes.Status404NotFound;
-    }).AllowAnonymous().ExcludeFromDescription();
+    }
+
+    app.MapGet("/pay/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/accept-invitation/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/login", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/register", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/forgot-password", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/verify-otp", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/reset-password", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
+    app.MapGet("/portal/{**slug}", ServeSpaIndexAsync).AllowAnonymous().ExcludeFromDescription();
 }
 
 // ============================================================

@@ -8,6 +8,7 @@ import { CustomerSelectField } from './CustomerSelectField';
 import { CountryCallingCodeSelector } from '../../../components/CountryCallingCodeSelector';
 import { shippingFromBilling } from 'billing-contracts';
 import { customerApi } from 'billing-api-client';
+import { countryIdentityField } from '../utils/countryIdentity';
 import {
   customerValidationSchema,
   DEFAULT_CUSTOMER_VALUES,
@@ -130,8 +131,6 @@ export const CustomerForm = ({
   const [currentStep, setCurrentStep] = useState(0);
   const [slideDirection, setSlideDirection] = useState('forward');
   const [loadingNextCode, setLoadingNextCode] = useState(false);
-  const [identityDocument, setIdentityDocument] = useState(null);
-  const [identityDocumentError, setIdentityDocumentError] = useState('');
 
   const getInitialValues = (values) => {
     const rawTax = String(values?.taxId || values?.gstin || values?.pan || '').trim();
@@ -409,6 +408,7 @@ export const CustomerForm = ({
 
   const activeFormCountry = watch('billingAddress.country') || '';
   const isIndiaCustomer = activeFormCountry.trim().toLowerCase() === 'india';
+  const { label: countryIdLabel, placeholder: countryIdPlaceholder } = countryIdentityField(activeFormCountry);
   const countryOptions = [
     { value: '', label: 'Select Country' },
     ...activeCountriesList.map((country) => ({ value: country.name, label: country.name, searchText: `${country.code} ${country.currency}` })),
@@ -419,6 +419,7 @@ export const CustomerForm = ({
     setValue('currency', selectedCountry.currency || '', { shouldValidate: true, shouldDirty: true });
     setValue('phoneCountryCode', selectedCountry.phoneCode || '', { shouldValidate: true, shouldDirty: true });
     setValue('shippingAddress.country', selectedCountry.name, { shouldValidate: true, shouldDirty: true });
+    setValue('taxId', '', { shouldValidate: false, shouldDirty: true });
     if (String(selectedCountry.name).toLowerCase() === 'india') {
       setValue('taxRegistrationType', '', { shouldValidate: false, shouldDirty: true });
     } else {
@@ -426,8 +427,6 @@ export const CustomerForm = ({
       setValue('pan', '', { shouldValidate: false, shouldDirty: true });
       setValue('gstin', '', { shouldValidate: false, shouldDirty: true });
     }
-    setIdentityDocument(null);
-    setIdentityDocumentError('');
     trigger(['currency', 'phone', 'phoneCountryCode', 'billingAddress.country']);
   };
 
@@ -535,10 +534,6 @@ export const CustomerForm = ({
     event?.preventDefault();
     const fieldsToValidate = getStepValidationFields(currentStep);
     const isValid = await trigger(fieldsToValidate);
-    if (isValid && mode === 'create' && currentStep === 2 && !isIndiaCustomer && !identityDocument) {
-      setIdentityDocumentError(`Upload an identity or citizenship document for ${activeFormCountry}.`);
-      return;
-    }
     if (isValid) {
       if (currentStep === 1) {
         const isDup = await checkDuplicatePhone(getValues('phone'), getValues('phoneCountryCode'));
@@ -564,14 +559,6 @@ export const CustomerForm = ({
     for (let s = currentStep; s < targetStep; s++) {
       const stepFields = getStepValidationFields(s);
       const passed = await trigger(stepFields);
-      if (passed && mode === 'create' && s === 2 && !isIndiaCustomer && !identityDocument) {
-        setIdentityDocumentError(`Upload an identity or citizenship document for ${activeFormCountry}.`);
-        allPassed = false;
-        setSlideDirection('forward');
-        setCurrentStep(s);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        break;
-      }
       if (!passed) {
         allPassed = false;
         setSlideDirection(s > currentStep ? 'forward' : 'backward');
@@ -617,7 +604,9 @@ export const CustomerForm = ({
       data.taxRegistrationType === 'gst'
         ? data.gstin?.trim()?.toUpperCase() || null
         : null;
-    const effectiveTaxId = cleanedGstin || cleanedPan || null;
+    const effectiveTaxId = isIndiaCustomer
+      ? cleanedGstin || cleanedPan || null
+      : data.taxId?.trim()?.toUpperCase() || null;
 
     const isStatusActive = String(data.status).trim().toLowerCase() !== 'inactive';
     const normalizedStatus = isStatusActive ? 'Active' : 'Inactive';
@@ -668,7 +657,6 @@ export const CustomerForm = ({
       raw: initialValues?.raw,
       shippingAddress: effectiveShipping,
       isShippingSameAsBilling: Boolean(data.isShippingSameAsBilling),
-      identityDocument: mode === 'create' ? identityDocument : null,
       rowVersion: initialValues?.rowVersion || null,
     };
 
@@ -1248,27 +1236,12 @@ export const CustomerForm = ({
                 </div>
               </div> : <div className="cust-grid cust-grid-2">
                 <div className="cust-field cust-col-span-2">
-                  <label htmlFor="customer-identity-document">{activeFormCountry || 'Country'} identity / citizenship document <span className="cust-required">*</span></label>
-                  <input key={activeFormCountry} id="customer-identity-document" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-invalid={Boolean(identityDocumentError)} aria-describedby="customer-identity-document-hint" onChange={(event) => {
-                    const file = event.target.files?.[0] || null;
-                    if (file && file.size > 5 * 1024 * 1024) {
-                      setIdentityDocument(null);
-                      setIdentityDocumentError('The document must be 5 MB or smaller.');
-                      event.target.value = '';
-                      return;
-                    }
-                    if (file && !/\.(pdf|png|jpe?g)$/i.test(file.name)) {
-                      setIdentityDocument(null);
-                      setIdentityDocumentError('Upload a PDF, PNG, or JPG document.');
-                      event.target.value = '';
-                      return;
-                    }
-                    setIdentityDocument(file);
-                    setIdentityDocumentError('');
-                  }} />
-                  <span id="customer-identity-document-hint" className="cust-field-hint">Upload a government-issued identity or citizenship document for {activeFormCountry}. PDF, PNG, or JPG up to 5 MB.</span>
-                  {identityDocument && <span className="cust-field-hint">Selected: {identityDocument.name}</span>}
-                  {identityDocumentError && <span className="cust-field-error" role="alert">{identityDocumentError}</span>}
+                  <label htmlFor="customer-tax-id">{countryIdLabel} <span className="cust-required">*</span></label>
+                  <div className="cust-input-with-icon">
+                    <span className="cust-input-icon" aria-hidden="true"><DescriptionOutlined /></span>
+                    <input id="customer-tax-id" type="text" autoComplete="off" placeholder={countryIdPlaceholder} maxLength={64} aria-invalid={Boolean(errors.taxId)} aria-describedby={errors.taxId ? 'customer-tax-id-error' : 'customer-tax-id-hint'} {...register('taxId', { onChange: (event) => setValue('taxId', event.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true }) })} />
+                  </div>
+                  {errors.taxId ? <span id="customer-tax-id-error" className="cust-field-error" role="alert">{errors.taxId.message}</span> : <span id="customer-tax-id-hint" className="cust-field-hint">Enter the {countryIdLabel} for {activeFormCountry}.</span>}
                 </div>
               </div>
             )}
@@ -1448,7 +1421,7 @@ export const CustomerForm = ({
                           : '—'}
                       </span>
                     </div>}
-                    {!isIndiaCustomer && <div className="cust-review-row"><span className="cust-review-label">Identity document</span><span className="cust-review-value">{identityDocument?.name || 'Not selected'}</span></div>}
+                    {!isIndiaCustomer && <div className="cust-review-row"><span className="cust-review-label">{countryIdLabel}</span><span className="cust-review-value">{watchedValues.taxId || 'Not provided'}</span></div>}
                   </div>
                 </div>
 
@@ -1607,7 +1580,7 @@ export const CustomerForm = ({
             </div>
             <ul className="cust-quick-tips-list">
               {(currentStep === 2 && !isIndiaCustomer
-                ? [`Upload a government-issued identity or citizenship document for ${activeFormCountry}.`, 'Your selected country is used for billing and shipping addresses.', 'Currency and phone calling code follow the selected country.']
+                ? [`Enter the ${countryIdLabel} for ${activeFormCountry}.`, 'Your selected country is used for billing and shipping addresses.', 'Currency and phone calling code follow the selected country.']
                 : QUICK_TIPS[currentStep] || []).map((tip, idx) => (
                 <li key={idx} className="cust-quick-tips-item">
                   <span className="cust-quick-tips-bullet" aria-hidden="true" />

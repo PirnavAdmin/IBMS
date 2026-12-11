@@ -36,6 +36,16 @@ const gatewayClient = axios.create({
   }
 });
 
+gatewayClient.interceptors.request.use((config) => {
+  try {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('billing_auth_token') : null;
+    if (token && config.headers && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {}
+  return config;
+});
+
 // Detect Card Brand for display
 const getCardBrand = (number = '') => {
   const clean = number.replace(/\s+/g, '');
@@ -166,8 +176,11 @@ export function PublicInvoicePayment() {
   const getEffectivePayableAmount = () => {
     if (!order) return 0;
     if (!isPartialAllowed) return order.balanceAmount ?? order.amount ?? 0;
+    const minReq = Number(order.effectiveMinimumPaymentAmount || 0);
     const rawVal = parseFloat(payAmount);
-    return !isNaN(rawVal) && rawVal > 0 ? Math.min(rawVal, order.balanceAmount) : order.balanceAmount;
+    if (isNaN(rawVal) || rawVal <= 0) return order.balanceAmount;
+    const clampedMax = Math.min(rawVal, order.balanceAmount);
+    return minReq > 0 ? Math.max(clampedMax, minReq) : clampedMax;
   };
 
   const getApiUrl = () => {
@@ -753,8 +766,16 @@ export function PublicInvoicePayment() {
   }
 
   const rawInput = parseFloat(payAmount);
+  const effectiveMinPayment = isPartialAllowed ? Number(order?.effectiveMinimumPaymentAmount || 0) : 0;
   const isCapped = !isNaN(rawInput) && rawInput > (order?.balanceAmount ?? 0);
-  const currentPayable = !isPartialAllowed ? (order?.balanceAmount ?? order?.amount ?? 0) : (isCapped ? order.balanceAmount : (!isNaN(rawInput) && rawInput > 0 ? rawInput : order?.amount ?? 0));
+  const isBelowMin = isPartialAllowed && effectiveMinPayment > 0 && !isNaN(rawInput) && rawInput > 0 && rawInput < effectiveMinPayment;
+  const currentPayable = !isPartialAllowed
+    ? (order?.balanceAmount ?? order?.amount ?? 0)
+    : (isCapped
+      ? order.balanceAmount
+      : (isBelowMin
+        ? effectiveMinPayment
+        : (!isNaN(rawInput) && rawInput > 0 ? rawInput : order?.amount ?? 0)));
 
   return (
     <Box sx={{
@@ -1041,7 +1062,9 @@ export function PublicInvoicePayment() {
                 </Typography>
                 <Typography variant="caption" sx={{ color: '#7E6B5C', display: 'block', mb: 1.5 }}>
                   {isPartialAllowed
-                    ? `You can pay the full amount or any partial amount up to ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}.`
+                    ? (effectiveMinPayment > 0
+                      ? `Enter an amount between ${formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')} and ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}.`
+                      : `You can pay the full amount or any partial amount up to ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')}.`)
                     : `Full payment of ${formatCurrencyValue(order.balanceAmount || 0, order.currency || 'INR')} is required for this invoice.`}
                 </Typography>
 
@@ -1050,18 +1073,31 @@ export function PublicInvoicePayment() {
                   size="small"
                   type="number"
                   placeholder={`Amount to pay (${order.currency || 'INR'})`}
-                  inputProps={{ min: 1, max: order.balanceAmount, step: 0.01, "aria-label": `Amount to pay (${order.currency || 'INR'})` }}
+                  inputProps={{ min: effectiveMinPayment > 0 ? effectiveMinPayment : 1, max: order.balanceAmount, step: 0.01, "aria-label": `Amount to pay (${order.currency || 'INR'})` }}
                   value={isPartialAllowed ? payAmount : (order.balanceAmount || order.amount)}
                   onChange={(e) => {
                     if (isPartialAllowed) setPayAmount(e.target.value);
                   }}
                   disabled={!isPartialAllowed}
+                  error={isBelowMin}
                   InputProps={{
                     readOnly: !isPartialAllowed,
                   }}
-                  helperText={!isPartialAllowed ? "Full payment required. Partial payment is disabled for this invoice." : undefined}
+                  helperText={
+                    !isPartialAllowed
+                      ? "Full payment required. Partial payment is disabled for this invoice."
+                      : (isBelowMin
+                        ? `Minimum payment allowed is ${formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')}.`
+                        : undefined)
+                  }
                   sx={checkoutInputSx(!isPartialAllowed)}
                 />
+
+                {isBelowMin && isPartialAllowed && (
+                  <Alert severity="warning" sx={{ mt: 1, py: 0.5, borderRadius: 2 }}>
+                    Minimum allowed payment is <strong>{formatCurrencyValue(effectiveMinPayment, order.currency || 'INR')}</strong>. Checkout will enforce at least the minimum payment.
+                  </Alert>
+                )}
 
                 {isCapped && isPartialAllowed && (
                   <Alert severity="info" sx={{ mt: 1, py: 0.5, borderRadius: 2, bgcolor: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>

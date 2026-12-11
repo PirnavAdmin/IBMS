@@ -73,6 +73,8 @@ export const getProductInitialValues = (values) => {
           : '')),
     discountAllowed: values.discountAllowed !== undefined && values.discountAllowed !== null ? Boolean(values.discountAllowed) : false,
     status: values.status || 'Active',
+    imageUrl: values.imageUrl || '',
+    isVisibleToCustomers: values.isVisibleToCustomers !== undefined && values.isVisibleToCustomers !== null ? Boolean(values.isVisibleToCustomers) : true,
   };
 };
 
@@ -88,6 +90,8 @@ export function ProductForm({
   const [loadingNextCode, setLoadingNextCode] = useState(mode === 'create' && !initialValues?.productCode);
   const [codeError, setCodeError] = useState('');
   const [codeRevision, setCodeRevision] = useState(0);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
   const categoriesQuery = useCategories();
   const categories = categoriesQuery.data || [];
   const taxesQuery = useQuery({ queryKey: ['tax-settings'], queryFn: () => taxService.list(), retry: false });
@@ -698,6 +702,83 @@ export function ProductForm({
                   {errors.status.message}
                 </span>
               )}
+            </div>
+
+            {/* Customer Portal Visibility */}
+            <div className="product-form-field">
+              <div className="product-switch-field">
+                <div className="product-switch-info">
+                  <label htmlFor="productCustomerVisible" className="product-switch-title">Visible in Customer Portal</label>
+                  <span id="product-customer-visible-desc" className="product-switch-desc">
+                    Allow authenticated customers of your organization to view and request this item
+                  </span>
+                </div>
+                <Controller
+                  name="isVisibleToCustomers"
+                  control={control}
+                  render={({ field }) => (
+                    <Switch
+                      id="productCustomerVisible"
+                      name={field.name}
+                      inputRef={field.ref}
+                      disabled={isSubmitting}
+                      inputProps={{ 'aria-describedby': 'product-customer-visible-desc' }}
+                      checked={Boolean(field.value)}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      color="primary"
+                    />
+                  )}
+                />
+              </div>
+            </div>
+
+            {/* Product / Service Image */}
+            <div className="product-form-field" style={{ gridColumn: '1 / -1' }}>
+              <label htmlFor="productImageUrl" className="product-field-label">
+                Product / Service Image URL (Optional)
+              </label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  id="productImageUrl"
+                  type="text"
+                  placeholder="https://... or upload an image file"
+                  className={`product-input ${errors.imageUrl ? 'has-error' : ''}`}
+                  style={{ flex: '1 1 260px' }}
+                  disabled={isSubmitting || uploadingImage}
+                  {...register('imageUrl')}
+                />
+                <Button
+                  component="label"
+                  variant="outlined"
+                  size="small"
+                  disabled={isSubmitting || uploadingImage}
+                  style={{ textTransform: 'none', borderColor: '#D6C5B3', color: '#65442E' }}
+                >
+                  {uploadingImage ? 'Uploading...' : 'Upload Image'}
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.gif"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setImageUploadError('');
+                      setUploadingImage(true);
+                      try {
+                        const url = await productService.uploadImage(file);
+                        setValue('imageUrl', url || '', { shouldDirty: true, shouldValidate: true });
+                      } catch (err) {
+                        setImageUploadError(err?.message || 'Image upload failed.');
+                      } finally {
+                        setUploadingImage(false);
+                      }
+                    }}
+                  />
+                </Button>
+              </div>
+              {imageUploadError && <span className="product-field-error" role="alert">{imageUploadError}</span>}
+              {errors.imageUrl && <span className="product-field-error" role="alert">{errors.imageUrl.message}</span>}
             </div>
           </div>
         </div>

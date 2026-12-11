@@ -17,6 +17,7 @@ export function quotationPayload(q) {
     chargesAmount: chargesAmount,
     ...(q.currencyCode ? { currencyCode: q.currencyCode } : {}),
     ...(q.pricingCurrencyCode ? { pricingCurrencyCode: q.pricingCurrencyCode } : {}),
+    ...(q.purchaseRequestId ? { purchaseRequestId: Number(q.purchaseRequestId) } : {}),
     ...(q.id ? { rowVersion: q.rowVersion } : {}),
     items: q.items.map(i => ({ productId: i.productId ? Number(i.productId) : null, description: i.description.trim(),
       quantity: Number(i.quantity), unitPrice: Number(i.unitPrice), discountType: i.discountType === 'percentage' ? 'Percentage' : 'Fixed',
@@ -115,6 +116,14 @@ export const quotationApi = {
     if (!['send','approve','cancel','convert'].includes(action)) throw new Error('Invalid quotation action.');
     if (action==='cancel' && !reason?.trim()) throw new Error('Cancellation reason is required.');
     return unwrap(await apiClient.post(`${path(id)}/${action}`,action==='cancel'?{reason:reason.trim()}:undefined));
+  },
+  customerDecision: async (id, action, reason) => {
+    const normalized = String(action || '').trim();
+    if (!normalized) throw new Error('Decision action is required.');
+    if (normalized.toLowerCase().startsWith('declin') && !reason?.trim()) {
+      throw new Error('A reason is required when declining a quotation.');
+    }
+    return unwrap(await apiClient.post(`${path(id)}/customer-decision`, { action: normalized, reason: reason?.trim() || null }));
   },
   communication: async id => unwrap(await apiClient.get(`${path(id)}/communication`)),
   audit: async id => (unwrap(await apiClient.get(`${path(id)}/audit`)) || []).map(normalizeAuditLog),

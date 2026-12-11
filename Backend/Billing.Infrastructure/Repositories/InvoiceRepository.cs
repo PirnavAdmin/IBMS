@@ -195,6 +195,9 @@ public class InvoiceRepository : IInvoiceRepository
         if (filter.CustomerId.HasValue)
             query = query.Where(i => i.CustomerId == filter.CustomerId.Value);
 
+        if (filter.HideDrafts)
+            query = query.Where(i => i.Status != "Draft");
+
         if (!string.IsNullOrWhiteSpace(filter.Status))
             query = query.Where(i => i.Status == filter.Status);
 
@@ -264,7 +267,10 @@ public class InvoiceRepository : IInvoiceRepository
         return new PagedResult<Invoice>(items, totalCount, filter.Page, filter.PageSize);
     }
 
-    public async Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, CancellationToken cancellationToken = default)
+    public Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, CancellationToken cancellationToken = default)
+        => GetSummaryAsync(tenantId, null, cancellationToken);
+
+    public async Task<List<InvoiceSummaryDto>> GetSummaryAsync(int tenantId, int? customerId, CancellationToken cancellationToken = default)
     {
         var today = DateTime.UtcNow.Date;
         var recentStartDate = today.AddDays(-30);
@@ -274,6 +280,11 @@ public class InvoiceRepository : IInvoiceRepository
             .Include(i => i.Customer)
             .AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.Status != "Voided" && i.Status != "Cancelled");
+
+        if (customerId.HasValue)
+        {
+            baseQuery = baseQuery.Where(i => i.CustomerId == customerId.Value && i.Status != "Draft");
+        }
 
         var summaries = await baseQuery
             .GroupBy(i => !string.IsNullOrEmpty(i.Currency) ? i.Currency : "INR")

@@ -74,6 +74,10 @@ public class Quotation
 
     public string? CustomerDecision { get; set; }
 
+    public string? CustomerDecisionReason { get; set; }
+
+    public int? PurchaseRequestId { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAtUtc { get; set; }

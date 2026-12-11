@@ -1,7 +1,7 @@
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { publishAppBranding } from '../hooks/useAppBranding';
-import { dashboardNavigation } from '../data/dashboardNavigation';
-import { hasPermission } from '../utils/permissionUtils';
+import { customerPortalNavigation, dashboardNavigation } from '../data/dashboardNavigation';
+import { hasPermission, isCustomerPortalRole } from '../utils/permissionUtils';
 import { isPlatformAdmin, platformNavigation } from '../pages/Platform/platformAccess';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -43,6 +43,8 @@ const routeModules = {
   '/quotations': 'quotations',
   '/payments': 'payments',
   '/customers': 'customers',
+  '/portal/products': 'portal-products',
+  '/portal/purchase-requests': 'portal-purchase-requests',
   '/products': 'products',
   '/credit-notes': 'credit-notes',
   '/recurring-billing': 'recurring',
@@ -63,6 +65,7 @@ const routeModules = {
 export const AppLayout = () => {
   const currentUser = useCurrentUser();
   const platform = isPlatformAdmin(currentUser);
+  const customerPortal = isCustomerPortalRole(currentUser);
   const tableScrollRoot = useTableScrollHeaders();
   const navigate = useNavigate();
   const menuRef = useRef(null);
@@ -75,7 +78,7 @@ export const AppLayout = () => {
   const activeSearch = moduleSearch?.scope === pathname ? moduleSearch : null;
   const auditSearch = pathname === '/audit-activity';
   const navigationSearch = !activeSearch && !auditSearch;
-  const navigationItems = (platform ? platformNavigation : dashboardNavigation).flatMap(group => group.items).filter(item => hasPermission(item.permission, currentUser));
+  const navigationItems = (platform ? platformNavigation : (customerPortal ? customerPortalNavigation : dashboardNavigation)).flatMap(group => group.items).filter(item => hasPermission(item.permission, currentUser));
   const [headerSearch, setHeaderSearch] = useState({ scope: '', value: '' });
   const searchQuery = headerSearch.scope === searchScope ? headerSearch.value : '';
   const onSearch = (value) => setHeaderSearch({ scope: searchScope, value });

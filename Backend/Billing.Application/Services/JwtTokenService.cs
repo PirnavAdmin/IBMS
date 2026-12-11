@@ -50,6 +50,16 @@ public class JwtTokenService : IJwtTokenService
             new("tenant_name", user.Tenant?.Name ?? ""),
             new("ApplicationId", string.IsNullOrWhiteSpace(user.ApplicationId) ? _jwtSettings.ApplicationId : user.ApplicationId),
             new("app_id", string.IsNullOrWhiteSpace(user.ApplicationId) ? _jwtSettings.ApplicationId : user.ApplicationId),
+        };
+
+        if (user.CustomerId.HasValue && user.CustomerId.Value > 0)
+        {
+            claims.Add(new Claim("customer_id", user.CustomerId.Value.ToString()));
+            claims.Add(new Claim("CustomerId", user.CustomerId.Value.ToString()));
+        }
+
+        claims.AddRange(new List<Claim>
+        {
 
             // Session tracking claims
             new("sessionId", sessionId.ToString()),
@@ -59,7 +69,7 @@ public class JwtTokenService : IJwtTokenService
             // Standard JWT claims
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
-        };
+        });
 
         // Roles claims
         var roles = user.Roles;

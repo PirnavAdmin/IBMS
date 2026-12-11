@@ -117,9 +117,10 @@
 
 /* Tighter create/edit page heading. */
 .quotation-form-page { padding-top: 14px; }
-.quotation-form-page .quotation-header { margin-bottom: 12px; gap: 14px; }
-.quotation-form-page .quote-back-link { display: flex; align-items: center; gap: 5px; margin: 0 0 7px; padding: 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.quotation-form-page .quotation-header { margin-bottom: 12px; gap: 14px; align-items: flex-start; }
+.quotation-form-page .quote-back-link { display: flex; align-items: center; gap: 5px; margin: 0; flex-shrink: 0; white-space: nowrap; padding: 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
 .quotation-form-page .quote-back-link svg { font-size: 1rem; }
+.app-layout .quotation-form-page button.quote-back-link.workspace-back-button { margin-top: 24px; background: #fff; }
 .quotation-form-page .quote-eyebrow { margin-bottom: 4px; font-size: 11px; }
 .quotation-form-page .quotation-header h1 { font-size: clamp(22px, 1.85vw, 27px); line-height: 1.2; }
 .quotation-form-page .quotation-header p { margin-top: 4px; font-size: 13.5px; line-height: 1.5; }
@@ -1881,8 +1882,3 @@
 .quote-note-card .quote-overview-icon svg { font-size: 18px; }
 
 @media (max-width: 600px) { .quote-overview-card .quote-detail-list dd { padding-left: 0; } }
-
-.quote-service-plan-controls { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.quote-service-plan-select { width: 100%; height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: .78rem; }
-.quote-service-custom-inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-.quote-service-custom-inputs input { width: 100%; min-width: 0; height: 32px; padding: 4px 8px; font-size: .76rem; }

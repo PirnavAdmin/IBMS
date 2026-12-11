@@ -24,6 +24,10 @@ public class PaymentOrderDto
     public DateTime? LastPaymentDate { get; set; }
     public decimal BalanceAmount { get; set; }
     public bool AllowPartialPayments { get; set; } = true;
+    public bool IncludePayOnlineButton { get; set; } = true;
+    public decimal? MinimumPaymentAmount { get; set; }
+    public decimal? MinimumPaymentPercentage { get; set; }
+    public decimal EffectiveMinimumPaymentAmount { get; set; }
     public string? Status { get; set; }
     public string Currency { get; set; } = "INR";
     public string BaseCurrencyCode { get; set; } = "INR";

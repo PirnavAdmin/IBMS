@@ -81,6 +81,11 @@ public class UpdateProductRequest
     [StringLength(32, ErrorMessage = "Status cannot exceed 32 characters.")]
     public string Status { get; set; } = "Active";
 
+    [StringLength(1000, ErrorMessage = "Image URL cannot exceed 1000 characters.")]
+    public string? ImageUrl { get; set; }
+
+    public bool IsVisibleToCustomers { get; set; } = true;
+
     public string? RowVersion { get; set; }
 
     public List<ServicePricingPlanRequest>? PricingPlans { get; set; }

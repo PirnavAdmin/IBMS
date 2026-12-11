@@ -15,19 +15,22 @@ public class QuotationService : IQuotationService
     private readonly INumberGenerationService _numberGenerationService;
     private readonly IAuditLogRepository? _auditLogRepository;
     private readonly ICurrencyService? _currencyService;
+    private readonly IPurchaseRequestRepository? _purchaseRequestRepository;
 
     public QuotationService(
         IQuotationRepository quotationRepository,
         ICustomerRepository customerRepository,
         INumberGenerationService numberGenerationService,
         IAuditLogRepository? auditLogRepository = null,
-        ICurrencyService? currencyService = null)
+        ICurrencyService? currencyService = null,
+        IPurchaseRequestRepository? purchaseRequestRepository = null)
     {
         _quotationRepository = quotationRepository;
         _customerRepository = customerRepository;
         _numberGenerationService = numberGenerationService;
         _auditLogRepository = auditLogRepository;
         _currencyService = currencyService;
+        _purchaseRequestRepository = purchaseRequestRepository;
     }
 
     public async Task<ApiResponse<PagedResult<QuotationResponse>>> GetPagedListAsync(QuotationListFilterRequest filter, int tenantId)
@@ -137,6 +140,48 @@ public class QuotationService : IQuotationService
             return ApiResponse<QuotationDetailResponse>.Fail("Validation error", $"Customer with ID {request.CustomerId} was not found for current organization.");
         }
 
+        PurchaseRequest? linkedPurchaseRequest = null;
+        if (request.PurchaseRequestId.HasValue && request.PurchaseRequestId.Value > 0)
+        {
+            if (_purchaseRequestRepository == null)
+            {
+                return ApiResponse<QuotationDetailResponse>.Fail("Purchase request repository is not configured.");
+            }
+
+            linkedPurchaseRequest = await _purchaseRequestRepository.GetByIdForUpdateAsync(request.PurchaseRequestId.Value, tenantId);
+            if (linkedPurchaseRequest == null)
+            {
+                return ApiResponse<QuotationDetailResponse>.Fail(
+                    "Invalid purchase request",
+                    $"Purchase request ID {request.PurchaseRequestId.Value} was not found for current organization.",
+                    errorCode: "PURCHASE_REQUEST_NOT_FOUND");
+            }
+
+            if (linkedPurchaseRequest.CustomerId != request.CustomerId)
+            {
+                return ApiResponse<QuotationDetailResponse>.Fail(
+                    "Customer mismatch",
+                    "Quotation customer must match the customer who submitted the purchase request.",
+                    errorCode: "PURCHASE_REQUEST_CUSTOMER_MISMATCH");
+            }
+
+            if (linkedPurchaseRequest.QuotationId.HasValue || linkedPurchaseRequest.Status == PurchaseRequestStatus.Quoted)
+            {
+                return ApiResponse<QuotationDetailResponse>.Fail(
+                    "Duplicate quotation",
+                    $"Purchase request {linkedPurchaseRequest.RequestNumber} has already been converted into quotation {linkedPurchaseRequest.QuotationNumberSnapshot ?? $"#{linkedPurchaseRequest.QuotationId}"}.",
+                    errorCode: "DUPLICATE_QUOTATION_PREVENTED");
+            }
+
+            if (linkedPurchaseRequest.Status == PurchaseRequestStatus.Rejected || linkedPurchaseRequest.Status == PurchaseRequestStatus.Cancelled)
+            {
+                return ApiResponse<QuotationDetailResponse>.Fail(
+                    "Ineligible purchase request",
+                    $"Cannot generate a quotation for a {linkedPurchaseRequest.Status} purchase request.",
+                    errorCode: "INELIGIBLE_PURCHASE_REQUEST");
+            }
+        }
+
         // Generate or Validate QuoteNumber
         string quoteNumber;
         if (!string.IsNullOrWhiteSpace(request.QuoteNumber))
@@ -178,6 +223,7 @@ public class QuotationService : IQuotationService
             Reference = request.Reference?.Trim(),
             Notes = request.Notes?.Trim(),
             TermsAndConditions = request.TermsAndConditions?.Trim(),
+            PurchaseRequestId = linkedPurchaseRequest?.Id,
             Status = QuotationStatus.Draft,
             CreatedAtUtc = DateTime.UtcNow,
             RowVersion = DateTime.UtcNow
@@ -198,6 +244,16 @@ public class QuotationService : IQuotationService
         }
 
         await _quotationRepository.AddAsync(quotation);
+
+        if (linkedPurchaseRequest != null && _purchaseRequestRepository != null)
+        {
+            linkedPurchaseRequest.QuotationId = quotation.Id;
+            linkedPurchaseRequest.QuotationNumberSnapshot = quotation.QuoteNumber;
+            linkedPurchaseRequest.Status = PurchaseRequestStatus.Quoted;
+            linkedPurchaseRequest.QuotedAtUtc = DateTime.UtcNow;
+            linkedPurchaseRequest.UpdatedAtUtc = DateTime.UtcNow;
+            await _purchaseRequestRepository.UpdateAsync(linkedPurchaseRequest);
+        }
 
         if (_auditLogRepository != null)
         {
@@ -679,6 +735,10 @@ public class QuotationService : IQuotationService
             ExchangeRateProvider = q.ExchangeRateProvider,
             ExchangeRateTimestamp = q.ExchangeRateTimestamp,
             ConvertedInvoiceId = q.ConvertedInvoiceId,
+            PurchaseRequestId = q.PurchaseRequestId,
+            CustomerRespondedAtUtc = q.CustomerRespondedAtUtc,
+            CustomerDecision = q.CustomerDecision,
+            CustomerDecisionReason = q.CustomerDecisionReason,
             ItemCount = q.Items?.Count ?? 0,
             RowVersion = Convert.ToBase64String(BitConverter.GetBytes(q.RowVersion.Ticks)),
             CreatedAtUtc = q.CreatedAtUtc,
@@ -729,6 +789,10 @@ public class QuotationService : IQuotationService
             ExchangeRateProvider = q.ExchangeRateProvider,
             ExchangeRateTimestamp = q.ExchangeRateTimestamp,
             ConvertedInvoiceId = q.ConvertedInvoiceId,
+            PurchaseRequestId = q.PurchaseRequestId,
+            CustomerRespondedAtUtc = q.CustomerRespondedAtUtc,
+            CustomerDecision = q.CustomerDecision,
+            CustomerDecisionReason = q.CustomerDecisionReason,
             Notes = q.Notes,
             TermsAndConditions = q.TermsAndConditions,
             ItemCount = q.Items?.Count ?? 0,

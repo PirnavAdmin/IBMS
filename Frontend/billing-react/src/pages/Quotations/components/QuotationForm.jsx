@@ -174,7 +174,7 @@ export function buildInitialQuotationDraft(initial, products = []) {
 }
 
 export function QuotationForm({ initial, customers = [], products = [], configuredCharges = [], configuredTaxes = [], configuredDiscounts = [], discountConfiguration = null, onSave, onCancel, onBack, onNotice, readOnly = false }) {
-  const draftKey = `quotation:${initial?.id || 'new'}`;
+  const draftKey = `quotation:${initial?.id || (initial?.purchaseRequestId ? `pr-${initial.purchaseRequestId}` : 'new')}`;
   const draft = useFormDraft(draftKey);
   const cancel = () => { draft.clear(); onCancel?.(); };
   const initialDraft = useMemo(() => buildInitialQuotationDraft(initial, products), [initial, products]);
@@ -211,7 +211,12 @@ export function QuotationForm({ initial, customers = [], products = [], configur
     let active = true;
     currencyService.getCompanySettings()
       .then(cfg => {
-        if (active && cfg?.baseCurrencyCode) setBaseCurrency(cfg.baseCurrencyCode);
+        if (!active) return;
+        const resolvedBase = cfg?.baseCurrencyCode || 'INR';
+        setBaseCurrency(resolvedBase);
+        if (!initial?.id && initial?.purchaseRequestId && form.currencyCode && form.currencyCode !== resolvedBase) {
+          resolveFxRate(form.currencyCode, resolvedBase);
+        }
       })
       .catch(() => {});
     return () => { active = false; };
@@ -445,9 +450,9 @@ export function QuotationForm({ initial, customers = [], products = [], configur
   const itemProductSearchText = item => { const product = products.find(candidate => String(candidate.id) === String(item.productId)); return `${itemProductLabel(item)} ${product?.description || item.description || ''} ${product?.hsnSac || item.hsnSac || ''}`; };
   const productLabel = product => `${product.name || product.productName || 'Product'}${product.code ? ` (${product.code})` : ''}`;
   const draftErrors = validateQuotation(form, customers);
-  const canSaveDraft = !readOnly && !rateError && !rateLoading && typeof onSave === 'function' && Object.keys(draftErrors).length === 0;
-  const draftHint = rateError || Object.values(draftErrors)[0] || 'Ready to save as a draft.';
-  const save = () => { if (readOnly || rateError) return; const next = validateQuotation(form, customers); setErrors(next); if (Object.keys(next).length === 0 && typeof onSave === 'function') onSave({ ...form, currencyCode: activeCurrency, pricingCurrencyCode: initial?.id && initial?.currencyCode === activeCurrency ? activeCurrency : baseCurrency, items: applyAdditionalTaxes(applyAdditionalDiscounts(form.items, discountRows), taxRows), charges: form.charges || [], customer: selectedCustomer, ...totals }); };
+  const canSaveDraft = !readOnly && typeof onSave === 'function' && Object.keys(draftErrors).length === 0;
+  const draftHint = Object.values(draftErrors)[0] || 'Ready to save as a draft.';
+  const save = () => { if (readOnly) return; const next = validateQuotation(form, customers); setErrors(next); if (Object.keys(next).length === 0 && typeof onSave === 'function') onSave({ ...form, items: applyAdditionalTaxes(applyAdditionalDiscounts(form.items, discountRows), taxRows), charges: form.charges || [], customer: selectedCustomer, ...totals }); };
   return <main className="quotation-page quotation-form-page"><header className="quotation-header"><div><button className="quote-back-link workspace-back-button" type="button" onClick={onBack || onCancel}><ArrowBack /> Back to quotations</button><span className="quote-eyebrow">QUOTATION WORKSPACE</span><h1>{initial?.id ? `Edit ${initial.quoteNumber}` : 'Create Quotation'}</h1><p>{readOnly ? 'This quotation is read-only because of its current status.' : 'Create a customer-ready quotation with instant preview calculations.'}</p></div></header>
 
     <div className="quote-form-card">{Object.entries(errors).filter(([key]) => ['reference','notes','termsAndConditions','discount'].includes(key)).map(([key,message]) => <p className="quote-error" key={key}>{message}</p>)}<div className="quote-form-layout"><div className="quote-form-main">

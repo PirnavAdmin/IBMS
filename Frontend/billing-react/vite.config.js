@@ -23,6 +23,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
+      exclude: [
+        'billing-contracts',
+        'billing-api-client',
+      ],
       include: [
         'react',
         'react-dom',
@@ -38,8 +42,6 @@ export default defineConfig(({ mode }) => {
         '@mui/icons-material',
         '@emotion/react',
         '@emotion/styled',
-        'billing-contracts',
-        'billing-api-client',
       ],
     },
     server: {
