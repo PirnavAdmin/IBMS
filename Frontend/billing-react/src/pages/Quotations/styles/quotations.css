@@ -10,11 +10,16 @@
 .quote-inline-filters .quote-search-guidance { display: none; }
 .quote-inline-filters .quote-inline-select { width: 100%; min-width: 0; }
 .quote-inline-filters .quote-inline-select .MuiSelect-select { white-space: nowrap; }
+.quote-inline-filters .quote-inline-customer .MuiAutocomplete-inputRoot { box-sizing: border-box; height: 38px; min-height: 38px; flex-wrap: nowrap; padding: 0 32px 0 10px; }
+.quote-inline-filters .quote-inline-customer .MuiAutocomplete-input { min-width: 0; padding: 0; }
+.quote-customer-popper { z-index: 1400 !important; }
 .quote-inline-actions { display: flex; align-items: center; gap: 8px; }
 .quote-inline-filters .date-range-filter.date-range-icon-only { width: 42px; min-width: 42px; height: 38px; min-height: 38px; padding: 0; }
 .quote-filter-reset { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 38px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--primary); cursor: pointer; }
 .quote-filter-reset:hover { background: #f8eee8; border-color: var(--primary); }
 .quote-inline-filters .quote-audit-menu > .quote-btn { height: 38px; white-space: nowrap; }
+.app-layout .quotation-page { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin-inline: 0; }
+.app-layout .quote-list-card,.app-layout .quote-inline-filters { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
 .quote-list-toolbar .quote-search { min-width: 0; max-width: 420px; }
 .quote-list-card:has(.quote-running-button[aria-pressed="false"]) > .quote-table-wrap,
 .quote-list-card:has(.quote-running-button[aria-pressed="false"]) > .quote-pagination { display: none; }
@@ -51,6 +56,17 @@
 .quote-filter-dropdown .quote-filter-cancel, .quote-filter-dropdown .quote-filter-back-button { margin-right: auto; }
 @media (max-width: 1100px) { .quote-inline-filters { grid-template-columns: minmax(220px, 1fr) repeat(2, minmax(145px, .7fr)) auto; } .quote-inline-actions { grid-column: 2 / -1; justify-self: end; } }
 @media (max-width: 700px) { .quote-list-toolbar.quote-inline-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; } .quote-inline-filters > .quote-search-group { grid-column: 1 / -1; } .quote-inline-filters > .quote-inline-select { width: 100%; } .quote-inline-actions { grid-column: 1 / -1; justify-self: start; } .quote-inline-filters .quote-audit-menu > .quote-btn { width: auto; } .quote-audit-dropdown { left: auto; right: 0; width: min(300px, 100%); } }
+@container workspace (max-width: 1180px) {
+  .quote-list-toolbar.quote-inline-filters { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(130px, 1fr)); align-items: center; }
+  .quote-inline-actions { grid-column: 1 / -1; justify-self: end; }
+}
+@container workspace (max-width: 760px) {
+  .quote-list-toolbar.quote-inline-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .quote-inline-filters > .quote-search-group { grid-column: 1 / -1; }
+  .quote-inline-filters > .quote-inline-select { width: 100%; }
+  .quote-inline-actions { grid-column: 1 / -1; justify-self: start; }
+  .quote-inline-filters .quote-audit-menu > .quote-btn { width: auto; }
+}
 
 /* Quotation list search and compact action controls. */
 .quote-list-toolbar .quote-search { height: 38px; min-height: 38px; display: flex; align-items: center; border: 1px solid #d9cec5; border-radius: 8px; background: #fff; transition: border-color .18s ease, box-shadow .18s ease; box-sizing: border-box; }
