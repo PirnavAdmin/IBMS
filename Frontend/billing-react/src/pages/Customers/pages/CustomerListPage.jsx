@@ -52,7 +52,6 @@ import MailOutline from '@mui/icons-material/MailOutline';
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
-import RestartAlt from '@mui/icons-material/RestartAlt';
 import {
   useCustomers,
   useCustomerStatus,
@@ -111,6 +110,14 @@ const filterOptions = {
     values: [
       ["Registered", "Registered"],
       ["Unregistered", "Unregistered"],
+    ],
+  },
+  outstanding: {
+    label: "Outstanding",
+    allLabel: "All Outstanding",
+    values: [
+      ["Has Outstanding", "Has Outstanding"],
+      ["No Outstanding", "No Outstanding"],
     ],
   },
   status: {
@@ -271,9 +278,6 @@ export function CustomerListPage() {
           : "",
       ])
     ),
-    outstanding: ["Has Outstanding", "No Outstanding"].includes(url.get("outstanding"))
-      ? url.get("outstanding")
-      : "",
   };
   const sortValue = getSortValue(params.sortBy, params.sortOrder);
   const handleSortChange = (value) => {
@@ -350,7 +354,6 @@ export function CustomerListPage() {
   const filtered =
     !!params.sortBy ||
     !!params.search ||
-    !!params.outstanding ||
     Object.keys(filterOptions).some((key) => !!params[key]);
   return (
     <main className="customers-page">
@@ -544,9 +547,9 @@ export function CustomerListPage() {
                 ))}
               </FilterSelectField>
             ))}
-            <IconButton aria-label="Reset filters" title="Reset filters" onClick={reset} disabled={!filtered && !search && !url.toString()}>
-              <RestartAlt />
-            </IconButton>
+            <Button onClick={reset} disabled={!filtered && !search && !url.toString()}>
+              Reset filters
+            </Button>
           </div>
           {filtered && <div className="customer-filter-chips">
             {params.sortBy && <Chip size="small" label={`Sort: ${SORT_OPTIONS.find((option) => option.sortBy === params.sortBy && option.sortOrder === params.sortOrder)?.label || `${params.sortBy} (${params.sortOrder || "asc"})`}`} onDelete={() => change({ sortBy: "", sortOrder: "", page: 1 })} />}

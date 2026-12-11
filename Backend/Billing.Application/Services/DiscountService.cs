@@ -421,22 +421,8 @@ public class DiscountService : IDiscountService
         if (!ValidRuleNameRegex.IsMatch(trimmedName))
             return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Rule Name can only contain letters, numbers, spaces, and - _ . %.");
 
-        var type = string.Equals(request.Type, "FixedAmount", StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(request.Type, "Fixed", StringComparison.OrdinalIgnoreCase)
-            ? DiscountType.FixedAmount
-            : DiscountType.Percentage;
-
         if (request.Value <= 0m)
             return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Discount value must be greater than zero.");
-
-        if (type == DiscountType.Percentage && request.Value > 100m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Percentage discount value must be between 0 and 100.");
-
-        if (request.MinInvoiceAmount.HasValue && request.MinInvoiceAmount.Value < 0m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Minimum invoice amount cannot be negative.");
-
-        if (request.MaxDiscountAmount.HasValue && request.MaxDiscountAmount.Value < 0m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Maximum discount amount cannot be negative.");
 
         // Check role permission to configure rules
         bool canConfigure = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase)
@@ -455,6 +441,11 @@ public class DiscountService : IDiscountService
         {
             return ApiResponse<DiscountRuleDto>.Fail("Conflict", $"Discount code '{normalizedCode}' already exists for this tenant.");
         }
+
+        var type = string.Equals(request.Type, "FixedAmount", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(request.Type, "Fixed", StringComparison.OrdinalIgnoreCase)
+            ? DiscountType.FixedAmount
+            : DiscountType.Percentage;
 
         var scope = string.Equals(request.Scope, "LineItem", StringComparison.OrdinalIgnoreCase)
             ? DiscountScope.LineItem
@@ -528,32 +519,6 @@ public class DiscountService : IDiscountService
             return ApiResponse<DiscountRuleDto>.Fail("Not found", $"Discount rule with ID {id} not found.");
         }
 
-        if (request.Value <= 0m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Discount value must be greater than zero.");
-
-        if (rule.Type == DiscountType.Percentage && request.Value > 100m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Percentage discount value must be between 0 and 100.");
-
-        if (request.MinInvoiceAmount.HasValue && request.MinInvoiceAmount.Value < 0m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Minimum invoice amount cannot be negative.");
-
-        if (request.MaxDiscountAmount.HasValue && request.MaxDiscountAmount.Value < 0m)
-            return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Maximum discount amount cannot be negative.");
-
-        if (!string.IsNullOrWhiteSpace(request.Status))
-        {
-            var normalizedStatus = request.Status.Trim();
-            if (!string.Equals(normalizedStatus, "Active", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(normalizedStatus, "Inactive", StringComparison.OrdinalIgnoreCase))
-            {
-                return ApiResponse<DiscountRuleDto>.Fail("Validation failed", "Status must be either 'Active' or 'Inactive'.");
-            }
-
-            rule.Status = string.Equals(normalizedStatus, "Active", StringComparison.OrdinalIgnoreCase)
-                ? "Active"
-                : "Inactive";
-        }
-
         if (!string.IsNullOrWhiteSpace(request.Name))
         {
             var trimmedName = request.Name.Trim();
@@ -565,11 +530,17 @@ public class DiscountService : IDiscountService
         }
 
         rule.Description = request.Description?.Trim();
-        rule.Value = request.Value;
+
+        if (request.Value > 0m)
+            rule.Value = request.Value;
+
         rule.MinInvoiceAmount = request.MinInvoiceAmount;
         rule.MaxDiscountAmount = request.MaxDiscountAmount;
         rule.StartDateUtc = request.StartDateUtc;
         rule.EndDateUtc = request.EndDateUtc;
+
+        if (!string.IsNullOrWhiteSpace(request.Status))
+            rule.Status = request.Status.Trim();
 
         rule.ApplicableRole = request.ApplicableRole?.Trim();
         rule.UpdatedAtUtc = DateTime.UtcNow;

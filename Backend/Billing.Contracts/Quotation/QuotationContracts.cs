@@ -228,9 +228,6 @@ public class QuotationDetailResponse : QuotationResponse
     public string? CustomerAddress { get; set; }
     public string? Notes { get; set; }
     public string? TermsAndConditions { get; set; }
-    public int? TemplateId { get; set; }
-    public int? TemplateVersionId { get; set; }
-    public string? TemplateConfigJson { get; set; }
     public List<QuotationItemDto> Items { get; set; } = new();
     public List<QuotationCommunicationDto> Communications { get; set; } = new();
 }

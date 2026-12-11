@@ -54,10 +54,10 @@ export function LiveGalleryDocumentPreview({
   const docStatus = actualDocument?.status || (isQuotation ? 'Sent' : 'Issued');
 
   const customer = actualDocument?.customer || {};
-  const customerName = customer.customerName || customer.name || actualDocument?.customerName || 'Enterprise Global Corp';
-  const customerAddress = customer.billingAddress || actualDocument?.billingAddress || [customer.address, customer.city, customer.state, customer.postalCode, customer.country].filter(Boolean).join(', ') || 'Plot 42, Hitech City, Hyderabad, Telangana 500081';
-  const customerEmail = customer.email || actualDocument?.customerEmail || 'billing@enterpriseglobal.com';
-  const customerTaxId = customer.taxId || actualDocument?.customerGstin || (hasDoc ? '' : '36AAACH7409R1ZZ');
+  const customerName = customer.customerName || customer.name || 'Enterprise Global Corp';
+  const customerAddress = customer.billingAddress || [customer.address, customer.city, customer.state, customer.postalCode, customer.country].filter(Boolean).join(', ') || 'Plot 42, Hitech City, Hyderabad, Telangana 500081';
+  const customerEmail = customer.email || 'billing@enterpriseglobal.com';
+  const customerTaxId = customer.taxId || '36AAACH7409R1ZZ';
 
   const items = hasDoc && Array.isArray(actualDocument.items) && actualDocument.items.length
     ? actualDocument.items
@@ -69,20 +69,14 @@ export function LiveGalleryDocumentPreview({
   const subtotal = hasDoc ? Number(actualDocument.subtotal ?? 0) : 18000;
   const discount = hasDoc ? Number(actualDocument.discountAmount ?? actualDocument.totalDiscount ?? 0) : 1000;
   const tax = hasDoc ? Number(actualDocument.taxAmount ?? actualDocument.totalTax ?? 0) : 3060;
-  const charges = hasDoc ? Number(actualDocument.chargesAmount ?? actualDocument.totalAdditionalCharges ?? 0) : 0;
   const grandTotal = hasDoc ? Number(actualDocument.totalAmount ?? actualDocument.grandTotal ?? 0) : 20060;
   const amountPaid = !isQuotation && hasDoc ? Number(actualDocument.paidAmount ?? actualDocument.amountPaid ?? 0) : 0;
   const balanceDue = !isQuotation && hasDoc ? Number(actualDocument.balanceAmount ?? actualDocument.balanceDue ?? grandTotal) : grandTotal;
 
-  const docCompany = actualDocument?.companyDetails || {};
-  const companyName = config.company || docCompany.companyName || actualDocument?.companyName || 'Your Company Name';
-  const companyAddress = [config.address, config.city, config.state, config.postalCode, config.country].filter(Boolean).join(', ')
-    || docCompany.addressLine1
-    || '123 Business Park, Hyderabad, India';
-  const resolvedCompanyEmail = config.email || docCompany.email;
-  const resolvedCompanyPhone = config.phone || docCompany.phone;
-  const companyContact = [resolvedCompanyEmail && `Email: ${resolvedCompanyEmail}`, resolvedCompanyPhone && `Phone: ${resolvedCompanyPhone}`].filter(Boolean).join(' | ') || 'billing@company.com | +91 98765 43210';
-  const companyTax = config.registration || config.taxId || docCompany.taxId;
+  const companyName = config.company || 'Your Company Name';
+  const companyAddress = [config.address, config.city, config.state, config.postalCode, config.country].filter(Boolean).join(', ') || '123 Business Park, Hyderabad, India';
+  const companyContact = [config.email && `Email: ${config.email}`, config.phone && `Phone: ${config.phone}`].filter(Boolean).join(' | ') || 'billing@company.com | +91 98765 43210';
+  const companyTax = config.registration || config.taxId;
   const showLogo = config.showLogo !== false && Boolean(config.logoUrl);
   const logoPos = (config.logoPosition || 'left').toLowerCase();
   const logoWidth = Math.min(220, Math.max(48, Number(config.logoWidth) || 96));
@@ -147,7 +141,7 @@ export function LiveGalleryDocumentPreview({
           </div>
           {renderItemsTable(items, currency, isWave)}
           {renderBottomSummary({
-            isQuotation, subtotal, discount, tax, charges, grandTotal, amountPaid, balanceDue, currency,
+            isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
             showBank: !isQuotation && config.showBankDetails !== false && bankLines.length > 0, bankLines,
             termsText, showTerms: config.showTermsAndConditions !== false,
             signatureName, signatureUrl: config.authorizedSignatureUrl, showSignature: config.showAuthorizedSignature !== false, companyName,
@@ -258,7 +252,7 @@ export function LiveGalleryDocumentPreview({
       {renderItemsTable(items, currency, isWave)}
 
       {renderBottomSummary({
-        isQuotation, subtotal, discount, tax, charges, grandTotal, amountPaid, balanceDue, currency,
+        isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
         showBank: !isQuotation && config.showBankDetails !== false && bankLines.length > 0, bankLines,
         termsText, showTerms: config.showTermsAndConditions !== false,
         signatureName, signatureUrl: config.authorizedSignatureUrl, showSignature: config.showAuthorizedSignature !== false, companyName,
@@ -291,16 +285,9 @@ function renderItemsTable(items, currency, isWave) {
           <tr key={item.itemId || item.id || idx}>
             <td>{idx + 1}</td>
             <td>
-              <strong>{item.productName || item.itemName || item.description || `Item ${idx + 1}`}</strong>
-              {item.description && item.description !== (item.productName || item.itemName) && (
+              <strong>{item.itemName || item.description || `Item ${idx + 1}`}</strong>
+              {item.description && item.description !== item.itemName && (
                 <div style={{ fontSize: 10, color: '#6b7280' }}>{item.description}</div>
-              )}
-              {item.billingCycle && (
-                <div style={{ fontSize: 10, color: '#6b7280' }}>
-                  {item.billingCycle === 'Custom'
-                    ? `Plan: Custom (${item.customDurationDays || 0} days)`
-                    : `Plan: ${item.billingCycle === 'HalfYearly' ? 'Half-Yearly' : item.billingCycle}`}
-                </div>
               )}
             </td>
             <td>{item.quantity}</td>
@@ -316,7 +303,7 @@ function renderItemsTable(items, currency, isWave) {
 }
 
 function renderBottomSummary({
-  isQuotation, subtotal, discount, tax, charges = 0, grandTotal, amountPaid, balanceDue, currency,
+  isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
   showBank, bankLines, termsText, showTerms, signatureName, signatureUrl, showSignature, companyName,
 }) {
   return (
@@ -342,7 +329,6 @@ function renderBottomSummary({
           <div className="gallery-total-row"><span>Subtotal</span><b>{money(subtotal, currency)}</b></div>
           {discount > 0 && <div className="gallery-total-row" style={{ color: '#dc2626' }}><span>Discount</span><b>-{money(discount, currency)}</b></div>}
           <div className="gallery-total-row"><span>Tax</span><b>{money(tax, currency)}</b></div>
-          {charges > 0 && <div className="gallery-total-row"><span>Additional Charges</span><b>{money(charges, currency)}</b></div>}
           <div className="gallery-grand-row">
             <span>{isQuotation ? 'Total Payable' : 'Grand Total'}</span>
             <span>{money(grandTotal, currency)}</span>

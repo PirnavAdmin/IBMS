@@ -1,60 +1,43 @@
 .workspace-pagination {
   display: flex;
-  min-height: 54px;
+  min-height: 64px;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 8px 16px;
+  gap: 18px;
+  padding: 10px 20px;
   border-top: 1px solid #eee5dc;
   background: #fffcf8;
   color: #806b59;
   box-sizing: border-box;
 }
-.workspace-pagination-range { font-size: 12px; }
-.workspace-pagination-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
-.workspace-pagination-size-field { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; }
-.workspace-pagination-size-field > span { white-space: nowrap; font-size: 11px; }
-.app-layout .workspace-pagination .workspace-pagination-size { width: 64px; min-width: 64px; margin: 0; flex: 0 0 64px; }
-.app-layout .workspace-pagination-size .MuiOutlinedInput-root { height: 32px; min-height: 32px; border-radius: 7px; font-size: 12px; }
-.workspace-pagination .MuiOutlinedInput-root { border-radius: 8px; background: #fbf8f3; }
+.workspace-pagination-range { font-size: 13px; }
+.workspace-pagination-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 16px; min-width: 0; }
+.workspace-pagination-size-field { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.workspace-pagination-size-field > span { white-space: nowrap; font-size: 12px; }
+.app-layout .workspace-pagination .workspace-pagination-size { width: 72px; min-width: 72px; margin: 0; flex: 0 0 72px; }
+.app-layout .workspace-pagination-size .MuiOutlinedInput-root { height: 36px; min-height: 36px; border-radius: 8px; font-size: 13px; }
+.workspace-pagination .MuiOutlinedInput-root { border-radius: 10px; background: #fbf8f3; }
 .workspace-pagination .MuiOutlinedInput-notchedOutline { border-color: #d9c7b3; }
 .workspace-pagination .MuiInputLabel-root { color: #897766; }
-.app-layout .workspace-pagination-size .MuiSelect-select { min-height: 0; padding: 5px 24px 5px 8px; line-height: 20px; }
+.app-layout .workspace-pagination-size .MuiSelect-select { min-height: 0; padding: 7px 28px 7px 10px; line-height: 20px; }
 .workspace-pagination-menu { border: 1px solid #dfcbb6; border-radius: 9px !important; background: #fffdfb !important; box-shadow: 0 5px 14px rgba(62, 39, 25, 0.16) !important; }
-.workspace-pagination-menu .MuiMenuItem-root { min-height: 30px; padding: 5px 9px; font-size: 12px; color: #4a2927; }
+.workspace-pagination-menu .MuiMenuItem-root { min-height: 32px; padding: 6px 10px; font-size: 13px; color: #4a2927; }
 .workspace-pagination-menu .MuiMenuItem-root.Mui-selected { background: #f1e2cf; }
 .workspace-pagination-menu .MuiMenuItem-root.Mui-selected:hover { background: #ead7c0; }
 .workspace-pagination-menu .MuiMenuItem-root:hover { background: #f8f0e7; }
-.workspace-pagination-pages { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 3px; }
-.workspace-pagination-pages button {
-  display: inline-grid;
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  place-items: center;
-  padding: 0;
-  border: 1px solid #e2d5c7;
-  border-radius: 7px;
-  background: #fffdfb;
-  color: #674730;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-.workspace-pagination-pages button:not(:disabled):hover { border-color: #cdb69f; background: #f1e2cf; }
-.workspace-pagination-pages button:focus-visible { outline: 2px solid #96704e; outline-offset: 2px; }
-.workspace-pagination-pages button:disabled { color: #b7b0aa; opacity: .62; cursor: default; }
-.workspace-pagination-pages button.workspace-pagination-page.is-active,
-.workspace-pagination-pages button.workspace-pagination-page.is-active:disabled { border-color: #4a2927; background: #4a2927; color: #fff; opacity: 1; }
-.workspace-pagination-pages .workspace-pagination-arrow svg { width: 18px; height: 18px; }
-.workspace-pagination-hint { color: #8c7763; font-size: 11px; }
+.workspace-pagination .MuiPagination-ul { flex-wrap: nowrap; gap: 4px; }
+.workspace-pagination .MuiPaginationItem-root { min-width: 36px; height: 36px; border-radius: 8px; color: #9a918a; font-size: 13px; }
+.workspace-pagination .MuiPaginationItem-page:not(.Mui-selected) { color: #674730; font-weight: 500; }
+.workspace-pagination .MuiPaginationItem-page:not(.Mui-selected):hover { background: #f1e2cf; }
+.workspace-pagination .MuiPaginationItem-page.Mui-selected { background: #4a2927; color: #fff; }
+.workspace-pagination .MuiPaginationItem-page.Mui-selected:hover { background: #5b332f; }
+.workspace-pagination .MuiPaginationItem-previousNext { padding-inline: 12px; font-size: 13px; }
+.workspace-pagination .MuiPaginationItem-previousNext:not(.Mui-disabled) { color: #674730; font-weight: 600; }
+.workspace-pagination .MuiPaginationItem-previousNext:not(.Mui-disabled):hover { background: #f1e2cf; }
+.workspace-pagination .MuiPaginationItem-previousNext.Mui-disabled { color: #b7b0aa; opacity: 0.62; cursor: default; }
+.workspace-pagination .MuiPaginationItem-ellipsis { color: #806b59; }
 @media (max-width: 640px) {
-  .workspace-pagination { align-items: flex-start; flex-direction: column; gap: 9px; padding: 10px 12px; }
-  .workspace-pagination-controls { width: 100%; justify-content: space-between; gap: 8px; }
-  .workspace-pagination-pages { gap: 3px; }
-  .workspace-pagination-pages button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; font-size: 11px; }
+  .workspace-pagination { align-items: flex-start; flex-direction: column; gap: 12px; padding: 14px; }
+  .workspace-pagination-controls { width: 100%; justify-content: space-between; gap: 10px; }
+  .workspace-pagination .MuiPaginationItem-root { min-width: 34px; height: 36px; }
 }

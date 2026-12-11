@@ -93,15 +93,14 @@ button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20
 .cn-date-filter .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline { border-color: #b58a64; }
 .cn-date-filter .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: #8b572f; }
 .cn-date-filter input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .72; filter: sepia(.45) saturate(.8); }
-.cn-clear-filter { width: 42px; height: 42px; color: #805332 !important; }
-.cn-clear-filter svg { font-size: 20px; }
-.cn-list-page .cn-filter-bar { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, .95fr) minmax(0, .95fr) 42px 42px; align-items: center; margin: 12px 16px 20px; padding: 12px; border: 1px solid #e4d6c7; border-radius: 10px; background: #fcfaf8; }
+.cn-clear-filter { color: #805332 !important; }
+.cn-list-page .cn-filter-bar { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, .95fr) minmax(0, .95fr) minmax(0, 1fr); align-items: center; margin: 12px 16px 20px; padding: 12px; border: 1px solid #e4d6c7; border-radius: 10px; background: #fcfaf8; }
 .cn-list-page .cn-filter-bar > .cn-search { grid-column: auto; width: 100%; min-width: 0; max-width: none; }
 .cn-list-page .cn-filter-bar > .cn-status-filter { width: 100%; min-width: 0; }
-.cn-list-page .cn-filter-bar > .date-range-control { width: 42px; min-width: 42px; }
-.cn-list-page .cn-filter-bar .date-range-filter.ant-btn { box-sizing: border-box; width: 42px; min-width: 42px; }
+.cn-list-page .cn-filter-bar > .date-range-control { width: 100%; min-width: 0; }
+.cn-list-page .cn-filter-bar .date-range-filter.ant-btn { box-sizing: border-box; width: 100%; min-width: 0; }
 .cn-list-page .cn-filter-bar .date-range-filter.ant-btn > .date-range-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-list-page .cn-filter-bar .cn-clear-filter { grid-column: auto; justify-self: center; white-space: nowrap; }
+.cn-list-page .cn-filter-bar .cn-clear-filter { grid-column: 1 / -1; justify-self: end; white-space: nowrap; }
 .cn-date-range-popover .ant-popover-inner,
 .cn-date-range-popover .ant-popover-inner-content { box-sizing: border-box; width: min(320px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
 .cn-date-range-popover .date-range-inline-panel { width: 100% !important; max-width: 100% !important; }

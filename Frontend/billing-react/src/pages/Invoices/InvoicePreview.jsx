@@ -1,5 +1,5 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import { Link, useParams } from "react-router-dom";
@@ -7,12 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { templateApi } from "billing-api-client";
 import { invoiceService, invoiceError } from "./services/invoiceService";
 import { InvoiceDocument } from "./components/InvoiceDocument";
-import { LiveGalleryDocumentPreview } from "../InvoiceTemplates/LiveGalleryDocumentPreview";
-import {
-  configFromTemplate,
-  isCustomizableGalleryConfig,
-} from "../InvoiceTemplates/templateCustomizationHelpers";
-import "../InvoiceTemplates/invoice-templates.css";
 import {
   InvoiceShell,
   InvoiceState,
@@ -31,22 +25,6 @@ export function InvoicePreview() {
     retry: false,
     staleTime: 0,
   });
-  const templateSelections = useQuery({
-    queryKey: ["template-selections"],
-    queryFn: () => templateApi.getSelections(),
-    enabled: user.permissions.view,
-    staleTime: 0,
-    refetchOnMount: "always",
-    retry: false,
-  });
-  const selectedInvoiceTemplateConfig = useMemo(() => {
-    const sel = templateSelections.data;
-    if (!sel || sel.invoiceUseProtectedDefault || !sel.invoiceSelectedTemplate) {
-      return null;
-    }
-    const cfg = configFromTemplate(sel.invoiceSelectedTemplate, true);
-    return isCustomizableGalleryConfig(cfg) || !cfg.usePirnavStandardLayout ? cfg : null;
-  }, [templateSelections.data]);
   useEffect(
     () => () => {
       if (url) URL.revokeObjectURL(url);
@@ -110,28 +88,14 @@ export function InvoicePreview() {
         <iframe className="invoice-pdf" title="Server invoice PDF" src={url} />
       ) : (
         invoice.data && (
-          selectedInvoiceTemplateConfig ? (
-            <>
-              <Alert severity="info">
-                Showing selected template preview ({selectedInvoiceTemplateConfig.name || 'Custom Template'}).
-                {invoice.data.status !== "Draft" ? " Click Open server PDF for the finalized official PDF document." : ""}
-              </Alert>
-              <LiveGalleryDocumentPreview
-                config={selectedInvoiceTemplateConfig}
-                documentType="Invoice"
-                actualDocument={invoice.data}
-              />
-            </>
-          ) : (
-            <>
-              <Alert severity="info">
-                Printable overview uses persisted line amounts and current
-                customer contact details. The server PDF supplies the
-                authoritative branding and snapshot.
-              </Alert>
-              <InvoiceDocument invoice={invoice.data} />
-            </>
-          )
+          <>
+            <Alert severity="info">
+              Printable overview uses persisted line amounts and current
+              customer contact details. The server PDF supplies the
+              authoritative branding and snapshot.
+            </Alert>
+            <InvoiceDocument invoice={invoice.data} />
+          </>
         )
       )}
     </InvoiceShell>

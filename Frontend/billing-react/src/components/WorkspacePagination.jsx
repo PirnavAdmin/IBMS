@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import MenuItem from '@mui/material/MenuItem';
+import Pagination from '@mui/material/Pagination';
+import PaginationItem from '@mui/material/PaginationItem';
 import TextField from '@mui/material/TextField';
-import ChevronLeft from '@mui/icons-material/ChevronLeft';
-import ChevronRight from '@mui/icons-material/ChevronRight';
 import './WorkspacePagination.css';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
@@ -27,8 +27,6 @@ export function WorkspacePagination({
   const currentPage = Math.min(Math.max(1, Number(page) || 1), pageCount);
   const first = safeTotal ? (currentPage - 1) * safeSize + 1 : 0;
   const last = safeTotal ? Math.min(currentPage * safeSize, safeTotal) : 0;
-  const pageGroupStart = Math.floor((currentPage - 1) / 3) * 3 + 1;
-  const visiblePages = Array.from({ length: Math.min(3, pageCount - pageGroupStart + 1) }, (_, index) => pageGroupStart + index);
 
   return (
     <footer className={`workspace-pagination ${className}`.trim()}>
@@ -60,23 +58,27 @@ export function WorkspacePagination({
             ))}
           </TextField>
         </div>
-        <nav className="workspace-pagination-pages" aria-label={`${itemLabel} pages`}>
-          <button type="button" className="workspace-pagination-arrow" aria-label="Previous page" title="Previous page"
-            disabled={disabled || currentPage <= 1} onClick={() => onPageChange(Math.max(1, currentPage - 1))}>
-            <ChevronLeft fontSize="small" aria-hidden="true" />
-          </button>
-          {visiblePages.map(pageNumber => (
-            <button key={pageNumber} type="button" className={`workspace-pagination-page${currentPage === pageNumber ? ' is-active' : ''}`}
-              aria-label={`Page ${pageNumber}`} aria-current={currentPage === pageNumber ? 'page' : undefined}
-              disabled={disabled || currentPage === pageNumber} onClick={() => onPageChange(pageNumber)}>
-              {pageNumber}
-            </button>
-          ))}
-          <button type="button" className="workspace-pagination-arrow" aria-label="Next page" title="Next page"
-            disabled={disabled || currentPage >= pageCount} onClick={() => onPageChange(Math.min(pageCount, currentPage + 1))}>
-            <ChevronRight fontSize="small" aria-hidden="true" />
-          </button>
-        </nav>
+        <Pagination
+          count={pageCount}
+          page={currentPage}
+          disabled={disabled}
+          onChange={(_, value) => onPageChange(value)}
+          shape="rounded"
+          siblingCount={0}
+          boundaryCount={0}
+          aria-label={`${itemLabel} pages`}
+          renderItem={(item) => (
+            <PaginationItem
+              {...item}
+              title={item.disabled && disabledPageHint ? disabledPageHint : undefined}
+              aria-label={item.disabled && disabledPageHint ? `${item['aria-label']}. ${disabledPageHint}` : item['aria-label']}
+              slots={{
+                previous: () => <span>Previous</span>,
+                next: () => <span>Next</span>,
+              }}
+            />
+          )}
+        />
       </div>}
     </footer>
   );

@@ -1,10 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Billing.Application.Common;
 using Billing.Application.Interfaces;
+using Billing.Contracts.InvoiceTemplate;
 using Billing.Domain.Entities;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -24,6 +27,8 @@ public class EmailService : IEmailService
     private readonly IInvoiceTemplateService? _templateService;
     private readonly ILogger<EmailService> _logger;
     private readonly IConfiguration _configuration;
+    private static readonly Regex BodyOpenTagRegex = new(@"<body[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex LeadingDivOpenTagRegex = new(@"^\s*<div[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public EmailService(
         ITenantEmailSettingRepository settingRepository,
@@ -501,7 +506,64 @@ public class EmailService : IEmailService
 
         if (isHtml)
         {
-            builder.HtmlBody = body;
+            var htmlBody = body;
+            if (tenantId > 0 && !htmlBody.Contains("tenant-company-email-header", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    CompanyBrandingDto? companyBranding = null;
+                    if (_templateService != null)
+                    {
+                        try { companyBranding = await _templateService.GetCompanyBrandingAsync(tenantId, cancellationToken); }
+                        catch { }
+                    }
+
+                    Tenant? tenant = null;
+                    if (_tenantRepository != null)
+                    {
+                        try { tenant = await _tenantRepository.GetByIdAsync(tenantId); }
+                        catch { }
+                    }
+
+                    var details = companyBranding?.CompanyDetails;
+                    var resolvedCompanyName = !string.IsNullOrWhiteSpace(details?.CompanyName)
+                        ? details.CompanyName.Trim()
+                        : (!string.IsNullOrWhiteSpace(tenant?.Name) ? tenant.Name.Trim() : companyName);
+
+                    var contactParts = new List<string>();
+                    var emailAddress = !string.IsNullOrWhiteSpace(details?.Email) ? details.Email.Trim() : tenant?.CompanyEmail?.Trim();
+                    var phone = !string.IsNullOrWhiteSpace(details?.Phone) ? details.Phone.Trim() : tenant?.Phone?.Trim();
+                    var addressSegments = new[]
+                    {
+                        details?.AddressLine1?.Trim(),
+                        details?.AddressLine2?.Trim(),
+                        details?.City?.Trim(),
+                        details?.State?.Trim(),
+                        details?.PostalCode?.Trim(),
+                        details?.Country?.Trim()
+                    }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+                    var address = addressSegments.Length > 0
+                        ? string.Join(", ", addressSegments)
+                        : tenant?.Address?.Trim();
+                    var taxId = !string.IsNullOrWhiteSpace(details?.TaxId) ? details.TaxId.Trim() : tenant?.TaxId?.Trim();
+
+                    if (!string.IsNullOrWhiteSpace(emailAddress)) contactParts.Add(emailAddress);
+                    if (!string.IsNullOrWhiteSpace(phone)) contactParts.Add(phone);
+                    if (!string.IsNullOrWhiteSpace(address)) contactParts.Add(address);
+                    if (!string.IsNullOrWhiteSpace(taxId)) contactParts.Add($"Tax ID: {taxId}");
+
+                    if (!string.IsNullOrWhiteSpace(resolvedCompanyName))
+                    {
+                        htmlBody = InjectCompanyDetailsHeader(htmlBody, resolvedCompanyName, contactParts);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not build tenant company header in email body for tenant {TenantId}", tenantId);
+                }
+            }
+
+            builder.HtmlBody = htmlBody;
         }
         else
         {
@@ -514,5 +576,31 @@ public class EmailService : IEmailService
         }
 
         return builder.ToMessageBody();
+    }
+
+    private static string InjectCompanyDetailsHeader(string htmlBody, string companyName, IReadOnlyList<string> contactParts)
+    {
+        var encodedName = WebUtility.HtmlEncode(companyName.Trim());
+        var encodedDetails = contactParts.Count > 0
+            ? $"<div style=\"margin-top:4px;font-size:12px;color:#6B5B51;line-height:1.45;\">{WebUtility.HtmlEncode(string.Join(" | ", contactParts))}</div>"
+            : string.Empty;
+
+        var companyHeader =
+            $"<div class=\"tenant-company-email-header\" style=\"margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #E7DBCD;\">" +
+            $"<div style=\"font-size:16px;font-weight:700;color:#231914;letter-spacing:0.2px;\">{encodedName}</div>" +
+            $"{encodedDetails}" +
+            "</div>";
+
+        if (BodyOpenTagRegex.IsMatch(htmlBody))
+        {
+            return BodyOpenTagRegex.Replace(htmlBody, m => m.Value + companyHeader, 1);
+        }
+
+        if (LeadingDivOpenTagRegex.IsMatch(htmlBody))
+        {
+            return LeadingDivOpenTagRegex.Replace(htmlBody, m => m.Value + companyHeader, 1);
+        }
+
+        return companyHeader + htmlBody;
     }
 }
