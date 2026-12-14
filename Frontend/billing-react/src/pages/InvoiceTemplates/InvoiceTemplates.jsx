@@ -3,6 +3,7 @@ import { validateCompanyAddress, validateCompanyName, validateTemplateName } fro
 import { useNavbarSearch } from '../../hooks/useNavbarSearch';
 import { FilterSelectField } from '../../components/FilterSelectField';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
+import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { displayDate as formatPreviewDate, displayDateTime as formatDateTime } from '../../utils/localDate';
 import { useDraftState, useFormDraft } from '../../context/FormDraftContext';
 import { INDIAN_NETBANKING_BANKS } from '../../constants/indianBanks';
@@ -920,7 +921,8 @@ export function InvoiceTemplates() {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [page, setPage] = useState(1);
-  const [pageCount, setPageCount] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalCount, setTotalCount] = useState(0);
   const [notice, setNotice] = useState(() => location.state?.notice || '');
   const [statusBusyId, setStatusBusyId] = useState(null);
   const [defaultBusyId, setDefaultBusyId] = useState(null);
@@ -939,22 +941,32 @@ export function InvoiceTemplates() {
       return [];
     }
   });
-  const load = async () => {
+  const load = async (overrides = {}) => {
+    const nextSearch = overrides.search !== undefined ? overrides.search : search;
+    const nextStatus = overrides.status !== undefined ? overrides.status : status;
+    const nextStyle = overrides.style !== undefined ? overrides.style : style;
+    const nextPage = overrides.page !== undefined ? overrides.page : page;
     setLoading(true); setError(''); setLoadError('');
     try {
       const [result, selectionsRes, brandingRes] = await Promise.all([
-        templateApi.list({ Search: search || undefined, Status: status || undefined, Style: style || undefined, PageNumber: page, PageSize: 10 }),
+        templateApi.list({
+          Search: nextSearch || undefined,
+          Status: nextStatus || undefined,
+          Style: nextStyle || undefined,
+          PageNumber: nextPage,
+          PageSize: pageSize,
+        }),
         templateApi.getSelections().catch(() => null),
         templateApi.getCompanyBranding().catch(() => null),
       ]);
       setTemplates(rowsFrom(result));
-      setPageCount(Math.max(1, Number(result?.totalPages || result?.TotalPages || 1)));
+      setTotalCount(Number(result?.totalCount ?? result?.TotalCount ?? 0));
       if (selectionsRes) setSelections(selectionsRes);
       if (brandingRes) setCompanyBrandingDefaults(brandingRes);
     } catch (requestError) { setLoadError(asError(requestError)); }
     finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, [search, status, style, page]);
+  useEffect(() => { load(); }, [search, status, style, page, pageSize]);
   const visibleTemplates = useMemo(() => templates.filter(t => t.status !== 4 && t.status !== 'Archived'), [templates]);
   const templateKey = (template) => template.id ?? template.Id;
   const isActiveTemplate = (template) => template.status === 2 || template.status === 'Active';
@@ -1202,10 +1214,10 @@ export function InvoiceTemplates() {
     </section>
     <section className="template-list-card" aria-labelledby="template-list-heading">
       <div className="template-section-title"><div><h2 id="template-list-heading">Templates</h2></div></div>
-      <div className="template-list-filters">
-        <TextField placeholder="Search templates" inputProps={{ 'aria-label': 'Search templates' }} value={search} onChange={(event) => setSearch(event.target.value)} size="small" />
-        <FilterSelectField label="Status" inputProps={{ 'aria-label': 'Filter templates by status' }} select value={status} onChange={(event) => setStatus(event.target.value)} size="small"><MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></FilterSelectField>
-        <FilterSelectField label="Style" inputProps={{ 'aria-label': 'Filter templates by style' }} select value={style} onChange={(event) => setStyle(event.target.value)} size="small"><MenuItem value="">All styles</MenuItem>{STYLES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
+      <div className="template-list-filters" role="search" aria-label="Template filters">
+        <TextField placeholder="Search templates" inputProps={{ 'aria-label': 'Search templates' }} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} size="small" />
+        <FilterSelectField label="Status" inputProps={{ 'aria-label': 'Filter templates by status' }} select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} size="small"><MenuItem value="">All Statuses</MenuItem><MenuItem value="Active">Active</MenuItem><MenuItem value="Inactive">Inactive</MenuItem></FilterSelectField>
+        <FilterSelectField label="Style" inputProps={{ 'aria-label': 'Filter templates by style' }} select value={style} onChange={(event) => { setStyle(event.target.value); setPage(1); }} size="small"><MenuItem value="">All styles</MenuItem>{STYLES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</FilterSelectField>
       </div>
 
       {loading ? <div className="template-empty"><CircularProgress size={24} /><span>Loading templates…</span></div> : loadError ? <DashboardErrorState title="Unable to load templates" message={loadError} onRetry={load} /> : <div className="template-table-wrap ibms-table-frame" role="region" aria-label="Scrollable invoice templates" tabIndex={0}>
@@ -1232,8 +1244,7 @@ export function InvoiceTemplates() {
           })}{visibleTemplates.length === 0 && <tr><td colSpan="7"><div className="template-empty"><strong>{search || status || style ? 'No matching templates' : 'No templates available'}</strong></div></td></tr>}</tbody>
         </table>
       </div>}
-      <div className="template-actions"><Button disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Previous</Button><span>Page {page} of {pageCount}</span><Button disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
-      <p className="template-list-footnote">{visibleTemplates.length} templates shown</p>
+      {totalCount > 0 && <WorkspacePagination className="template-list-pagination" page={page} pageSize={pageSize} totalCount={totalCount} itemLabel="templates" disabled={loading} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />}
 
     </section>
     <Dialog open={Boolean(viewTemplate)} onClose={viewLoading ? undefined : () => setViewTemplate(null)} maxWidth="lg" fullWidth>

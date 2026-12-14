@@ -73,6 +73,7 @@ const useScrollReveal = (rootRef) => {
     if (!root || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const targets = root.querySelectorAll('[data-scroll-reveal]');
+    root.classList.add('scroll-reveal-enabled');
     targets.forEach(target => target.classList.add('scroll-reveal-pending'));
 
     const observer = new IntersectionObserver((entries, currentObserver) => {
@@ -84,8 +85,24 @@ const useScrollReveal = (rootRef) => {
       });
     }, { threshold: 0, rootMargin: '0px' });
 
-    targets.forEach(target => observer.observe(target));
-    return () => observer.disconnect();
+    // Observe on the next frame so the pending state is painted before an
+    // initially visible section is revealed. This makes the hero animate on
+    // a fresh load as well as sections entering during scroll.
+    let observeFrame = 0;
+    const revealFrame = window.requestAnimationFrame(() => {
+      observeFrame = window.requestAnimationFrame(() => {
+        targets.forEach(target => observer.observe(target));
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(revealFrame);
+      window.cancelAnimationFrame(observeFrame);
+      observer.disconnect();
+      root.classList.remove('scroll-reveal-enabled');
+      targets.forEach(target => {
+        target.classList.remove('scroll-reveal-pending', 'scroll-reveal-visible');
+      });
+    };
   }, [rootRef]);
 };
 
@@ -235,7 +252,11 @@ export const Landing = () => {
         <Container maxWidth="lg">
           <div className="landing-trust-items">
             {['GST invoice creation', 'Payment recording', 'Invoice PDF by email', 'UPI and bank transfer'].map((item, index) => (
-              <div className="landing-trust-item" data-scroll-reveal="fade-up" key={item}>
+              <div
+                className="landing-trust-item"
+                key={item}
+                style={{ '--trust-order': index }}
+              >
                 <CheckCircle sx={{ fontSize: 18 }} />
                 <span>{item}</span>
               </div>
@@ -476,19 +497,29 @@ export const Landing = () => {
         <Container maxWidth="lg">
           <Grid container spacing={6} alignItems="center">
             <Grid item xs={12} md={6} data-scroll-reveal="fade-right" data-scroll-duration="2000">
-              <div className="invoice-email-preview">
-                <div className="email-preview-header">
-                  <span className="email-preview-icon">{CHANNEL_ICONS.email}</span>
-                  <div><strong>Invoice email</strong><span>PDF attachment</span></div>
-                  <CheckCircle sx={{ color: '#548268' }} />
+              <div className="invoice-email-visual">
+                <span className="email-float-chip" aria-hidden="true"><Check /> PDF ready</span>
+                <div className="invoice-email-preview">
+                  <div className="email-preview-header">
+                    <span className="email-preview-icon">{CHANNEL_ICONS.email}</span>
+                    <div><strong>Invoice email</strong><span>PDF attachment</span></div>
+                    <span className="email-status-pill"><Check /> Ready</span>
+                  </div>
+                  <div className="email-preview-divider" />
+                  <div className="email-preview-line"><span>To</span><strong>Customer email address</strong></div>
+                  <div className="email-preview-document">
+                    <span className="email-document-thumb" aria-hidden="true">
+                      <span className="email-document-icon">PDF</span>
+                      <span className="email-document-lines"><i /><i /><i /></span>
+                    </span>
+                    <div><strong>Invoice document</strong><span>Generated from the invoice record</span></div>
+                    <CheckCircle className="email-document-check" />
+                  </div>
+                  <div className="email-preview-note">
+                    <CheckCircle />
+                    <span>Option to include an online payment link</span>
+                  </div>
                 </div>
-                <div className="email-preview-divider" />
-                <div className="email-preview-line"><span>To</span><strong>Customer email address</strong></div>
-                <div className="email-preview-document">
-                  <span className="email-document-icon">PDF</span>
-                  <div><strong>Invoice document</strong><span>Generated from the invoice record</span></div>
-                </div>
-                <div className="email-preview-note">Option to include an online payment link</div>
               </div>
             </Grid>
 
@@ -502,15 +533,15 @@ export const Landing = () => {
               </Typography>
 
               <div className="feature-points-list">
-                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 0 }}>
+                <div className="point-item">
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
                   <span>Send from the invoice details view</span>
                 </div>
-                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 1 }}>
+                <div className="point-item">
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
                   <span>Attach the generated invoice PDF</span>
                 </div>
-                <div className="point-item" data-scroll-reveal style={{ '--reveal-order': 2 }}>
+                <div className="point-item">
                   <CheckCircle sx={{ color: '#236C39', fontSize: 20 }} />
                   <span>Optionally include an online payment link</span>
                 </div>
@@ -552,22 +583,34 @@ export const Landing = () => {
             </Grid>
 
             <Grid item xs={12} md={6} data-scroll-reveal="fade-left" data-scroll-duration="2000">
-              <div className="records-overview-card">
-                <div className="records-overview-header">
-                  <div><span className="records-overview-eyebrow">WORKSPACE</span><strong>Business records</strong></div>
-                  <AccountBalanceWallet sx={{ fontSize: 22, color: '#9A4F2F' }} />
+              <div className="records-overview-visual">
+                <span className="workspace-float-chip" aria-hidden="true"><AccountBalanceWallet /> One workspace</span>
+                <div className="records-overview-card">
+                  <div className="records-overview-header">
+                    <div><span className="records-overview-eyebrow">WORKSPACE</span><strong>Business records</strong></div>
+                    <span className="records-overview-header-icon"><AccountBalanceWallet /></span>
+                  </div>
+                  <div className="records-overview-toolbar">
+                    <span className="records-toolbar-dot" />
+                    <span className="records-toolbar-dot" />
+                    <span className="records-toolbar-dot" />
+                    <span className="records-toolbar-label">INVOICES &amp; PAYMENTS</span>
+                  </div>
+                  <div className="records-overview-row">
+                    <span className="records-overview-icon"><ReceiptLong /></span>
+                    <div><strong>Invoices</strong><span>View invoice details and status</span></div>
+                    <span className="records-overview-action"><span>View</span><ArrowForward /></span>
+                  </div>
+                  <div className="records-overview-row">
+                    <span className="records-overview-icon payment"><Payments /></span>
+                    <div><strong>Payments</strong><span>Review recorded payments and status</span></div>
+                    <span className="records-overview-action"><span>View</span><ArrowForward /></span>
+                  </div>
+                  <div className="records-overview-footer">
+                    <CheckCircle />
+                    <span>Invoice and payment records are available in their respective modules.</span>
+                  </div>
                 </div>
-                <div className="records-overview-row">
-                  <span className="records-overview-icon"><ReceiptLong /></span>
-                  <div><strong>Invoices</strong><span>View invoice details and status</span></div>
-                  <ArrowForward />
-                </div>
-                <div className="records-overview-row">
-                  <span className="records-overview-icon"><Payments /></span>
-                  <div><strong>Payments</strong><span>Review recorded payments and status</span></div>
-                  <ArrowForward />
-                </div>
-                <div className="records-overview-footer">Invoice and payment records are available in their respective modules.</div>
               </div>
             </Grid>
           </Grid>
