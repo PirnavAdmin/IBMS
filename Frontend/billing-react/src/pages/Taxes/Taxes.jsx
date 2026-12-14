@@ -412,7 +412,6 @@ export function TaxList({ search, setSearch }) {
                         "Tax Type",
                         "Rate",
                         "Calculation",
-                        "Priority",
                         "Effective From",
                         "Effective To",
                         "Status",
@@ -432,7 +431,6 @@ export function TaxList({ search, setSearch }) {
                         <td>{tax.type}</td>
                         <td>{tax.rate}%</td>
                         <td>{tax.calculation}</td>
-                        <td>{tax.priority}</td>
                         <td>{displayDate(tax.effectiveFrom)}</td>
                         <td>{tax.effectiveTo ? displayDate(tax.effectiveTo) : "No end date"}</td>
                         <td>
@@ -464,7 +462,7 @@ export function TaxList({ search, setSearch }) {
         <section className="tax-detail-panel" aria-label={`${selectedTax.name} details`} aria-live="polite">
           <div className="tax-detail-heading"><div><span className="tax-eyebrow">TAX RULE DETAILS</span><h2>{selectedTax.name}</h2></div><button type="button" className="tax-secondary-btn" onClick={() => setSelectedTax(null)}>Close</button></div>
           <dl className="tax-detail-grid">
-            {[["Tax Code", selectedTax.code], ["Tax Type", selectedTax.type], ["Rate", `${selectedTax.rate}%`], ["Calculation", selectedTax.calculation], ["Priority", selectedTax.priority], ["Effective From", displayDate(selectedTax.effectiveFrom)], ["Effective To", selectedTax.effectiveTo ? displayDate(selectedTax.effectiveTo) : "No end date"], ["Status", selectedTax.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
+            {[["Tax Code", selectedTax.code], ["Tax Type", selectedTax.type], ["Rate", `${selectedTax.rate}%`], ["Calculation", selectedTax.calculation], ["Effective From", displayDate(selectedTax.effectiveFrom)], ["Effective To", selectedTax.effectiveTo ? displayDate(selectedTax.effectiveTo) : "No end date"], ["Status", selectedTax.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
           </dl>
         </section>
       )}
@@ -527,7 +525,6 @@ function TaxForm({ initial, editing = false }) {
     ["type", "Tax Type", TAX_TYPES],
     ["rate", "Rate (%)", null, "text"],
     ["calculation", "Calculation Method", ["Inclusive", "Exclusive"]],
-    ["priority", "Priority", null, "number"],
     ["effectiveFrom", "Effective From", null, "date"],
     ["effectiveTo", "Effective To", null, "date"],
     ["status", "Status", ["Active", "Inactive"]],
@@ -544,7 +541,13 @@ function TaxForm({ initial, editing = false }) {
         </div>
       </header>
       <form className="tax-card tax-form" onSubmit={submit} noValidate>
-        <p className="tax-form-hint">Fields marked * are required.</p>
+        <div className="tax-form-heading">
+          <div>
+            <span className="tax-eyebrow">TAX CONFIGURATION</span>
+            <h2>{editing ? "Update tax details" : "Create tax rule"}</h2>
+          </div>
+          <p className="tax-form-hint">Fields marked * are required.</p>
+        </div>
         <fieldset disabled={saving}>
           <div className="tax-form-grid">
             {fields.map(([name, label, options, type]) => (
