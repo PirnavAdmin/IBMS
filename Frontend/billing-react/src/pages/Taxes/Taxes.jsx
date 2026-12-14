@@ -25,6 +25,15 @@ import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import MoreVert from '@mui/icons-material/MoreVert';
+import Menu from '@mui/material/Menu';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Button from '@mui/material/Button';
 import { DashboardHeader } from "../../components/dashboard/DashboardHeader";
 import { taxService, taxError } from "../../services/taxService";
 import { TAX_TYPES, TAX_DATE_MIN, TAX_DATE_MAX, emptyTax, validateTax, validateTaxName, validateTaxCode, validateTaxRate, getLiveTaxRateError, validateTaxDateFields, calculatePreview } from "./taxModel";
@@ -256,7 +265,27 @@ export function TaxList({ search, setSearch }) {
   const [status, setStatus] = useState("All");
   const [notice, setNotice] = useState(() => state?.taxNotice || "");
   const [selectedTax, setSelectedTax] = useState(null);
+  const [deletingTaxId, setDeletingTaxId] = useState(null);
+  const [actionMenuAnchor, setActionMenuAnchor] = useState(null);
+  const [actionMenuTax, setActionMenuTax] = useState(null);
+  const [taxPendingDelete, setTaxPendingDelete] = useState(null);
   const taxes = query.data || [];
+  const handleDeleteTax = async (tax) => {
+    if (deletingTaxId != null) return;
+    setDeletingTaxId(tax.id);
+    try {
+      await activeTaxService.delete(tax.id);
+      if (String(selectedTax?.id) === String(tax.id)) setSelectedTax(null);
+      await query.refetch();
+      setNotice(`Tax rule "${tax.name}" deleted.`);
+      return true;
+    } catch (error) {
+      setNotice(taxError(error));
+      return false;
+    } finally {
+      setDeletingTaxId(null);
+    }
+  };
   const openSummary = (tone) => {
     setSearch("");
     setType("All");
@@ -441,13 +470,19 @@ export function TaxList({ search, setSearch }) {
                           </span>
                         </td>
                         <td>
-                          <Link
-                            className="tax-edit"
-                            aria-label={`Edit ${tax.name}`}
-                            to={`/settings/taxes/${encodeURIComponent(tax.id)}/edit`}
+                          <button
+                            type="button"
+                            className="tax-row-menu-trigger"
+                            aria-label={`Actions for ${tax.name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={actionMenuTax?.id === tax.id && Boolean(actionMenuAnchor)}
+                            onClick={(event) => {
+                              setActionMenuAnchor(event.currentTarget);
+                              setActionMenuTax(tax);
+                            }}
                           >
-                            Edit
-                          </Link>
+                            <MoreVert fontSize="small" />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -458,6 +493,52 @@ export function TaxList({ search, setSearch }) {
           </section>
         </>
       )}
+      <Menu
+        anchorEl={actionMenuAnchor}
+        open={Boolean(actionMenuAnchor && actionMenuTax)}
+        onClose={() => { setActionMenuAnchor(null); setActionMenuTax(null); }}
+        PaperProps={{ className: 'tax-row-actions-menu' }}
+        MenuListProps={{ 'aria-label': `${actionMenuTax?.name || 'Tax'} actions`, dense: true }}
+      >
+        {actionMenuTax && <MenuItem component={Link} to={`/settings/taxes/${encodeURIComponent(actionMenuTax.id)}/edit`} onClick={() => { setActionMenuAnchor(null); setActionMenuTax(null); }}>
+          <EditOutlined fontSize="small" /> Edit
+        </MenuItem>}
+        {actionMenuTax && <MenuItem disabled={deletingTaxId != null} onClick={() => {
+          const tax = actionMenuTax;
+          setActionMenuAnchor(null);
+          setActionMenuTax(null);
+          setTaxPendingDelete(tax);
+        }}>
+          <DeleteOutline fontSize="small" /> Delete
+        </MenuItem>}
+      </Menu>
+      <Dialog
+        open={Boolean(taxPendingDelete)}
+        onClose={() => { if (deletingTaxId == null) setTaxPendingDelete(null); }}
+        aria-labelledby="tax-delete-dialog-title"
+        aria-describedby="tax-delete-dialog-description"
+        PaperProps={{ className: 'tax-delete-dialog' }}
+      >
+        <DialogTitle id="tax-delete-dialog-title">Delete tax rule?</DialogTitle>
+        <DialogContent id="tax-delete-dialog-description">
+          {taxPendingDelete && <>Are you sure you want to delete <strong>{taxPendingDelete.name}</strong>? This action cannot be undone.</>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deletingTaxId != null} onClick={() => setTaxPendingDelete(null)}>Cancel</Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingTaxId != null}
+            onClick={async () => {
+              if (!taxPendingDelete) return;
+              const tax = taxPendingDelete;
+              if (await handleDeleteTax(tax)) setTaxPendingDelete(null);
+            }}
+          >
+            {deletingTaxId != null ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       {!query.isError && selectedTax && (
         <section className="tax-detail-panel" aria-label={`${selectedTax.name} details`} aria-live="polite">
           <div className="tax-detail-heading"><div><span className="tax-eyebrow">TAX RULE DETAILS</span><h2>{selectedTax.name}</h2></div><button type="button" className="tax-secondary-btn" onClick={() => setSelectedTax(null)}>Close</button></div>

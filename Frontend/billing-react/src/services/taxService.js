@@ -48,6 +48,7 @@ export const taxApi = {
   getSettings: () => apiClient.get(endpoint),
   createRate: payload => apiClient.post(ratesEndpoint, payload),
   updateRate: (id, payload) => apiClient.put(`${ratesEndpoint}/${encodeURIComponent(id)}`, payload),
+  deleteRate: id => apiClient.delete(`${ratesEndpoint}/${encodeURIComponent(id)}`),
 };
 export const taxService = {
   async list() {
@@ -61,6 +62,14 @@ export const taxService = {
     const rate = unwrap(response);
     if (rate.id == null) throw new Error('The backend did not confirm the saved tax rule. Reload before trying again.');
     return mapRate(rate);
+  },
+  async delete(id) {
+    const response = await taxApi.deleteRate(id);
+    const result = response && Object.hasOwn(response, 'data') ? response.data : response;
+    if (result?.success === false) throw new Error(safeMessage(result.message) || 'The tax deletion request was rejected.');
+    const deleted = result && Object.hasOwn(result, 'data') ? result.data : result;
+    if (deleted !== true) throw new Error('The backend did not confirm deleting this tax rule.');
+    return true;
   },
 };
 export function taxError(error) {
