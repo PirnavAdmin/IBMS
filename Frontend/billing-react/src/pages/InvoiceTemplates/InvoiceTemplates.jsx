@@ -238,7 +238,7 @@ const configFromTemplate = (template = {}, preferActiveVersion = false) => {
     terms: terms.termsAndConditions || terms.terms || '',
     usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout),
     usePirnavSidebarLayout: Boolean(layout.usePirnavSidebarLayout || layout.UsePirnavSidebarLayout),
-    isProtectedDefault: Boolean(template.isProtectedDefault || template.IsProtectedDefault || isSystemProtectedFallback),
+    isProtectedDefault: false,
     showLogo: (layout.showLogo ?? layout.ShowLogo) !== false,
     templateDesign: detectedDesign,
     sections: { ...DEFAULT_SECTIONS, ...(layout.sections || layout.Sections || {}) },
@@ -258,6 +258,13 @@ const paymentDetailsText = (config) => [
   config.cardPaymentInstructions && `Card instructions: ${config.cardPaymentInstructions}`,
   config.paymentDetails
 ].filter(Boolean).join('\n');
+const normalizeTemplateCompanyPhone = (phone, fallback = '') => {
+  const raw = String(phone || '').trim();
+  if (!raw) return fallback || null;
+  const compact = raw.replace(/[\s()-]+/g, '');
+  return /^(?:\+91)?[6-9]\d{9}$/.test(compact) ? compact : (fallback || raw);
+};
+
 const requestFromConfig = (config, extra = {}) => ({
   name: (config.name || '').trim(),
   description: config.description || null,
@@ -285,7 +292,7 @@ const requestFromConfig = (config, extra = {}) => ({
     postalCode: config.postalCode || null,
     country: config.country || 'India',
     email: config.email || null,
-    phone: config.phone || null,
+    phone: config.phone ? normalizeTemplateCompanyPhone(config.phone, config.phone) : null,
     website: config.website || null,
   },
   layout: {
@@ -972,7 +979,7 @@ export function InvoiceTemplates() {
   const isActiveTemplate = (template) => template.status === 2 || template.status === 'Active';
   const isDraftTemplate = (template) => template.status === 1 || template.status === 'Draft';
   const isDefaultTemplate = (template) => Boolean(template.isDefault || template.IsDefault) && isActiveTemplate(template);
-  const isProtectedDefaultTemplate = (template) => Boolean(template.isProtectedDefault || template.IsProtectedDefault);
+  const isProtectedDefaultTemplate = () => false;
   const isSelectedForInvoice = (template) => selections?.invoiceTemplateId != null && Number(selections.invoiceTemplateId) === Number(templateKey(template));
   const isSelectedForQuotation = (template) => selections?.quotationTemplateId != null && Number(selections.quotationTemplateId) === Number(templateKey(template));
 
@@ -1000,7 +1007,7 @@ export function InvoiceTemplates() {
       setSelections(updatedSelections);
       setNotice(
         docType === 'Invoice'
-          ? 'Invoice template restored to the original protected default template.'
+          ? 'Invoice template restored to the default invoice template.'
           : 'Quotation template restored to the default quotation layout.'
       );
       await load();
@@ -1153,14 +1160,12 @@ export function InvoiceTemplates() {
             <span className="template-selection-card-eyebrow">Invoice Document Template</span>
             <h2>{selections?.invoiceTemplateName || 'Default Invoice Template'}</h2>
           </div>
-          <span className={`template-doc-badge ${selections?.invoiceUseProtectedDefault !== false ? 'is-protected' : 'is-invoice'}`}>
-            {selections?.invoiceUseProtectedDefault !== false ? 'Protected Default' : 'Active Selection'}
+          <span className="template-doc-badge is-invoice">
+            Active Selection
           </span>
         </div>
         <p className="template-selection-card-sub">
-          {selections?.invoiceUseProtectedDefault !== false
-            ? 'Using your preserved default invoice layout. You can select another gallery template anytime without losing it.'
-            : 'Applied to newly generated and sent invoice PDFs. Previously issued invoices remain unchanged.'}
+          Applied to newly generated and sent invoice PDFs. Previously issued invoices remain unchanged.
         </p>
         <div className="template-selection-actions">
           <Button size="small" variant="outlined" onClick={() => openGalleryFor('Invoice')} disabled={selectionBusy}>Select from Gallery</Button>
@@ -1230,7 +1235,7 @@ export function InvoiceTemplates() {
             const isProtected = isProtectedDefaultTemplate(template);
             const selectedInv = isSelectedForInvoice(template);
             const selectedQt = isSelectedForQuotation(template);
-            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={isProtected ? `/templates-branding/branding?docType=Invoice&templateId=${id}` : `/templates-branding/${id}/edit`}>{template.name || template.Name}</Link>{isProtected && <span className="template-doc-badge is-protected">Protected Default</span>}{selectedInv && <span className="template-doc-badge is-invoice">Invoice</span>}{selectedQt && <span className="template-doc-badge is-quotation">Quotation</span>}{(template.isDefault || template.IsDefault) && !selectedInv && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
+            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={`/templates-branding/${id}/edit`}>{template.name || template.Name}</Link>{selectedInv && <span className="template-doc-badge is-invoice">Invoice</span>}{selectedQt && <span className="template-doc-badge is-quotation">Quotation</span>}{(template.isDefault || template.IsDefault) && !selectedInv && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
               template={template} isActive={isActiveTemplate(template)} isDraft={isDraftTemplate(template)} isDefault={isDefaultTemplate(template)}
               isProtectedDefault={isProtected} isSystemTemplate={isSystem}
               busy={selectionBusy || statusBusyId === id || defaultBusyId === id || (deleteBusy && deleteTarget && templateKey(deleteTarget) === id)}
@@ -2283,7 +2288,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
       draft.clear();
       setNotice(
         docType === 'Invoice'
-          ? 'Invoice template restored to the original protected default template.'
+          ? 'Invoice template restored to the default invoice template.'
           : 'Quotation template restored to default quotation layout.'
       );
       await loadForDocType(docType);
@@ -2360,10 +2365,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
     finally { setSaving(false); }
   };
 
-  const isReadOnlyProtected = docType === 'Invoice' && Boolean(
-    config.isProtectedDefault
-    || (selections?.invoiceUseProtectedDefault && Number(activeTemplateId) === Number(selections?.invoiceTemplateId))
-  );
+  const isReadOnlyProtected = false;
 
   return <TemplatePage title="Branding & customization" description={creationFlow ? 'Complete branding details with live preview before activating.' : 'Customize colors, logo, fonts, header, and footer independently for Invoices and Quotations.'} hideNavigation={creationFlow}>
     <TemplateSuccessNotice message={notice} onClose={() => setNotice('')} />
@@ -2392,7 +2394,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
             )}
             {savedTemplates.map((t) => (
               <MenuItem key={t.id || t.Id} value={String(t.id || t.Id)}>
-                {(t.name || t.Name) + ((t.isProtectedDefault || t.IsProtectedDefault) ? ' (Protected Default)' : '')}
+                {t.name || t.Name}
               </MenuItem>
             ))}
           </TextField>
@@ -2428,7 +2430,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
             <h2>{creationFlow ? 'Step 2 – Branding Settings' : `${docType} Branding Settings`}</h2>
             <p>Changes appear immediately in the live preview panel.</p>
           </div>
-          <Chip label={isReadOnlyProtected ? 'Protected Default' : (config.name || 'Custom')} color={isReadOnlyProtected ? 'success' : 'default'} size="small" />
+          <Chip label={config.name || 'Default'} color="default" size="small" />
         </div>
         {initialLoading ? (
           <div className="template-empty" style={{ padding: '32px 0' }}><CircularProgress size={24} /> Loading branding settings…</div>

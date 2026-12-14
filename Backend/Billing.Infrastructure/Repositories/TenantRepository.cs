@@ -44,7 +44,10 @@ public class TenantRepository : ITenantRepository
 
     public async Task UpdateAsync(Tenant tenant)
     {
-        _context.Tenants.Update(tenant);
+        if (_context.Entry(tenant).State == EntityState.Detached)
+        {
+            _context.Tenants.Update(tenant);
+        }
         await _context.SaveChangesAsync();
     }
 

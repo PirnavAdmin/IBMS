@@ -623,5 +623,26 @@ public class AuthServiceTests
             IsRevoked = false
         };
     }
+
+    [Fact]
+    public async Task VerifyCurrentPasswordAsync_ValidatesCurrentPasswordCorrectly()
+    {
+        var user = new User
+        {
+            Name = "Acme Admin",
+            Email = "verify-pwd@acme.test",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Secret@123"),
+            TenantId = 1,
+            IsActive = true
+        };
+        await _userRepository.AddAsync(user);
+
+        var wrong = await _authService.VerifyCurrentPasswordAsync(user.Id, "WrongPass@1");
+        Assert.False(wrong.Success);
+        Assert.Equal("Incorrect current password.", wrong.Message);
+
+        var valid = await _authService.VerifyCurrentPasswordAsync(user.Id, "Secret@123");
+        Assert.True(valid.Success);
+    }
 }
 

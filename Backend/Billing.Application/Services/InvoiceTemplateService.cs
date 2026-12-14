@@ -209,6 +209,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     private static readonly Regex ValidCompanyNameRegex = new(@"^[\p{L}\p{M}0-9\s\-'.,()&]+$", RegexOptions.Compiled);
     private static readonly Regex ValidCompanyAddressRegex = new(@"^[\p{L}\p{M}0-9\s,.\-/&'():]+$", RegexOptions.Compiled);
     private static readonly Regex ValidCompanyEmailRegex = new(@"^[a-zA-Z0-9]+([._+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$", RegexOptions.Compiled);
+    private static readonly Regex ValidGstinRegex = new(@"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static void ValidateCompanyName(string? companyName)
     {
@@ -257,6 +258,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var validName = ValidateTemplateName(request.Name);
         ValidateInvoiceHeader(request.Terms);
         ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAndNormalizeGstin(request.CompanyDetails);
         ValidateAccountHolderName(request.PaymentInstructions);
         ValidateBankName(request.PaymentInstructions);
         ValidateIfscCode(request.PaymentInstructions);
@@ -331,7 +333,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         }
         if (validateCompanyDetails)
         {
+            ValidateCompanyName(request.CompanyDetails?.CompanyName);
             ValidatePhoneNumber(request.CompanyDetails);
+            ValidateAndNormalizeGstin(request.CompanyDetails);
         }
         if (validatePaymentInstructions)
         {
@@ -345,8 +349,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (!allowProtectedCompanySync && IsProtectedDefaultTemplate(template))
-            throw new InvalidOperationException("The protected default invoice template cannot be modified directly. Use Duplicate / Customize an Editable Copy instead.");
+        // Direct editing of the default template is allowed; only validate unique name.
 
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId, excludeId: id))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
@@ -452,11 +455,56 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var phone = companyDetails?.Phone?.Trim();
         if (string.IsNullOrEmpty(phone)) return;
 
-        var normalized = phone.Replace("(", string.Empty).Replace(")", string.Empty).Replace("-", string.Empty);
-        if (!Regex.IsMatch(phone, @"^[0-9()+-]+$", RegexOptions.CultureInvariant)
+        var normalized = Regex.Replace(phone, @"[\s()-]+", string.Empty, RegexOptions.CultureInvariant);
+        if (!Regex.IsMatch(phone, @"^[0-9()\s+-]+$", RegexOptions.CultureInvariant)
             || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
         {
             throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
+        }
+    }
+
+    private static string? ValidateAndNormalizeGstin(CompanyDetailsConfigDto? companyDetails)
+    {
+        if (companyDetails == null) return null;
+
+        var raw = companyDetails.TaxId?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            companyDetails.TaxId = null;
+            return null;
+        }
+
+        var normalized = raw.ToUpperInvariant();
+        if (!ValidGstinRegex.IsMatch(normalized))
+        {
+            throw new InvalidOperationException("Enter a valid 15-character GSTIN (e.g., 27AAPFU0939F1ZV).");
+        }
+
+        companyDetails.TaxId = normalized;
+        return normalized;
+    }
+
+    private async Task ApplyTenantCompanyDetailsAsync(TemplateVersionDto versionDto, int tenantId)
+    {
+        if (_tenantRepository == null || tenantId <= 0) return;
+
+        try
+        {
+            var tenant = await _tenantRepository.GetByIdAsync(tenantId);
+            if (tenant == null) return;
+
+            versionDto.CompanyDetails ??= new CompanyDetailsConfigDto();
+            if (!string.IsNullOrWhiteSpace(tenant.Name))
+            {
+                versionDto.CompanyDetails.CompanyName = tenant.Name.Trim();
+            }
+            versionDto.CompanyDetails.TaxId = string.IsNullOrWhiteSpace(tenant.TaxId)
+                ? null
+                : tenant.TaxId.Trim().ToUpperInvariant();
+        }
+        catch
+        {
+            // Non-blocking tenant lookup
         }
     }
 
@@ -659,8 +707,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (IsProtectedDefaultTemplate(template))
-            throw new InvalidOperationException("The protected default invoice template cannot be deactivated.");
+        if (template.IsDefault)
+            throw new InvalidOperationException("Default invoice template cannot be deactivated. Please set another template as default first.");
 
         template.Status = DomainStatus.Inactive;
         template.IsDefault = false;
@@ -849,6 +897,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             if ((request.OverrideTemplateId.HasValue || (request.ForceRegenerate && (isDraftInvoice || !hasFrozenTemplate))) && version != null)
             {
                 versionDto = MapVersionToDto(version);
+                await ApplyTenantCompanyDetailsAsync(versionDto, tenantId);
                 snapshot.TemplateVersionId = version.Id;
                 snapshot.TemplateConfigJson = JsonSerializer.Serialize(versionDto, JsonOpts);
                 refreshSnapshotTemplate = true;
@@ -864,6 +913,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             snapshotDto = await BuildSnapshotDtoAsync(invoice, tenantId);
             snapshotDto.IncludePayOnlineLink = request.IncludePayOnlineLink ?? invoice.IncludePayOnlineButton;
             versionDto = version != null ? MapVersionToDto(version) : BuildDefaultVersionDto();
+            await ApplyTenantCompanyDetailsAsync(versionDto, tenantId);
 
             snapshot = new InvoiceSnapshot
             {
@@ -1051,6 +1101,32 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
         var dto = MapToDto(template);
         var activeVersion = dto.ActiveVersion ?? BuildDefaultVersionDto();
+        var companyDetails = activeVersion.CompanyDetails ?? new CompanyDetailsConfigDto();
+
+        if (_tenantRepository != null && tenantId > 0)
+        {
+            try
+            {
+                var tenant = await _tenantRepository.GetByIdAsync(tenantId);
+                if (tenant != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(tenant.Name))
+                        companyDetails.CompanyName = tenant.Name.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.Email) && !string.IsNullOrWhiteSpace(tenant.CompanyEmail))
+                        companyDetails.Email = tenant.CompanyEmail.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.Phone) && !string.IsNullOrWhiteSpace(tenant.Phone))
+                        companyDetails.Phone = tenant.Phone.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.AddressLine1) && !string.IsNullOrWhiteSpace(tenant.Address))
+                        companyDetails.AddressLine1 = tenant.Address.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.TaxId) && !string.IsNullOrWhiteSpace(tenant.TaxId))
+                        companyDetails.TaxId = tenant.TaxId.Trim().ToUpperInvariant();
+                }
+            }
+            catch
+            {
+                // Non-blocking tenant lookup
+            }
+        }
 
         return new CompanyBrandingDto
         {
@@ -1058,7 +1134,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             TemplateName = dto.Name,
             Style = dto.Style.ToString(),
             Branding = activeVersion.Branding,
-            CompanyDetails = activeVersion.CompanyDetails
+            CompanyDetails = companyDetails
         };
     }
 
@@ -1200,8 +1276,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                         tenant.CompanyEmail = request.CompanyDetails.Email.Trim();
                     if (!string.IsNullOrWhiteSpace(request.CompanyDetails.Phone))
                         tenant.Phone = request.CompanyDetails.Phone.Trim();
-                    if (!string.IsNullOrWhiteSpace(request.CompanyDetails.TaxId))
-                        tenant.TaxId = request.CompanyDetails.TaxId.Trim();
+                    tenant.TaxId = string.IsNullOrWhiteSpace(request.CompanyDetails.TaxId)
+                        ? null
+                        : request.CompanyDetails.TaxId.Trim().ToUpperInvariant();
                     if (!string.IsNullOrWhiteSpace(request.CompanyDetails.AddressLine1))
                         tenant.Address = request.CompanyDetails.AddressLine1.Trim();
                     tenant.UpdatedAtUtc = DateTime.UtcNow;
@@ -1922,7 +1999,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             Style = (ContractStyle)t.Style,
             Status = (ContractStatus)t.Status,
             IsDefault = t.IsDefault,
-            IsProtectedDefault = IsProtectedDefaultTemplate(t),
+            IsProtectedDefault = false,
             CurrentVersionNumber = activeVersion?.VersionNumber ?? t.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault()?.VersionNumber ?? t.CurrentVersionNumber,
             ActiveVersionId = activeVersion?.Id,
             ActiveVersion = activeVersion != null ? MapVersionToDto(activeVersion, true) : null,

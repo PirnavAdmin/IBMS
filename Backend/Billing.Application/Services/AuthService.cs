@@ -2351,6 +2351,24 @@ public class AuthService
         _profileEmailChangeOtpStore.TryRemove($"{userId}:{newEmail.Trim().ToLowerInvariant()}", out _);
     }
 
+    public async Task<(bool Success, string Message)> VerifyCurrentPasswordAsync(int userId, string currentPassword)
+    {
+        if (userId <= 0)
+            return (false, "Invalid user account.");
+
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+            return (false, "User account not found.");
+
+        if (string.IsNullOrWhiteSpace(user.PasswordHash))
+            return (false, "Current password verification is unavailable for external sign-in accounts.");
+
+        if (string.IsNullOrWhiteSpace(currentPassword) || !BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+            return (false, "Incorrect current password.");
+
+        return (true, "Current password verified.");
+    }
+
     public async Task<(bool Success, string Message, UserClaimsDto? Profile)> ConfirmProfileEmailChangeAsync(
         int userId,
         string newEmail,

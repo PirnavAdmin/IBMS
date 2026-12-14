@@ -222,4 +222,53 @@ public class HelpAndContactEmailTests
         Assert.Contains("care@primeretailers.com", capturedBody);
         Assert.Contains("+91 9123456789", capturedBody);
     }
+
+    [Fact]
+    public async Task SendInvoiceNotificationAsync_IncludesCompanyGstinWhenSet_AndHidesWhenEmpty()
+    {
+        var invoiceId = 55;
+        var tenantId = 2;
+        var invoice = new Invoice
+        {
+            Id = invoiceId,
+            TenantId = tenantId,
+            InvoiceNumber = "INV-2026-0055",
+            Currency = "INR",
+            TotalAmount = 1180m,
+            BalanceAmount = 1180m,
+            Customer = new Customer { Name = "Buyer", Email = "buyer@example.com" }
+        };
+        var tenant = new Tenant
+        {
+            Id = tenantId,
+            Name = "Acme Tech",
+            CompanyEmail = "billing@acme.test",
+            TaxId = "27AAPFU0939F1ZV"
+        };
+
+        _invoiceRepoMock.Setup(r => r.GetByIdAsync(invoiceId, tenantId, default)).ReturnsAsync(invoice);
+        _tenantRepoMock.Setup(r => r.GetByIdAsync(tenantId)).ReturnsAsync(tenant);
+        _templateRepoMock.Setup(r => r.GetActiveTemplateAsync(tenantId, "InvoiceSent", "Email")).ReturnsAsync((NotificationTemplate?)null);
+
+        string? capturedBody = null;
+        _emailMock.Setup(e => e.SendEmailAsync(
+                "buyer@example.com",
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<byte[]?>(),
+                It.IsAny<string?>()))
+            .Callback<string, string, string, byte[]?, string?>((_, _, body, _, _) => capturedBody = body)
+            .Returns(Task.CompletedTask);
+
+        var withGstin = await _notificationService.SendInvoiceNotificationAsync(invoiceId, tenantId, "InvoiceSent");
+        Assert.True(withGstin.Success);
+        Assert.Contains("GSTIN:", capturedBody);
+        Assert.Contains("27AAPFU0939F1ZV", capturedBody);
+
+        tenant.TaxId = null;
+        capturedBody = null;
+        var withoutGstin = await _notificationService.SendInvoiceNotificationAsync(invoiceId, tenantId, "InvoiceSent");
+        Assert.True(withoutGstin.Success);
+        Assert.DoesNotContain("GSTIN:", capturedBody);
+    }
 }

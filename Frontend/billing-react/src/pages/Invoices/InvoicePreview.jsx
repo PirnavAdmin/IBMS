@@ -25,6 +25,13 @@ export function InvoicePreview() {
     retry: false,
     staleTime: 0,
   });
+  const companyBranding = useQuery({
+    queryKey: ["company-branding", user?.tenantId || "current"],
+    queryFn: () => templateApi.getCompanyBranding(),
+    enabled: user.permissions.view,
+    retry: false,
+    staleTime: 0,
+  });
   useEffect(
     () => () => {
       if (url) URL.revokeObjectURL(url);
@@ -65,6 +72,11 @@ export function InvoicePreview() {
               Edit draft
             </Button>
           )}
+          {invoice.data && (
+            <Button className="invoice-preview-action" variant="outlined" onClick={() => window.print()}>
+              Print
+            </Button>
+          )}
           {invoice.data && invoice.data.status !== "Draft" && (
             <Button variant="contained" disabled={busy} onClick={openPdf}>
               Open server PDF
@@ -94,7 +106,10 @@ export function InvoicePreview() {
               customer contact details. The server PDF supplies the
               authoritative branding and snapshot.
             </Alert>
-            <InvoiceDocument invoice={invoice.data} />
+            <InvoiceDocument
+              invoice={invoice.data}
+              companyDetails={companyBranding.data?.companyDetails}
+            />
           </>
         )
       )}

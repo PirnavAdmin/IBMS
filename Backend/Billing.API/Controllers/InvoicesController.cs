@@ -18,19 +18,22 @@ public class InvoicesController : ControllerBase
     private readonly IInvoiceCommunicationRepository _communicationRepository;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICustomerRepository? _customerRepository;
+    private readonly ITenantRepository? _tenantRepository;
 
     public InvoicesController(
         IInvoiceService invoiceService,
         IInvoiceRepository invoiceRepository,
         IInvoiceCommunicationRepository communicationRepository,
         IAuditLogRepository auditLogRepository,
-        ICustomerRepository? customerRepository = null)
+        ICustomerRepository? customerRepository = null,
+        ITenantRepository? tenantRepository = null)
     {
         _invoiceService = invoiceService;
         _invoiceRepository = invoiceRepository;
         _communicationRepository = communicationRepository;
         _auditLogRepository = auditLogRepository;
         _customerRepository = customerRepository;
+        _tenantRepository = tenantRepository;
     }
 
     [HttpGet]
@@ -170,6 +173,16 @@ public class InvoicesController : ControllerBase
                 string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase))
             {
                 return Forbid();
+            }
+        }
+
+        if (_tenantRepository != null)
+        {
+            var tenant = await _tenantRepository.GetByIdAsync(tenantId.Value);
+            if (tenant != null)
+            {
+                invoice.CompanyName = tenant.Name;
+                invoice.CompanyGstin = string.IsNullOrWhiteSpace(tenant.TaxId) ? null : tenant.TaxId.Trim().ToUpperInvariant();
             }
         }
 

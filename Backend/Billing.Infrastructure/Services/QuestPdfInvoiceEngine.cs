@@ -765,6 +765,10 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
 
                 var website = template.CompanyDetails.Website ?? "https://www.pirnav.com/";
                 sidebar.Item().PaddingTop(2).Text(website).FontSize(7.5f).FontColor("#F4ECE6");
+                if (!string.IsNullOrWhiteSpace(template.CompanyDetails.TaxId))
+                {
+                    sidebar.Item().PaddingTop(2).Text($"GSTIN: {template.CompanyDetails.TaxId}").FontSize(7.5f).FontColor("#F4ECE6");
+                }
 
                 // 3. BILL TO Section
                 sidebar.Item().PaddingTop(24).Text("BILL TO").FontSize(8f).Bold().FontColor("#D5C0B0");
@@ -1217,6 +1221,7 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
                 if (!string.IsNullOrWhiteSpace(address)) comp.Item().AlignRight().Text(address).FontSize(7.5f).FontColor(Color.FromHex(TextMuted));
                 if (!string.IsNullOrWhiteSpace(template.CompanyDetails.Email)) comp.Item().AlignRight().Text(template.CompanyDetails.Email).FontSize(7.5f).FontColor(Color.FromHex(TextMuted));
                 if (!string.IsNullOrWhiteSpace(template.CompanyDetails.Phone)) comp.Item().AlignRight().Text(template.CompanyDetails.Phone).FontSize(7.5f).FontColor(Color.FromHex(TextMuted));
+                if (!string.IsNullOrWhiteSpace(template.CompanyDetails.TaxId)) comp.Item().AlignRight().Text($"GSTIN: {template.CompanyDetails.TaxId}").FontSize(7.5f).FontColor(Color.FromHex(TextMuted));
             });
         });
 
@@ -1426,6 +1431,9 @@ public class QuestPdfInvoiceEngine : IInvoicePdfEngine
 
                     if (!string.IsNullOrWhiteSpace(template.CompanyDetails.Phone))
                         comp.Item().AlignRight().Text(template.CompanyDetails.Phone).FontSize(8.5f).FontColor(Color.FromHex("#4B5563"));
+
+                    if (!string.IsNullOrWhiteSpace(template.CompanyDetails.TaxId))
+                        comp.Item().AlignRight().Text($"GSTIN: {template.CompanyDetails.TaxId}").FontSize(8.5f).FontColor(Color.FromHex("#4B5563"));
                 });
             });
 
