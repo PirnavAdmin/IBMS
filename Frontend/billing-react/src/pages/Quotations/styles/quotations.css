@@ -210,6 +210,7 @@
 .quote-charge-row.quote-tax-row { max-width: min(100%, 920px); grid-template-columns: repeat(3, minmax(0, 1fr)) 35px; align-items: center; }
 .quote-charge-row.quote-discount-row,
 .quote-charge-row.quote-additional-charge-row { max-width: min(100%, 920px); grid-template-columns: repeat(3, minmax(0, 1fr)) 35px; align-items: center; }
+.quote-charge-row.quote-discount-row { max-width: min(100%, 1100px); grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(90px, .8fr) minmax(90px, .7fr) minmax(110px, .85fr) 40px; }
 .quote-charge-row.quote-tax-row > select,
 .quote-charge-row.quote-tax-row > input,
 .quote-charge-row.quote-discount-row > select,
@@ -232,11 +233,15 @@
 .quote-charge-amount { position: relative; min-width: 0; }
 .quote-charge-amount > span { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); color: var(--text-primary); font-size: .8rem; pointer-events: none; }
 .quote-charge-amount > input { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 8px 7px 27px; font-size: .8rem; }
+.quote-charge-tax-custom-wrap { height: 40px; }
+.quote-charge-tax-custom-wrap > input { height: 40px; padding-right: 8px; }
+.quote-charge-calculated { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 7px 10px; overflow: hidden; border: 1px solid #d9cec5; border-radius: 7px; background: #fbf7f3; color: var(--text-primary); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .quote-tax-delete { justify-self: center; }
 @media (max-width: 700px) {
   .quote-charge-row.quote-tax-row,
   .quote-charge-row.quote-discount-row,
   .quote-charge-row.quote-additional-charge-row { max-width: 100%; grid-template-columns: minmax(0, 1fr) 35px; }
+  .quote-charge-row.quote-discount-row { grid-template-columns: minmax(0, 1fr) 35px; }
   .quote-charge-row.quote-tax-row > *,
   .quote-charge-row.quote-discount-row > *,
   .quote-charge-row.quote-additional-charge-row > *,
@@ -245,6 +250,7 @@
   .quote-charge-row.quote-discount-row > .quote-icon-btn,
   .quote-charge-row.quote-additional-charge-row > .quote-icon-btn { grid-column: 2; grid-row: 1 / 4; align-self: center; }
   .quote-charge-row.quote-tax-row > .quote-icon-btn { grid-row: 1 / 5; }
+  .quote-charge-row.quote-discount-row > .quote-icon-btn { grid-row: 1 / 6; }
 }
 .quote-audit-toolbar { justify-content: space-between; margin: 18px 0; flex-wrap: wrap; }
 .quote-audit-search { display: flex; align-items: center; gap: 8px; width: min(100%, 370px); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; color: var(--text-secondary); }
@@ -1893,7 +1899,7 @@
 .quotation-form-page .quote-service-custom-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .quotation-form-page .quote-service-custom-inputs label { display: grid; min-width: 0; gap: 4px; color: var(--text-secondary); font-size: .62rem; font-weight: 700; }
 .quotation-form-page .quote-service-custom-inputs input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 5px 6px; font-size: .72rem; }
-.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td { vertical-align: top; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td { vertical-align: middle; }
 .app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(1),
 .app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(1),
 .app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(2),
@@ -1918,6 +1924,55 @@
 .quotation-form-page .quote-items-table .quote-item-unit-price,
 .quotation-form-page .quote-items-table .quote-item-total strong { text-align: right; }
 .quotation-form-page .quote-items-table .quote-item-remove { text-align: center; }
+.quotation-form-page .quote-item-price-field { position: relative; width: 100%; min-width: 0; }
+.quotation-form-page .quote-item-price-field > span { position: absolute; inset-inline-start: 10px; top: 50%; z-index: 1; transform: translateY(-50%); color: var(--text-secondary); font-size: .82rem; pointer-events: none; }
+.quotation-form-page .quote-item-price-field > .quote-item-unit-price { padding-inline-start: 25px; text-align: right; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th.quote-item-total-heading,
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td.quote-item-total { text-align: right; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td.quote-item-total { padding-inline-end: 12px; }
+.quotation-form-page .quote-items-table tbody input:not([type="checkbox"]) { height: 35px; min-height: 35px; padding-block: 5px; }
+.quotation-form-page .quote-items-table .quote-item-select .quote-themed-select-trigger,
+.quotation-form-page .quote-items-table .quote-product-picker .quote-picker-input { height: 35px; min-height: 35px; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th.quote-item-total-heading { text-align: right !important; padding-inline-end: 12px; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td.quote-item-total { text-align: right !important; }
+.quotation-form-page .quote-items-table tbody td.quote-item-total strong { display: block; width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.quote-picker-menu-search { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #eee5df; background: #fff; color: var(--text-secondary); }
+.quote-picker-menu-search svg { flex: 0 0 auto; font-size: 18px; }
+.quote-picker-menu .quote-picker-menu-search input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 6px 8px !important; border: 1px solid #d9cec5 !important; border-radius: 6px; background: #fff; color: var(--text-primary); font: inherit; font-size: .82rem; }
+.quote-picker-menu button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.quotation-form-page .quote-items-table { table-layout: fixed; }
+.quotation-form-page .quote-items-table th,
+.quotation-form-page .quote-items-table td { min-width: 0; }
+.quotation-form-page .quote-items-table tbody td > input,
+.quotation-form-page .quote-items-table .quote-item-price-field,
+.quotation-form-page .quote-items-table .quote-product-picker,
+.quotation-form-page .quote-items-table .quote-picker-input { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.quotation-form-page .quote-items-table td.quote-item-description input,
+.quotation-form-page .quote-items-table td.quote-item-hsn input,
+.quotation-form-page .quote-items-table td > .quote-item-tax { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quotation-form-page .quote-items-table td.quote-item-description { min-width: 0; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td { vertical-align: middle; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(3),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(3),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(4),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(4),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(5),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(5),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(6),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(6),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(7),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(7),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th:nth-child(9),
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td:nth-child(9) { text-align: center; }
+.quotation-form-page .quote-items-table .quote-item-hsn input,
+.quotation-form-page .quote-items-table .quote-item-unit-price { text-align: center; }
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table thead th.quote-item-total-heading,
+.app-layout .quotation-form-page .quote-table-wrap.ibms-table-frame .quote-items-table tbody td.quote-item-total { text-align: center !important; }
+.quotation-form-page .quote-items-table tbody td.quote-item-total strong { text-align: center; }
+@media (max-width: 1200px) {
+  .quotation-form-page .quote-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .quotation-form-page .quote-items-table { width: max(1120px, 100%); min-width: 1120px; }
+}
 
 /* Clear, responsive quotation overview without changing document/print styles. */
 .quotation-details-page .quote-details-combined { grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 20px; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; align-items: start; }

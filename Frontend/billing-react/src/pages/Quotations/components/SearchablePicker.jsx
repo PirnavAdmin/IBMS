@@ -23,16 +23,24 @@ export function SearchablePicker({
   required = false,
   describedBy,
   showSearchIcon = true,
+  showMenuSearch = false,
+  menuSearchOnly = false,
   showDropdownIcon = false,
   error = '',
 }) {
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const [touched, setTouched] = useState(false);
   const rootRef = useRef(null);
   const menuRef = useRef(null);
   const isTypingRef = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const selected = items.find(item => String(item.id) === String(value));
   const selectedLabel = selected ? getLabel(selected) : '';
@@ -48,7 +56,7 @@ export function SearchablePicker({
   }, [selectedLabel, value]);
 
   const matches = useMemo(() => {
-    const search = query.toLowerCase().trim();
+    const search = (showMenuSearch ? debouncedQuery : query).toLowerCase().trim();
     return [...items]
       .filter(item => !search || getSearchText(item).toLowerCase().includes(search))
       .sort((a, b) => {
@@ -56,7 +64,7 @@ export function SearchablePicker({
         const labelB = (getLabel(b) || '').toString().toLowerCase();
         return labelA.localeCompare(labelB);
       });
-  }, [items, query, getLabel, getSearchText]);
+  }, [items, query, debouncedQuery, showMenuSearch, getLabel, getSearchText]);
 
   const showMenu = open && !disabled && (showDropdownIcon || !(selected && query === selectedLabel));
   useExclusiveDropdown(showMenu, setOpen);
@@ -86,8 +94,10 @@ export function SearchablePicker({
     };
   }, [showMenu, matches.length]);
 
-  const handleBlur = () => {
+  const handleBlur = (event) => {
+    if (event.relatedTarget && menuRef.current?.contains(event.relatedTarget)) return;
     window.setTimeout(() => {
+      if (menuRef.current?.contains(document.activeElement)) return;
       setOpen(false);
       isTypingRef.current = false;
       setTouched(true);
@@ -158,6 +168,7 @@ export function SearchablePicker({
           aria-describedby={describedBy}
           disabled={disabled}
           value={query}
+          readOnly={menuSearchOnly}
           placeholder={placeholder}
           onFocus={openDropdown}
           onClick={openDropdown}
@@ -199,6 +210,7 @@ export function SearchablePicker({
       </div>
       {showMenu && position && createPortal(
         <div ref={menuRef} className="quote-picker-menu" role="listbox" style={{ position: 'fixed', ...position }}>
+          {showMenuSearch && <div className="quote-picker-menu-search"><Search aria-hidden="true" /><input type="search" aria-label={`Search ${ariaLabel || 'options'}`} placeholder={`Search ${ariaLabel === 'Product or service' ? 'products and services' : 'options'}...`} value={query} onFocus={() => setOpen(true)} onBlur={handleBlur} onChange={handleInputChange} /></div>}
           {matches.length > 0 ? (
             matches.map(item => (
               <button
