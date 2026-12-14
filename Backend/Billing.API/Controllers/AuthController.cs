@@ -442,4 +442,28 @@ public class AuthController : ControllerBase
             data = profile
         });
     }
+
+    public sealed record VerifyProfilePasswordRequest(string CurrentPassword);
+
+    [Microsoft.AspNetCore.Authorization.Authorize]
+    [HttpPost("profile/verify-password")]
+    public async Task<IActionResult> VerifyProfilePassword([FromBody] VerifyProfilePasswordRequest? request)
+    {
+        var userIdClaim = User.FindFirst("UserId") ??
+                          User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier) ??
+                          User.FindFirst("sub");
+
+        if (userIdClaim == null || !int.TryParse(userIdClaim.Value, out var userId) || userId <= 0)
+        {
+            return Unauthorized(new { success = false, message = "User identifier claim not found in token." });
+        }
+
+        var (success, message) = await _authService.VerifyCurrentPasswordAsync(userId, request?.CurrentPassword ?? string.Empty);
+        if (!success)
+        {
+            return BadRequest(new { success = false, message });
+        }
+
+        return Ok(new { success = true, message });
+    }
 }

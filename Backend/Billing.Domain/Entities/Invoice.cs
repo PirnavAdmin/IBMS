@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace Billing.Domain.Entities;
 
 public class Invoice
@@ -6,6 +8,12 @@ public class Invoice
 
     public int TenantId { get; set; } = 1;
     public Tenant? Tenant { get; set; }
+
+    [NotMapped]
+    public string? CompanyName { get; set; }
+
+    [NotMapped]
+    public string? CompanyGstin { get; set; }
 
     public string InvoiceNumber { get; set; } = string.Empty;
 

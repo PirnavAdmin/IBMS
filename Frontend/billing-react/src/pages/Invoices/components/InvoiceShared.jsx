@@ -115,7 +115,7 @@ export function InvoiceValues({ values }) {
     </dl>
   );
 }
-export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = false }) {
+export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = false, taxBreakdown = [] }) {
   const isCalc = Boolean(calculation);
   const hasReadOnlyStyle = isCalc || readOnlyStyle;
   const activeCurrency = currency || invoice?.currency || "INR";
@@ -128,12 +128,39 @@ export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = 
     invoice?.subtotal != null ? Math.max(0, Number(invoice.subtotal) - (Number(invoice.discountAmount) || 0)) : null
   );
 
+  const resolvedTaxBreakdown = (() => {
+    if (Array.isArray(taxBreakdown) && taxBreakdown.length > 0) return taxBreakdown;
+    if (!isCalc && Array.isArray(invoice?.items) && invoice.items.length > 0) {
+      const grouped = new Map();
+      for (const item of invoice.items) {
+        const taxAmt = Number(item.taxAmount || 0);
+        if (taxAmt <= 0) continue;
+        const rawType = String(item.taxType || "").trim();
+        const parts = rawType.split("+").map((p) => p.trim()).filter(Boolean);
+        if (parts.length > 1) {
+          const perPart = taxAmt / parts.length;
+          for (const part of parts) {
+            grouped.set(part, (grouped.get(part) || 0) + perPart);
+          }
+        }
+      }
+      if (grouped.size > 0) {
+        return [...grouped.entries()].map(([label, amount]) => ({ label, amount }));
+      }
+    }
+    return [];
+  })();
+
+  const taxSummaryRows = resolvedTaxBreakdown.length > 0
+    ? resolvedTaxBreakdown.map((entry) => [entry.label, entry.amount])
+    : [["Tax", isCalc ? calculation.totalTaxes : invoice?.taxAmount]];
+
   const baseRows = isCalc
     ? [
         ["Subtotal", calculation.grossSubtotal],
         ["Discount", calculatedDiscount],
         ["Taxable Base", calculatedTaxableBase],
-        ["Tax", calculation.totalTaxes],
+        ...taxSummaryRows,
         ["Additional Charges", (Number(calculation.chargesTotal) || 0) + (Number(calculation.taxOnChargesTotal) || 0)],
         ["Rounding", calculation.roundingAdjustment || 0],
       ]
@@ -141,7 +168,7 @@ export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = 
         ["Subtotal", invoice?.subtotal],
         ["Discount", invoice?.discountAmount],
         ["Taxable Base", persistedTaxableBase],
-        ["Tax", invoice?.taxAmount],
+        ...taxSummaryRows,
         ["Additional Charges", invoice?.chargesAmount],
         ["Rounding", invoice?.roundingAmount || 0],
       ];

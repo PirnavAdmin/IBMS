@@ -159,14 +159,22 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   const sellerWebsite = tenantProfile.website || quotation.companyWebsite || quotation.businessWebsite || quotation.company?.website || quotation.business?.website || 'www.acmeadmin.com';
   const taxGroups = (quotation.items || []).reduce((groups, item) => {
     const tax = item.taxAmount ?? lineTotals(item).tax;
-    const type = String(item.taxType || 'GST').toUpperCase();
+    const rawType = String(item.taxType || 'GST').trim();
+    const parts = rawType.split('+').map(p => p.trim()).filter(Boolean);
     const rate = Number(item.taxRate || 0);
-    const splitTaxes = ['GST', 'CGST', 'SGST'].includes(type);
-    const entries = splitTaxes
-      ? type === 'GST'
-        ? [[`CGST (${rate / 2}%)`, Number(tax || 0) / 2], [`SGST (${rate / 2}%)`, Number(tax || 0) / 2]]
-        : [[`${type} (${rate}%)`, Number(tax || 0)]]
-      : [[`${item.taxType || 'Tax'}${item.taxRate != null ? ` (${item.taxRate}%)` : ''}`, Number(tax || 0)]];
+    let entries;
+    if (parts.length > 1) {
+      const perPart = Number(tax || 0) / parts.length;
+      entries = parts.map(part => [part, perPart]);
+    } else {
+      const type = rawType.toUpperCase();
+      const splitTaxes = ['GST', 'CGST', 'SGST'].includes(type);
+      entries = splitTaxes
+        ? type === 'GST'
+          ? [[`CGST (${rate / 2}%)`, Number(tax || 0) / 2], [`SGST (${rate / 2}%)`, Number(tax || 0) / 2]]
+          : [[`${type} (${rate}%)`, Number(tax || 0)]]
+        : [[`${item.taxType || 'Tax'}${item.taxRate != null ? ` (${item.taxRate}%)` : ''}`, Number(tax || 0)]];
+    }
     for (const [label, amount] of entries) groups.set(label, (groups.get(label) || 0) + amount);
     return groups;
   }, new Map());

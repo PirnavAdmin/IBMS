@@ -108,6 +108,27 @@ function ProductSelect({ item, onSelect, error, disabled }) {
     </div>
   );
 }
+const INVOICE_TAX_TYPES = ["GST", "CGST", "SGST", "IGST", "VAT", "Custom Tax"];
+const INVOICE_STANDARD_RATES = [0, 5, 12, 18, 28];
+const INVOICE_SPLIT_RATES = [0, 2.5, 6, 9, 14];
+
+function applyInvoiceTaxRows(items = [], taxRows = []) {
+  return (items || []).map((item, idx) => {
+    const matching = (taxRows || []).filter(
+      (row) => String(row.itemIndex) === String(idx) && row.taxType && row.taxRate !== "" && row.taxRate != null,
+    );
+    if (!matching.length) return item;
+    const baseRate = Math.max(0, Number(item.taxRate) || 0);
+    const extraRate = matching.reduce((sum, row) => sum + Math.max(0, Number(row.taxRate) || 0), 0);
+    const types = [...new Set([item.taxType, ...matching.map((row) => row.taxType)].filter(Boolean))];
+    return {
+      ...item,
+      taxType: (types.join(" + ") || item.taxType || "GST").slice(0, 32),
+      taxRate: String(baseRate + extraRate),
+    };
+  });
+}
+
 export function InvoiceForm() {
   const { id } = useParams();
   const draftKey = `invoice:${id || 'new'}`;
@@ -124,6 +145,7 @@ export function InvoiceForm() {
     ? preferredCurrency
     : selectedCurrencies.length === 1 ? selectedCurrencies[0] : "";
   const [form, setForm] = useDraftState(draftKey, 'form', () => blankInvoice(defaultCurrency));
+  const [taxRows, setTaxRows] = useDraftState(draftKey, 'taxRows', []);
   const [loaded, setLoaded] = useState(!id);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
@@ -237,24 +259,17 @@ export function InvoiceForm() {
     discountsActive && discounts.data?.allowLineLevel !== false;
   const allowInvoiceLevelDiscounts =
     discountsActive && discounts.data?.allowInvoiceLevel !== false;
-  const effectiveForm = useMemo(
-    () =>
-      allowInvoiceLevelDiscounts && allowLineLevelDiscounts
-        ? form
-        : {
-            ...form,
-            ...(allowInvoiceLevelDiscounts ? {} : { discountAmount: "0" }),
-            ...(allowLineLevelDiscounts
-              ? {}
-              : {
-                  items: (form.items || []).map((item) => ({
-                    ...item,
-                    discountRate: "0",
-                  })),
-                }),
-          },
-    [form, allowInvoiceLevelDiscounts, allowLineLevelDiscounts],
-  );
+  const effectiveForm = useMemo(() => {
+    const baseItems = allowLineLevelDiscounts
+      ? (form.items || [])
+      : (form.items || []).map((item) => ({ ...item, discountRate: "0" }));
+    const itemsWithTaxes = applyInvoiceTaxRows(baseItems, taxRows);
+    return {
+      ...form,
+      ...(allowInvoiceLevelDiscounts ? {} : { discountAmount: "0" }),
+      items: itemsWithTaxes,
+    };
+  }, [form, taxRows, allowInvoiceLevelDiscounts, allowLineLevelDiscounts]);
   const valid = Object.keys(validateInvoice(effectiveForm)).length === 0;
   const debounceForm = useDebounced(effectiveForm, 350);
   const calculation = useQuery({
@@ -277,6 +292,64 @@ export function InvoiceForm() {
       (!rate.applicationLevel ||
         ["Item", "Both"].includes(rate.applicationLevel)),
   );
+  const addTaxRow = () => {
+    setTaxRows((rows) => [
+      ...rows,
+      { id: `inv-tax-${Date.now()}-${Math.random()}`, itemIndex: "", taxType: "GST", taxRate: "", customTax: false },
+    ]);
+    setFeedback("Tax row added");
+  };
+  const updateTaxRow = (rowId, patch) => {
+    setTaxRows((rows) =>
+      rows.map((row) => {
+        if (row.id !== rowId) return row;
+        const next = { ...row, ...patch };
+        if (patch.taxType !== undefined && patch.taxType !== row.taxType) {
+          next.taxRate = "";
+          next.customTax = false;
+        }
+        return next;
+      }),
+    );
+  };
+  const removeTaxRow = (rowId) => {
+    setTaxRows((rows) => rows.filter((row) => row.id !== rowId));
+  };
+  const invoiceTaxBreakdown = useMemo(() => {
+    const grouped = new Map();
+    const addEntry = (taxType, rate, amount) => {
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      const cleanType = String(taxType || "GST").trim() || "GST";
+      const label = `${cleanType} (${Number(rate)}%)`;
+      const existing = grouped.get(label) || { label, taxType: cleanType, taxRate: Number(rate), amount: 0 };
+      existing.amount += amount;
+      grouped.set(label, existing);
+    };
+    (form.items || []).forEach((item, idx) => {
+      if (!item.productId) return;
+      const calcLine = freshCalculation?.items?.[idx];
+      const qty = Math.max(0, Number(item.quantity || 0));
+      const unit = Math.max(0, Number(item.unitPrice || 0));
+      const gross = qty * unit;
+      const discRate = allowLineLevelDiscounts ? Math.max(0, Number(item.discountRate || 0)) : 0;
+      const fallbackTaxable = Math.max(0, gross - (gross * discRate) / 100);
+      const itemTaxable = calcLine?.taxableAmount != null ? Number(calcLine.taxableAmount) : fallbackTaxable;
+      const baseRate = Math.max(0, Number(item.taxRate) || 0);
+      if (baseRate > 0) {
+        addEntry(item.taxType || "GST", baseRate, (itemTaxable * baseRate) / 100);
+      }
+      for (const row of taxRows) {
+        if (String(row.itemIndex) !== String(idx)) continue;
+        if (row.taxRate !== "" && row.taxRate != null) {
+          const extraRate = Math.max(0, Number(row.taxRate) || 0);
+          if (extraRate > 0) {
+            addEntry(row.taxType || "GST", extraRate, (itemTaxable * extraRate) / 100);
+          }
+        }
+      }
+    });
+    return [...grouped.values()];
+  }, [form.items, taxRows, freshCalculation, allowLineLevelDiscounts]);
   const configuredCharges = (charges.data || []).filter(
     (charge) => charge.status === "Active",
   );
@@ -916,20 +989,30 @@ export function InvoiceForm() {
                   Select real products or services. Rates, taxes and totals reflect authoritative backend calculations.
                 </p>
               </div>
-              <Button
-                variant="contained"
-                className="invoice-add-item-btn"
-                startIcon={<Add />}
-                onClick={() => {
-                  setForm((previous) => ({
-                    ...previous,
-                    items: [...previous.items, blankItem()],
-                  }));
-                  setFeedback("Line item added");
-                }}
-              >
-                Add Line Item
-              </Button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button
+                  variant="outlined"
+                  startIcon={<Add />}
+                  disabled={!editable || !hasSelectedProducts}
+                  onClick={addTaxRow}
+                >
+                  Add Tax
+                </Button>
+                <Button
+                  variant="contained"
+                  className="invoice-add-item-btn"
+                  startIcon={<Add />}
+                  onClick={() => {
+                    setForm((previous) => ({
+                      ...previous,
+                      items: [...previous.items, blankItem()],
+                    }));
+                    setFeedback("Line item added");
+                  }}
+                >
+                  Add Line Item
+                </Button>
+              </div>
             </div>
             <InvoiceState error={taxes.error} retry={() => taxes.refetch()} />
             <div className="invoice-table-scroll ibms-table-frame">
@@ -1280,6 +1363,103 @@ export function InvoiceForm() {
             </div>
             {errors.items && <Alert severity="error">{errors.items}</Alert>}
           </section>
+          {taxRows.length > 0 && (
+            <section className="invoice-panel">
+              <div className="invoice-section-heading">
+                <div>
+                  <h2>Tax</h2>
+                  <p>Add any number of tax rates (GST, CGST, SGST, IGST) per product.</p>
+                </div>
+                <Button variant="outlined" size="small" startIcon={<Add />} onClick={addTaxRow} disabled={!editable || !hasSelectedProducts}>
+                  Add Tax
+                </Button>
+              </div>
+              <div style={{ display: "grid", gap: 12 }}>
+                {taxRows.map((row) => {
+                  const selectedProducts = (form.items || [])
+                    .map((item, idx) => ({ item, idx }))
+                    .filter(({ item }) => Boolean(item.productId));
+                  const fallbackRates = row.taxType === "CGST" || row.taxType === "SGST" ? INVOICE_SPLIT_RATES : INVOICE_STANDARD_RATES;
+                  const configuredTypeRates = [...new Set(
+                    rates
+                      .filter((t) => String(t.type || t.taxType || "").toLowerCase() === String(row.taxType || "").toLowerCase())
+                      .map((t) => Number(t.rate))
+                      .filter((n) => Number.isFinite(n)),
+                  )].sort((a, b) => a - b);
+                  const rowRates = configuredTypeRates.length > 0 ? configuredTypeRates : fallbackRates;
+                  return (
+                    <div key={row.id} style={{ display: "grid", gridTemplateColumns: "minmax(180px, 2fr) minmax(140px, 1.2fr) minmax(140px, 1.2fr) auto", gap: 12, alignItems: "center" }}>
+                      <TextField
+                        select
+                        size="small"
+                        label="Product"
+                        value={row.itemIndex}
+                        disabled={!editable || busy}
+                        onChange={(e) => updateTaxRow(row.id, { itemIndex: e.target.value })}
+                      >
+                        <MenuItem value="">Select product</MenuItem>
+                        {selectedProducts.map(({ item, idx }) => (
+                          <MenuItem key={idx} value={String(idx)}>
+                            {item.description || item.productName || `Item ${idx + 1}`}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField
+                        select
+                        size="small"
+                        label="Tax Type"
+                        value={row.taxType}
+                        disabled={!editable || busy}
+                        onChange={(e) => updateTaxRow(row.id, { taxType: e.target.value })}
+                      >
+                        {INVOICE_TAX_TYPES.map((type) => (
+                          <MenuItem key={type} value={type}>{type}</MenuItem>
+                        ))}
+                      </TextField>
+                      {row.customTax ? (
+                        <TextField
+                          size="small"
+                          type="number"
+                          label="Custom Rate (%)"
+                          inputProps={{ min: 0, max: 100, step: 0.01 }}
+                          value={row.taxRate}
+                          disabled={!editable || busy}
+                          onChange={(e) => updateTaxRow(row.id, { taxRate: e.target.value })}
+                        />
+                      ) : (
+                        <TextField
+                          select
+                          size="small"
+                          label="Tax Rate"
+                          value={row.taxRate}
+                          disabled={!editable || busy || !row.taxType}
+                          onChange={(e) =>
+                            e.target.value === "__custom__"
+                              ? updateTaxRow(row.id, { customTax: true, taxRate: "" })
+                              : updateTaxRow(row.id, { taxRate: e.target.value, customTax: false })
+                          }
+                        >
+                          <MenuItem value="">Select rate</MenuItem>
+                          {rowRates.map((rate) => (
+                            <MenuItem key={rate} value={String(rate)}>{rate}%</MenuItem>
+                          ))}
+                          <MenuItem value="__custom__">Customize tax</MenuItem>
+                        </TextField>
+                      )}
+                      <IconButton
+                        size="small"
+                        aria-label="Remove tax row"
+                        onClick={() => removeTaxRow(row.id)}
+                        disabled={!editable || busy}
+                      >
+                        <DeleteOutline fontSize="small" />
+                      </IconButton>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <div className="invoice-form-bottom">
             <div>
               <section className="invoice-panel invoice-adjustments-panel">
@@ -1650,6 +1830,7 @@ export function InvoiceForm() {
               <InvoiceTotals
                 calculation={freshCalculation}
                 currency={form.currency}
+                taxBreakdown={invoiceTaxBreakdown}
               />
             </div>
           </div>

@@ -1132,4 +1132,156 @@ public class InvoiceTemplateTests
 
         Assert.Equal("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.", ex.Message);
     }
+
+    [Fact]
+    public async Task UpdateCompanyBrandingAsync_ValidatesAndPersistsGstin_AndAppliesToNewInvoicePdf_AndHidesWhenCleared()
+    {
+        var tenantA = new Tenant { Id = 10, Name = "Acme Tech", CompanyEmail = "billing@acme.test", Phone = "+91 9876543210" };
+        var tenantB = new Tenant { Id = 20, Name = "Other Org", CompanyEmail = "billing@other.test", TaxId = null };
+
+        var templateA = new InvoiceTemplate
+        {
+            Id = 101,
+            TenantId = 10,
+            Name = "Pirnav Standard Invoice",
+            Style = DomainStyle.Professional,
+            Status = DomainStatus.Active,
+            IsDefault = true,
+            CurrentVersionNumber = 1,
+            ActiveVersionId = 1001,
+            Versions = new List<TemplateVersion>
+            {
+                new()
+                {
+                    Id = 1001,
+                    TemplateId = 101,
+                    TenantId = 10,
+                    VersionNumber = 1,
+                    Status = DomainStatus.Active,
+                    BrandingJson = "{}",
+                    CompanyDetailsJson = "{\"CompanyName\":\"Acme Tech\",\"Phone\":\"+91 9876543210\"}",
+                    LayoutJson = "{\"UsePirnavStandardLayout\":true}",
+                    PaymentInstructionsJson = "{}",
+                    TermsJson = "{}"
+                }
+            }
+        };
+
+        var templateB = new InvoiceTemplate
+        {
+            Id = 201,
+            TenantId = 20,
+            Name = "Pirnav Standard Invoice",
+            Style = DomainStyle.Professional,
+            Status = DomainStatus.Active,
+            IsDefault = true,
+            CurrentVersionNumber = 1,
+            ActiveVersionId = 2001,
+            Versions = new List<TemplateVersion>
+            {
+                new()
+                {
+                    Id = 2001,
+                    TemplateId = 201,
+                    TenantId = 20,
+                    VersionNumber = 1,
+                    Status = DomainStatus.Active,
+                    BrandingJson = "{}",
+                    CompanyDetailsJson = "{\"CompanyName\":\"Other Org\"}",
+                    LayoutJson = "{\"UsePirnavStandardLayout\":true}",
+                    PaymentInstructionsJson = "{}",
+                    TermsJson = "{}"
+                }
+            }
+        };
+
+        var mockTenantRepo = new Mock<ITenantRepository>();
+        mockTenantRepo.Setup(r => r.GetByIdAsync(10)).ReturnsAsync(() => tenantA);
+        mockTenantRepo.Setup(r => r.GetByIdAsync(20)).ReturnsAsync(() => tenantB);
+        mockTenantRepo.Setup(r => r.UpdateAsync(It.IsAny<Tenant>())).Returns(Task.CompletedTask);
+
+        _mockTemplateRepo.Setup(r => r.GetDefaultTemplateAsync(10)).ReturnsAsync(templateA);
+        _mockTemplateRepo.Setup(r => r.GetDefaultTemplateAsync(20)).ReturnsAsync(templateB);
+        _mockTemplateRepo.Setup(r => r.GetByIdAsync(101, 10, true)).ReturnsAsync(templateA);
+        _mockTemplateRepo.Setup(r => r.ExistsByNameAsync(It.IsAny<string>(), 10, 101)).ReturnsAsync(false);
+        var nextVerId = 1002;
+        _mockTemplateRepo.Setup(r => r.AddVersionAsync(It.IsAny<TemplateVersion>()))
+            .Callback<TemplateVersion>(v => v.Id = nextVerId++)
+            .Returns(Task.CompletedTask);
+        _mockTemplateRepo.Setup(r => r.UpdateVersionAsync(It.IsAny<TemplateVersion>())).Returns(Task.CompletedTask);
+        _mockTemplateRepo.Setup(r => r.UpdateAsync(It.IsAny<InvoiceTemplate>())).Returns(Task.CompletedTask);
+
+        InvoiceSnapshot? capturedSnapshot = null;
+        _mockSnapshotRepo.Setup(r => r.GetByInvoiceIdAsync(It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync((InvoiceSnapshot?)null);
+        _mockSnapshotRepo.Setup(r => r.AddAsync(It.IsAny<InvoiceSnapshot>()))
+            .Callback<InvoiceSnapshot>(s => { s.Id = 77; capturedSnapshot = s; })
+            .Returns(Task.CompletedTask);
+
+        _mockDocumentRepo.Setup(r => r.GetByInvoiceIdAsync(It.IsAny<int>(), It.IsAny<int>())).ReturnsAsync((GeneratedDocument?)null);
+        _mockDocumentRepo.Setup(r => r.AddAsync(It.IsAny<GeneratedDocument>())).Returns(Task.CompletedTask);
+        _mockStorage.Setup(s => s.SaveDocumentAsync(It.IsAny<byte[]>(), It.IsAny<string>(), "application/pdf", It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("local/inv.pdf");
+
+        var invoice = new Invoice
+        {
+            Id = 500,
+            TenantId = 10,
+            InvoiceNumber = "INV-2026-0500",
+            Status = "Issued",
+            Currency = "INR",
+            Subtotal = 1000m,
+            TaxAmount = 180m,
+            TotalAmount = 1180m,
+            BalanceAmount = 1180m,
+            Customer = new Customer { Id = 1, TenantId = 10, Name = "Buyer", Email = "b@test.com" },
+            Items = new List<InvoiceItem>
+            {
+                new() { Id = 1, Description = "Consulting", Quantity = 1, UnitPrice = 1000m, TaxRate = 18m, TaxAmount = 180m, TotalAmount = 1180m }
+            }
+        };
+        _mockInvoiceRepo.Setup(r => r.GetByIdAsync(500, 10, It.IsAny<CancellationToken>())).ReturnsAsync(invoice);
+
+        var service = new InvoiceTemplateService(
+            _mockTemplateRepo.Object,
+            _mockSnapshotRepo.Object,
+            _mockDocumentRepo.Object,
+            _mockInvoiceRepo.Object,
+            _pdfEngine,
+            _mockStorage.Object,
+            tenantRepository: mockTenantRepo.Object);
+
+        // 1. Invalid GSTIN is rejected
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            CompanyDetails = new CompanyDetailsConfigDto { CompanyName = "Acme Tech", Phone = "+91 9876543210", TaxId = "INVALIDGSTIN" }
+        }, tenantId: 10, user: "AcmeAdmin"));
+
+        // 2. Valid 15-char GSTIN normalizes to uppercase and persists on Tenant A
+        var saved = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            CompanyDetails = new CompanyDetailsConfigDto { CompanyName = "Acme Tech", Phone = "+91 9876543210", TaxId = "27aapfu0939f1zv" }
+        }, tenantId: 10, user: "AcmeAdmin");
+
+        Assert.Equal("27AAPFU0939F1ZV", saved.CompanyDetails.TaxId);
+        Assert.Equal("27AAPFU0939F1ZV", tenantA.TaxId);
+
+        // 3. Tenant B remains isolated with empty GSTIN
+        var tenantBBranding = await service.GetCompanyBrandingAsync(20);
+        Assert.True(string.IsNullOrWhiteSpace(tenantBBranding.CompanyDetails.TaxId));
+
+        // 4. Newly created invoice PDF embeds Tenant A's GSTIN in snapshot template config
+        var pdfRes = await service.GenerateInvoicePdfAsync(new GenerateInvoicePdfRequest { InvoiceId = 500 }, tenantId: 10, user: "AcmeAdmin");
+        Assert.True(pdfRes.FileSizeBytes > 500);
+        Assert.NotNull(capturedSnapshot);
+        Assert.Contains("27AAPFU0939F1ZV", capturedSnapshot!.TemplateConfigJson);
+
+        // 5. Clearing GSTIN hides/removes it cleanly
+        var cleared = await service.UpdateCompanyBrandingAsync(new UpdateCompanyBrandingRequest
+        {
+            CompanyDetails = new CompanyDetailsConfigDto { CompanyName = "Acme Tech", Phone = "+91 9876543210", TaxId = "" }
+        }, tenantId: 10, user: "AcmeAdmin");
+
+        Assert.Null(cleared.CompanyDetails.TaxId);
+        Assert.Null(tenantA.TaxId);
+    }
 }

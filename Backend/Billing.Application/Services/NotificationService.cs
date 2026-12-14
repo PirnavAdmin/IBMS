@@ -112,9 +112,11 @@ public class NotificationService : INotificationService
         var supportEmail = tenant?.CompanyEmail ?? "support@company.com";
         var supportPhone = tenant?.Phone;
         var companyAddress = tenant?.Address;
+        var companyGstin = string.IsNullOrWhiteSpace(tenant?.TaxId) ? null : tenant.TaxId.Trim().ToUpperInvariant();
+        var companyGstinLine = companyGstin != null ? $"<br/>GSTIN: {companyGstin}" : string.Empty;
         var helpEmailLink = HelpAndContactEmailHelper.GetMailtoLink(supportEmail, companyName, "Invoice", invoice.InvoiceNumber);
         var helpPhoneLink = HelpAndContactEmailHelper.GetTelLink(supportPhone);
-        var helpCardHtml = HelpAndContactEmailHelper.BuildHelpAndContactHtml(companyName, supportEmail, supportPhone, companyAddress, "Invoice", invoice.InvoiceNumber);
+        var helpCardHtml = HelpAndContactEmailHelper.BuildHelpAndContactHtml(companyName, supportEmail, supportPhone, companyAddress, "Invoice", invoice.InvoiceNumber, companyGstin);
         var currency = invoice.GetCurrency();
         var currencySymbol = CurrencyCatalog.GetSymbol(currency);
         var decFmt = $"N{CurrencyCatalog.GetDecimalPlaces(currency)}";
@@ -151,6 +153,7 @@ public class NotificationService : INotificationService
             ["SupportEmail"] = supportEmail,
             ["SupportPhone"] = supportPhone ?? string.Empty,
             ["CompanyAddress"] = companyAddress ?? string.Empty,
+            ["CompanyGstin"] = companyGstin ?? string.Empty,
             ["HelpEmailLink"] = helpEmailLink,
             ["HelpPhoneLink"] = helpPhoneLink,
             ["Currency"] = currency,
@@ -177,7 +180,7 @@ public class NotificationService : INotificationService
                 : StripPaymentLinkCta(template.BodyTemplate);
             subject = _templateEngine.Render(template.SubjectTemplate, variables);
             body = _templateEngine.Render(bodyTemplate, variables);
-            body = HelpAndContactEmailHelper.EnsureHelpAndContactSection(body, companyName, supportEmail, supportPhone, companyAddress, "Invoice", invoice.InvoiceNumber);
+            body = HelpAndContactEmailHelper.EnsureHelpAndContactSection(body, companyName, supportEmail, supportPhone, companyAddress, "Invoice", invoice.InvoiceNumber, companyGstin);
         }
         else
         {
@@ -217,7 +220,7 @@ public class NotificationService : INotificationService
                     </table>{partialPayButtonBlock}
                     {helpCardHtml}
                     <hr style='border:none;border-top:1px solid #e2e8f0;margin:24px 0;'/>
-                    <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong><br/>{supportEmail}</p>
+                    <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong>{companyGstinLine}<br/>{supportEmail}</p>
                 </div>";
             }
             else if (string.Equals(eventType, "InvoiceOverdue", StringComparison.OrdinalIgnoreCase))
@@ -238,7 +241,7 @@ public class NotificationService : INotificationService
                 <p style='color:#0f172a;font-size:15px;'>Outstanding Balance: <strong>{currency} {invoice.BalanceAmount:N2}</strong></p>{payOnlineSection}
                 {helpCardHtml}
                 <hr style='border:none;border-top:1px solid #e2e8f0;margin:24px 0;'/>
-                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong><br/>{supportEmail}</p>
+                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong>{companyGstinLine}<br/>{supportEmail}</p>
             </div>";
             }
             else if (string.Equals(eventType, "PaymentReminder", StringComparison.OrdinalIgnoreCase))
@@ -259,7 +262,7 @@ public class NotificationService : INotificationService
                 <p style='color:#0f172a;font-size:15px;'>Outstanding Balance: <strong>{currency} {invoice.BalanceAmount:N2}</strong></p>{payOnlineSection}
                 {helpCardHtml}
                 <hr style='border:none;border-top:1px solid #e2e8f0;margin:24px 0;'/>
-                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong><br/>{supportEmail}</p>
+                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong>{companyGstinLine}<br/>{supportEmail}</p>
             </div>";
             }
             else
@@ -285,7 +288,7 @@ public class NotificationService : INotificationService
                 <p style='color:#64748b;font-size:14px;'>Due Date: <strong>{invoice.DueDate?.ToString("dd MMM yyyy") ?? "Upon Receipt"}</strong> &bull; Outstanding Balance: <strong>{currency} {currencySymbol}{invoice.BalanceAmount.ToString(decFmt)}</strong></p>{payOnlineSection}
                 {helpCardHtml}
                 <hr style='border:none;border-top:1px solid #e2e8f0;margin:24px 0;'/>
-                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong><br/>{supportEmail}</p>
+                <p style='color:#94a3b8;font-size:12px;'>Regards,<br/><strong>{companyName}</strong>{companyGstinLine}<br/>{supportEmail}</p>
             </div>";
             }
 
