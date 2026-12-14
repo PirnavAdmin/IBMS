@@ -25,6 +25,7 @@ import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
+import ArrowBack from '@mui/icons-material/ArrowBack';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import MoreVert from '@mui/icons-material/MoreVert';
@@ -613,10 +614,13 @@ function TaxForm({ initial, editing = false }) {
   return (
     <>
       <header className="tax-settings-header">
-        <div>
-          <Link className="tax-edit" to="/settings/taxes">
-            ← Tax Settings
-          </Link>
+        <div className="tax-form-header-content">
+          <div className="tax-back-action">
+            <Link className="tax-settings-back" to="/settings/taxes">
+              <ArrowBack fontSize="small" aria-hidden="true" />
+              <span>Back to Taxes</span>
+            </Link>
+          </div>
           <h1>{editing ? "Edit Tax" : "Add Tax"}</h1>
           <p>Define a tax rule for invoice and billing calculations.</p>
         </div>

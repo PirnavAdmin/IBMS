@@ -1,7 +1,7 @@
 export const TAX_TYPES = ['GST', 'CGST', 'SGST', 'IGST', 'VAT', 'Custom Tax'];
 export const emptyTax = () => ({ name: '', code: '', type: '', rate: '', calculation: 'Exclusive', priority: '1', effectiveFrom: '', effectiveTo: '', status: 'Active' });
 
-export const TAX_NAME_REGEX = /^[\p{L}\p{M}0-9\s\-_()]+$/u;
+export const TAX_NAME_REGEX = /^[\p{L}\p{M}0-9\s\p{P}\p{S}]+$/u;
 export const TAX_CODE_REGEX = /^[a-zA-Z0-9\-_]+$/;
 
 export function validateTaxName(name) {
@@ -16,7 +16,7 @@ export function validateTaxName(name) {
     return 'Tax name cannot exceed 100 characters.';
   }
   if (!TAX_NAME_REGEX.test(trimmed)) {
-    return 'Tax name can only contain letters, numbers, spaces, hyphens, and parentheses.';
+    return 'Tax name contains unsupported characters.';
   }
   if (!/^[\p{L}\p{M}0-9]/u.test(trimmed)) {
     return 'Tax name must start with a letter or number.';

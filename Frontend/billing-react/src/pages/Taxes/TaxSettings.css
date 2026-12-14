@@ -125,6 +125,13 @@
 .tax-back-action { margin-bottom: 12px; }
 .tax-settings-page .tax-back-action .tax-settings-back { min-height: 38px; padding: 8px 13px; background: #826056; border-color: #826056; font-size: 13px; }
 .tax-settings-page .tax-back-action .tax-settings-back:hover { background: #705047; border-color: #705047; }
+.tax-form-header-content { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; }
+.tax-settings-page .tax-form-header-content .tax-back-action { margin: 0 0 4px; }
+.tax-settings-page .tax-back-action .tax-settings-back { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 7px 12px; border: 1px solid #dfcfc3; border-radius: 8px; background: #fffaf5; color: #6d4c41; font-size: 13px; font-weight: 650; line-height: 1; text-decoration: none; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
+.tax-settings-page .tax-back-action .tax-settings-back:hover { border-color: #b69a85; background: #f4e8dc; color: #4e342e; }
+.tax-settings-page .tax-back-action .tax-settings-back:focus-visible { outline: 3px solid #a98267; outline-offset: 2px; }
+.tax-settings-page .tax-form-header-content h1 { margin: 0; }
+.tax-settings-page .tax-form-header-content p { margin: 0; }
 .tax-settings-header .tax-edit:hover { color: #8b451f; }
 .tax-settings-page .tax-section-heading p { font-size: 13px; margin: 4px 0 0; }
 .tax-summary-total { background: #fff8ef; border-color: #eadfd2; border-top-color: #d8b99b; }

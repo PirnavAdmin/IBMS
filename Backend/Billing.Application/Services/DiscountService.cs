@@ -145,7 +145,7 @@ public class DiscountService : IDiscountService
                 {
                     validationErrors.Add($"Discount code '{request.DiscountCode}' is not yet active (starts {rule.StartDateUtc.Value:yyyy-MM-dd}).");
                 }
-                if (rule.EndDateUtc.HasValue && rule.EndDateUtc.Value < now)
+                if (rule.EndDateUtc.HasValue && rule.EndDateUtc.Value.Date < now.Date)
                 {
                     validationErrors.Add($"Discount code '{request.DiscountCode}' has expired on {rule.EndDateUtc.Value:yyyy-MM-dd}.");
                 }
