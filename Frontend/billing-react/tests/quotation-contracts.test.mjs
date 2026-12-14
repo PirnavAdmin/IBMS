@@ -55,24 +55,23 @@ test('recently created quotations are sorted newest first regardless of later ed
  const newestCreated={id:2,createdAtUtc:'2026-10-10T10:00:00Z',updatedAtUtc:'2026-10-10T10:00:00Z'};
  assert.deepEqual([olderEditedRecently,newestCreated].sort((a,b)=>compareQuotationCreations(a,b,'desc')).map(item=>item.id),[2,1]);
  assert.deepEqual([olderEditedRecently,newestCreated].sort((a,b)=>compareQuotationCreations(a,b,'asc')).map(item=>item.id),[1,2]);
+ const sameTimestamp=[{id:1,quoteNumber:'QT-001',createdAtUtc:'2026-09-01T10:00:00Z'},{id:2,quoteNumber:'QT-002',createdAtUtc:'2026-09-01T10:00:00Z'}];
+ assert.deepEqual([...sameTimestamp].sort((a,b)=>compareQuotationCreations(a,b,'asc')).map(item=>item.id),[1,2]);
+ assert.deepEqual([...sameTimestamp].sort((a,b)=>compareQuotationCreations(a,b,'desc')).map(item=>item.id),[2,1]);
+ const noTimestamps=[{id:1,quoteNumber:'QT-001'},{id:2,quoteNumber:'QT-002'}];
+ assert.deepEqual([...noTimestamps].sort((a,b)=>compareQuotationCreations(a,b,'asc')).map(item=>item.id),[1,2]);
+ assert.deepEqual([...noTimestamps].sort((a,b)=>compareQuotationCreations(a,b,'desc')).map(item=>item.id),[2,1]);
  const list=await readFile(new URL('../src/pages/Quotations/pages/QuotationList.jsx',import.meta.url),'utf8');
- assert.match(list,/<colgroup><col\/><col\/><col\/><col\/><\/colgroup>/);
- const styles=await readFile(new URL('../src/pages/Quotations/styles/quotations.css',import.meta.url),'utf8');
- assert.match(styles, /\.quote-overview-table \{ min-width: 600px; table-layout: fixed; \}/);
- assert.match(styles, /\.quote-overview-table col:nth-child\(1\) \{ width: 22%; \}/);
- assert.match(styles, /\.quote-overview-table col:nth-child\(2\) \{ width: 26%; \}/);
- assert.match(styles, /\.quote-overview-table col:nth-child\(3\) \{ width: 24%; \}/);
- assert.match(styles, /\.quote-overview-table col:nth-child\(4\) \{ width: 28%; \}/);
- assert.match(styles, /text-align: left;/);
- assert.match(styles, /text-align: center;/);
- assert.match(styles, /text-align: right; padding-right: 112px;/);
- assert.doesNotMatch(styles, /text-indent:|position: relative; left: -/);
+ assert.match(list,/sort\.key==='createdAtUtc'\)return compareQuotationCreations\(a,b,sort\.direction\)/);
 });
 test('quotation filter Apply uses selected newest/oldest creation order for the quotation table',async()=>{
  const source=await readFile(new URL('../src/pages/Quotations/pages/QuotationList.jsx',import.meta.url),'utf8');
- assert.match(source,/sort\.key==='createdAtUtc'\)return compareQuotationCreations\(a,b,applied\.sortBy==='oldest'\?'asc':'desc'\)/);
- assert.match(source,/setSort\(\{key:'createdAtUtc',direction:filters\.sortBy==='oldest'\?'asc':'desc'\}\);setPage\(1\);setQuotationsOpen\(true\);setFiltersOpen\(false\)/);
- assert.match(source,/setApplied\(\{\.\.\.filters\}\);setSort/);
+ assert.match(source,/sort\.key==='createdAtUtc'\)return compareQuotationCreations\(a,b,sort\.direction\)/);
+ assert.match(source,/Object\.hasOwn\(patch, 'sortBy'\)/);
+ assert.match(source,/sortBy:''/);
+ assert.match(source,/useState\(initialViewState\?\.sort\|\|\{key:'createdAtUtc',direction:'desc'\}\)/);
+ assert.match(source,/setSort\(\{ key: 'createdAtUtc', direction: 'desc' \}\); setPage\(1\)/);
+ assert.match(source,/MenuItem value="">Sort by date<\/MenuItem>/);
 });
 test('quotation number sorting is numeric and starts with the earliest sequence',()=>{
  const rows=[

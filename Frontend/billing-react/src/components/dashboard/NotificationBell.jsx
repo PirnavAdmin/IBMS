@@ -51,7 +51,7 @@ const renderNotificationIcon = item => {
 };
 
 const getVisiblePageNumbers = (current, total) => {
-  if (total <= 5) return Array.from({ length: total }, (_, idx) => idx + 1);
+  if (total <= 3) return Array.from({ length: total }, (_, idx) => idx + 1);
   const start = Math.max(1, Math.min(current - 1, total - 2));
   const end = Math.min(total, start + 2);
   return Array.from({ length: end - start + 1 }, (_, idx) => start + idx);
@@ -66,6 +66,7 @@ export function NotificationBell({ user }) {
   const [open, setOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -294,7 +295,7 @@ export function NotificationBell({ user }) {
                     onClick={() => openItem(item)}
                     role={destination ? 'button' : undefined}
                     tabIndex={destination ? 0 : undefined}
-                    onKeyDown={destination ? event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); openItem(item); } } : undefined}
+                    onKeyDown={destination ? event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); openItem(item); } } : undefined}
                   >
                     <div className="notification-item-leading">
                       {!item.isRead
@@ -306,11 +307,14 @@ export function NotificationBell({ user }) {
                     </div>
                     <div className="notification-item-content">
                       <strong>{item.title}</strong>
-                      <p>{item.message}</p>
                       <div className="notification-item-meta">
                         <AccessTimeOutlined fontSize="inherit" aria-hidden="true" />
                         <time dateTime={item.createdAtUtc}>{new Date(item.createdAtUtc).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
                       </div>
+                      {expandedIds.has(String(item.id)) && <div id={`${id}-detail-${item.id}`} className="notification-item-expanded">
+                        <p>{item.message}</p>
+                        {destination && <button type="button" className="notification-open-record" disabled={busy} onClick={event => { event.stopPropagation(); openItem(item); }}>Open related record <ChevronRight fontSize="small" aria-hidden="true" /></button>}
+                      </div>}
                     </div>
                     <div className="notification-item-controls" onClick={event => event.stopPropagation()}>
                       {!item.isRead && (
@@ -337,17 +341,26 @@ export function NotificationBell({ user }) {
                         <DeleteOutline fontSize="small" aria-hidden="true" />
                         <span className="notification-sr-only">Delete: {item.title}</span>
                       </button>
-                    </div>
-                    {destination && (
                       <button
                         type="button"
-                        className="notification-sr-only"
-                        disabled={busy}
-                        onClick={event => { event.stopPropagation(); openItem(item); }}
+                        className="notification-item-expand"
+                        aria-expanded={expandedIds.has(String(item.id))}
+                        aria-label={expandedIds.has(String(item.id)) ? 'Hide notification details' : 'Show notification details'}
+                        title={expandedIds.has(String(item.id)) ? 'Hide details' : 'Show details'}
+                        aria-controls={expandedIds.has(String(item.id)) ? `${id}-detail-${item.id}` : undefined}
+                        onClick={event => {
+                          event.stopPropagation();
+                          setExpandedIds(current => {
+                            const next = new Set(current);
+                            const key = String(item.id);
+                            if (next.has(key)) next.delete(key); else next.add(key);
+                            return next;
+                          });
+                        }}
                       >
-                        Open record
+                        <ChevronRight className={expandedIds.has(String(item.id)) ? 'is-expanded' : ''} fontSize="small" aria-hidden="true" />
                       </button>
-                    )}
+                    </div>
                   </li>
                 );
               })}</ul>}
