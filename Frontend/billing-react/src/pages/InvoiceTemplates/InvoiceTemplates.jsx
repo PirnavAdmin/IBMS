@@ -7,7 +7,7 @@ import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { displayDate as formatPreviewDate, displayDateTime as formatDateTime } from '../../utils/localDate';
 import { useDraftState, useFormDraft } from '../../context/FormDraftContext';
 import { INDIAN_NETBANKING_BANKS } from '../../constants/indianBanks';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import Alert from '@mui/material/Alert';
@@ -209,6 +209,9 @@ const configFromTemplate = (template = {}, preferActiveVersion = false) => {
     logoUrl: branding.logoUrl || '',
     logoPosition: branding.logoPosition || 'left',
     logoWidth: branding.logoWidth || 96,
+    logoOffsetX: branding.logoOffsetX ?? branding.LogoOffsetX ?? 0,
+    logoOffsetY: branding.logoOffsetY ?? branding.LogoOffsetY ?? 0,
+    textStyles: branding.textStyles || branding.TextStyles || {},
     authorizedSignatureUrl: branding.authorizedSignatureUrl || branding.AuthorizedSignatureUrl || '',
     authorizedSignatureName: branding.authorizedSignatureName || branding.AuthorizedSignatureName || '',
     showAuthorizedSignature: (branding.showAuthorizedSignature ?? branding.ShowAuthorizedSignature) !== false,
@@ -274,6 +277,9 @@ const requestFromConfig = (config, extra = {}) => ({
     logoName: config.logoName || null,
     logoPosition: config.logoPosition || 'left',
     logoWidth: config.logoWidth || 96,
+    logoOffsetX: Number(config.logoOffsetX) || 0,
+    logoOffsetY: Number(config.logoOffsetY) || 0,
+    textStyles: config.textStyles || {},
     primaryColor: config.primary || '#24476B',
     secondaryColor: config.secondary || '#E8EFF6',
     accentColor: config.accent || '#D97706',
@@ -1235,11 +1241,12 @@ export function InvoiceTemplates() {
             const isProtected = isProtectedDefaultTemplate(template);
             const selectedInv = isSelectedForInvoice(template);
             const selectedQt = isSelectedForQuotation(template);
-            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={`/templates-branding/${id}/edit`}>{template.name || template.Name}</Link>{selectedInv && <span className="template-doc-badge is-invoice">Invoice</span>}{selectedQt && <span className="template-doc-badge is-quotation">Quotation</span>}{(template.isDefault || template.IsDefault) && !selectedInv && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
+            const brandingPath = `/templates-branding/branding?docType=${selectedQt && !selectedInv ? 'Quotation' : 'Invoice'}&templateId=${id}`;
+            return <tr key={id}><td><span className="template-name-cell"><Link className="template-name-link" to={brandingPath}>{template.name || template.Name}</Link>{selectedInv && <span className="template-doc-badge is-invoice">Invoice</span>}{selectedQt && <span className="template-doc-badge is-quotation">Quotation</span>}{(template.isDefault || template.IsDefault) && !selectedInv && <span className="template-default-badge">Default</span>}</span></td><td>{typeof template.style === 'number' ? STYLES[template.style - 1] : template.style}</td><td>{template.version || `v${template.currentVersionNumber}`}</td><td>{STATUS_LABELS[template.status] || template.status}</td><td>{formatDateTime(template.lastModifiedDate || template.lastModified || template.updatedAtUtc || template.createdAtUtc)}</td><td>{template.lastModifiedUser || template.updatedBy || template.createdBy}</td><td className="template-actions-cell"><TemplateActionsMenu
               template={template} isActive={isActiveTemplate(template)} isDraft={isDraftTemplate(template)} isDefault={isDefaultTemplate(template)}
               isProtectedDefault={isProtected} isSystemTemplate={isSystem}
               busy={selectionBusy || statusBusyId === id || defaultBusyId === id || (deleteBusy && deleteTarget && templateKey(deleteTarget) === id)}
-              onView={() => openTemplatePreview(template)} onEdit={() => navigate(`/templates-branding/${id}/edit`)}
+              onView={() => openTemplatePreview(template)} onEdit={() => navigate(brandingPath)}
               onSelectInvoice={() => handleSelectSavedForDocument(template, 'Invoice')}
               onSelectQuotation={() => handleSelectSavedForDocument(template, 'Quotation')}
               onDefault={() => setDefaultTemplate(template)}
@@ -1466,6 +1473,9 @@ const emptyConfig = {
   secondary: '#F7EDE5',
   accent: '#D97706',
   fontFamily: 'Segoe UI',
+  logoOffsetX: 0,
+  logoOffsetY: 0,
+  textStyles: {},
   headerLayout: 'split',
   showCompanyTaxId: true,
   showBankDetails: true,
@@ -1971,11 +1981,8 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
   const [previewOpen, setPreviewOpen] = useState(false);
   const [serverPdfBlob, setServerPdfBlob] = useState(null);
   const [serverPdfBusy, setServerPdfBusy] = useState(false);
-  const [previewMode, setPreviewMode] = useState('sample');
-  const [actualDocs, setActualDocs] = useState([]);
-  const [selectedActualDocId, setSelectedActualDocId] = useState('');
-  const [selectedActualDoc, setSelectedActualDoc] = useState(null);
-  const [actualDocsLoading, setActualDocsLoading] = useState(false);
+  const [selectedEditKey, setSelectedEditKey] = useState('');
+  const dragStateRef = useRef(null);
 
   const loadForDocType = async (targetDocType, explicitTemplateId = null) => {
     setInitialLoading(true);
@@ -2058,51 +2065,44 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
     }
   }, [docType, initialLocationState?.config]);
 
-  useEffect(() => {
-    if (previewMode !== 'actual') {
-      setSelectedActualDoc(null);
-      return;
-    }
-    let active = true;
-    setActualDocsLoading(true);
-    setSelectedActualDocId('');
-    setSelectedActualDoc(null);
-    const fetcher = docType === 'Quotation'
-      ? quotationApi.list({ page: 1, pageSize: 50 })
-      : invoiceApi.getInvoices({ page: 1, pageSize: 50, sortBy: 'InvoiceDate', sortOrder: 'desc' });
-    fetcher.then((res) => {
-      if (!active) return;
-      const rows = rowsFrom(res?.data || res);
-      setActualDocs(rows);
-      if (rows.length > 0) {
-        setSelectedActualDocId(String(rows[0].id));
-      }
-    }).catch(() => {
-      if (active) setActualDocs([]);
-    }).finally(() => {
-      if (active) setActualDocsLoading(false);
-    });
-    return () => { active = false; };
-  }, [previewMode, docType]);
+  const updateTextStyle = (key, patch) => {
+    setConfig((prev) => ({
+      ...prev,
+      textStyles: {
+        ...(prev.textStyles || {}),
+        [key]: { ...((prev.textStyles || {})[key] || {}), ...patch },
+      },
+    }));
+  };
 
-  useEffect(() => {
-    if (previewMode !== 'actual' || !selectedActualDocId) {
-      setSelectedActualDoc(null);
-      return;
-    }
-    let active = true;
-    const detailFetcher = docType === 'Quotation'
-      ? quotationApi.get(selectedActualDocId)
-      : invoiceApi.getInvoiceById(selectedActualDocId);
-    detailFetcher.then((doc) => {
-      if (!active) return;
-      const payload = doc?.data || doc;
-      setSelectedActualDoc(docType === 'Quotation' ? quotationSnapshotFromQuotation(payload) : payload);
-    }).catch(() => {
-      if (active) setSelectedActualDoc(null);
-    });
-    return () => { active = false; };
-  }, [previewMode, selectedActualDocId, docType]);
+  const handleLogoPointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectedEditKey('logo');
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const baseX = Number(config.logoOffsetX) || 0;
+    const baseY = Number(config.logoOffsetY) || 0;
+    dragStateRef.current = { startX, startY, baseX, baseY };
+    const onMove = (moveEvt) => {
+      if (!dragStateRef.current) return;
+      const dx = Math.round(moveEvt.clientX - dragStateRef.current.startX);
+      const dy = Math.round(moveEvt.clientY - dragStateRef.current.startY);
+      setConfig((prev) => ({
+        ...prev,
+        logoOffsetX: Math.max(-240, Math.min(240, dragStateRef.current.baseX + dx)),
+        logoOffsetY: Math.max(-120, Math.min(120, dragStateRef.current.baseY + dy)),
+      }));
+    };
+    const onUp = () => {
+      dragStateRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const handleSwitchDocType = (nextType) => {
     onSwitchDocType?.(nextType);
@@ -2466,39 +2466,92 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
         <div className="template-preview-toolbar">
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Live {docType} Preview</h2>
-            <span style={{ fontSize: 12, color: '#786f67' }}>Updates immediately as you edit branding settings.</span>
-          </div>
-          <div className="template-doc-switcher">
-            <button type="button" className={previewMode === 'sample' ? 'is-active' : ''} onClick={() => setPreviewMode('sample')}>Sample Preview</button>
-            <button type="button" className={previewMode === 'actual' ? 'is-active' : ''} onClick={() => setPreviewMode('actual')}>Actual Document</button>
+            <span style={{ fontSize: 12, color: '#786f67' }}>Click any text to edit its text, size &amp; color, or drag the logo to move it.</span>
           </div>
         </div>
-        {previewMode === 'actual' && (
-          <div style={{ marginBottom: 14 }}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label={`Select Actual ${docType}`}
-              value={selectedActualDocId}
-              disabled={actualDocsLoading}
-              onChange={(e) => setSelectedActualDocId(e.target.value)}
-            >
-              {actualDocs.length === 0 && <MenuItem value="">No {docType.toLowerCase()}s available</MenuItem>}
-              {actualDocs.map((doc) => (
-                <MenuItem key={doc.id} value={String(doc.id)}>
-                  {(doc.invoiceNumber || doc.quoteNumber || `#${doc.id}`) + ' — ' + (doc.customer?.name || doc.customerName || 'Customer')}
-                </MenuItem>
-              ))}
-            </TextField>
+        {selectedEditKey && (
+          <div className="template-inline-inspector" role="region" aria-label="Selected element editor">
+            <strong style={{ fontSize: 12, color: '#582407', textTransform: 'uppercase' }}>
+              {selectedEditKey === 'logo' ? 'Logo' : selectedEditKey}
+            </strong>
+            {selectedEditKey === 'logo' ? (
+              <>
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Width (px)"
+                  value={config.logoWidth || 96}
+                  onChange={(e) => update('logoWidth', Math.max(40, Math.min(240, Number(e.target.value) || 96)))}
+                  sx={{ width: 105 }}
+                />
+                <TextField
+                  select
+                  size="small"
+                  label="Alignment"
+                  value={config.logoPosition || 'left'}
+                  onChange={(e) => update('logoPosition', e.target.value)}
+                  sx={{ width: 115 }}
+                >
+                  <MenuItem value="left">Left</MenuItem>
+                  <MenuItem value="center">Center</MenuItem>
+                  <MenuItem value="right">Right</MenuItem>
+                </TextField>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setConfig((prev) => ({ ...prev, logoOffsetX: 0, logoOffsetY: 0 }))}
+                >
+                  Reset Position
+                </Button>
+              </>
+            ) : (
+              <>
+                {['company', 'registration', 'address', 'email', 'phone', 'website', 'header', 'footer', 'terms'].includes(selectedEditKey) && (
+                  <TextField
+                    size="small"
+                    label="Text"
+                    value={config[selectedEditKey] ?? ''}
+                    onChange={(e) => update(selectedEditKey, e.target.value)}
+                    sx={{ minWidth: 200, flex: '1 1 200px' }}
+                  />
+                )}
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Size (px)"
+                  inputProps={{ min: 8, max: 40 }}
+                  value={(config.textStyles || {})[selectedEditKey]?.fontSize || ''}
+                  placeholder="Auto"
+                  onChange={(e) => updateTextStyle(selectedEditKey, { fontSize: e.target.value ? Number(e.target.value) : undefined })}
+                  sx={{ width: 95 }}
+                />
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+                  Color
+                  <input
+                    type="color"
+                    aria-label="Element text color"
+                    value={(config.textStyles || {})[selectedEditKey]?.color || config.primary || '#35271f'}
+                    onChange={(e) => updateTextStyle(selectedEditKey, { color: e.target.value })}
+                    style={{ width: 32, height: 30, border: '1px solid #dccab7', borderRadius: 6, padding: 2, cursor: 'pointer' }}
+                  />
+                </label>
+                <Button size="small" variant="text" onClick={() => updateTextStyle(selectedEditKey, { fontSize: undefined, color: undefined })}>
+                  Reset Style
+                </Button>
+              </>
+            )}
+            <Button size="small" variant="text" onClick={() => setSelectedEditKey('')}>Done</Button>
           </div>
         )}
-        <div className="template-live-preview" style={{ marginTop: 0 }}>
+        <div className="template-live-preview template-interactive-preview" style={{ marginTop: 0 }} onClick={() => setSelectedEditKey('')}>
           <SampleInvoicePreview
             style={config.style}
             config={config}
-            invoice={previewMode === 'actual' ? selectedActualDoc : null}
+            invoice={null}
             documentType={docType}
+            selectedEditKey={selectedEditKey}
+            onSelectEditKey={setSelectedEditKey}
+            onLogoPointerDown={handleLogoPointerDown}
           />
         </div>
         <div className="template-preview-actions-bar">
@@ -2522,7 +2575,7 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
         {serverPdfBlob ? (
           <PdfPreview blob={serverPdfBlob} />
         ) : (
-          !serverPdfBusy && <SampleInvoicePreview style={config.style} config={config} invoice={previewMode === 'actual' ? selectedActualDoc : null} documentType={docType} />
+          !serverPdfBusy && <SampleInvoicePreview style={config.style} config={config} invoice={null} documentType={docType} />
         )}
       </DialogContent>
       <DialogActions>
@@ -2533,16 +2586,32 @@ function BrandingSettingsInner({ docType, initialTemplateId = null, initialLocat
   </TemplatePage>;
 }
 
-function SampleInvoicePreview({ style, config = {}, invoice = null, long = false, documentType = 'Invoice' }) {
+function SampleInvoicePreview({ style, config = {}, invoice = null, long = false, documentType = 'Invoice', selectedEditKey = null, onSelectEditKey = null, onLogoPointerDown = null }) {
   if (!long && (isCustomizableGalleryConfig(config) || String(documentType).toLowerCase() === 'quotation')) {
-    return <LiveGalleryDocumentPreview config={config} documentType={documentType} actualDocument={invoice} />;
+    return <LiveGalleryDocumentPreview config={config} documentType={documentType} actualDocument={invoice} selectedEditKey={selectedEditKey} onSelectEditKey={onSelectEditKey} onLogoPointerDown={onLogoPointerDown} />;
   }
   config = { ...config, contact: [config.email, config.phone, config.website].filter(Boolean).join(' · ') || config.contact, bankDetails: paymentDetailsText(config) || config.bankDetails };
   const tName = config.name || '';
   const isCorner = config.templateDesign === 'Corner' || tName.includes('Template 4') || /corner/i.test(tName);
   const isPirnavStandardLayout = Boolean(config.usePirnavStandardLayout) || /pirnav/i.test(config.name || '') || isCorner;
-  const primary = isPirnavStandardLayout ? '#6B2D0C' : config.primary || '#70472f';
-  const secondary = isPirnavStandardLayout ? '#F6EBE3' : config.secondary || '#e9dfd5';
+  const primary = config.primary || (isPirnavStandardLayout ? '#6B2D0C' : '#70472f');
+  const secondary = config.secondary || (isPirnavStandardLayout ? '#F6EBE3' : '#e9dfd5');
+  const textStyles = config.textStyles || {};
+  const styleFor = (key, extra = {}) => {
+    const custom = textStyles[key] || {};
+    return {
+      ...extra,
+      ...(custom.fontSize ? { fontSize: `${custom.fontSize}px` } : {}),
+      ...(custom.color ? { color: custom.color } : {}),
+    };
+  };
+  const editProps = (key) => ({
+    'data-edit-key': key,
+    className: selectedEditKey === key ? 'is-selected' : undefined,
+    onClick: onSelectEditKey ? (e) => { e.stopPropagation(); onSelectEditKey(key); } : undefined,
+  });
+  const logoOffsetX = Number(config.logoOffsetX) || 0;
+  const logoOffsetY = Number(config.logoOffsetY) || 0;
   const sections = { ...DEFAULT_SECTIONS, ...config.sections };
   const isRealInvoice = Boolean(invoice);
   const currency = invoice?.currency || 'INR';
@@ -2784,11 +2853,14 @@ function SampleInvoicePreview({ style, config = {}, invoice = null, long = false
 
   const companyInfoBlock = (
     <div className="sample-company-text">
-      <strong>{config.company || 'Sample Company Ltd.'}</strong>
-      {config.header && <span>{config.header}</span>}
-      <span className="sample-company-address">{previewCompanyAddress}</span>
-      <span>{previewContact || 'billing@example.test · +00 000 000 0000'}</span>
-      {isPirnavStandardLayout && config.website && <span>{config.website}</span>}
+      <strong {...editProps('company')} style={styleFor('company')}>{config.company || 'Sample Company Ltd.'}</strong>
+      {config.showCompanyTaxId !== false && config.registration && (
+        <span {...editProps('registration')} style={styleFor('registration', { fontWeight: 600 })}>GSTIN: {config.registration}</span>
+      )}
+      {config.header && <span {...editProps('header')} style={styleFor('header')}>{config.header}</span>}
+      <span {...editProps('address')} className={`sample-company-address${selectedEditKey === 'address' ? ' is-selected' : ''}`} style={styleFor('address')}>{previewCompanyAddress}</span>
+      <span {...editProps('email')} style={styleFor('email')}>{previewContact || 'billing@example.test · +00 000 000 0000'}</span>
+      {isPirnavStandardLayout && config.website && <span {...editProps('website')} style={styleFor('website')}>{config.website}</span>}
     </div>
   );
 
@@ -2807,7 +2879,17 @@ function SampleInvoicePreview({ style, config = {}, invoice = null, long = false
             {companyInfoBlock}
           </div>
           <div className="sample-logo-right">
-            {hasLogo && <img onError={() => {}} src={config.logoUrl} alt="Selected company logo" />}
+            {hasLogo && (
+              <span
+                data-edit-key="logo"
+                className={`template-draggable-logo${selectedEditKey === 'logo' ? ' is-selected' : ''}`}
+                onPointerDown={onLogoPointerDown || undefined}
+                onClick={onSelectEditKey ? (e) => { e.stopPropagation(); onSelectEditKey('logo'); } : undefined}
+                style={{ transform: `translate(${logoOffsetX}px, ${logoOffsetY}px)` }}
+              >
+                <img draggable={false} onError={() => {}} src={config.logoUrl} alt="Selected company logo" style={{ width: logoWidth }} />
+              </span>
+            )}
           </div>
         </>
       ) : logoPos === 'right' ? (

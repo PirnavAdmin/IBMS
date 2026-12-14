@@ -639,8 +639,47 @@
   gap: 20px;
   align-items: start;
 }
+.template-branding-split .template-form-card {
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+}
 .template-branding-split .template-live-preview {
-  overflow-x: auto;
+  max-height: calc(100vh - 250px);
+  overflow: auto;
+}
+.template-inline-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #faf6f0;
+  border: 1px solid #e3d6c7;
+  border-radius: 10px;
+}
+.template-interactive-preview [data-edit-key] {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: outline-color 0.15s ease, background-color 0.15s ease;
+}
+.template-interactive-preview [data-edit-key]:hover {
+  outline: 1.5px dashed rgba(121, 81, 55, 0.55);
+  outline-offset: 2px;
+}
+.template-interactive-preview [data-edit-key].is-selected {
+  outline: 2px solid #795137;
+  outline-offset: 2px;
+  background-color: rgba(246, 236, 223, 0.35);
+}
+.template-draggable-logo {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  display: inline-block;
+}
+.template-draggable-logo:active {
+  cursor: grabbing;
 }
 .template-branding-split .template-live-preview > .invoice-sample,
 .template-branding-split .template-live-preview > .gallery-doc-sample {

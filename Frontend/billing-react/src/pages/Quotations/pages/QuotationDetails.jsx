@@ -25,6 +25,9 @@ import UndoOutlined from '@mui/icons-material/UndoOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { templateApi } from 'billing-api-client';
+import { LiveGalleryDocumentPreview } from '../../InvoiceTemplates/LiveGalleryDocumentPreview';
+import { previewConfigFromTemplate, quotationSnapshotFromQuotation } from '../../InvoiceTemplates/templateCustomizationHelpers';
 import { displayDate } from '../../../utils/localDate';
 import { formatQuotationTimestamp } from '../utils/quotationDates';
 import { apiClient } from 'billing-api-client/apiClient.js';
@@ -109,6 +112,7 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   const [signature, setSignature] = useState('');
   const [signatureStrokes, setSignatureStrokes] = useState([]);
   const [signatureError, setSignatureError] = useState('');
+  const [selectedQuoteTemplateConfig, setSelectedQuoteTemplateConfig] = useState(null);
   const invoiceRef = useRef(null);
   const signatureCanvasRef = useRef(null);
   const currentStrokeRef = useRef(null);
@@ -160,20 +164,34 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   const taxGroups = (quotation.items || []).reduce((groups, item) => {
     const tax = item.taxAmount ?? lineTotals(item).tax;
     const rawType = String(item.taxType || 'GST').trim();
-    const parts = rawType.split('+').map(p => p.trim()).filter(Boolean);
     const rate = Number(item.taxRate || 0);
     let entries;
-    if (parts.length > 1) {
-      const perPart = Number(tax || 0) / parts.length;
-      entries = parts.map(part => [part, perPart]);
+    if (rawType.includes('+')) {
+      const parts = rawType.split('+').map(p => p.trim()).filter(Boolean);
+      const parsed = parts.map(part => {
+        const m = part.match(/^([A-Za-z0-9 ]+?)\s+(\d+(?:\.\d+)?)\s*%?$/);
+        return m ? { taxType: m[1].trim(), rate: Number(m[2]) } : { taxType: part, rate: null };
+      });
+      const ratedSum = parsed.reduce((s, p) => s + (p.rate != null ? p.rate : 0), 0);
+      if (ratedSum > 0 && parsed.every(p => p.rate != null)) {
+        let remaining = Number(tax || 0);
+        entries = parsed.map((p, idx) => {
+          const share = idx === parsed.length - 1
+            ? remaining
+            : Math.round((Number(tax || 0) * p.rate / ratedSum) * 100) / 100;
+          remaining = Math.round((remaining - share) * 100) / 100;
+          return [`${p.taxType} (${p.rate}%)`, share];
+        });
+      } else {
+        const perPart = Number(tax || 0) / parts.length;
+        entries = parts.map(part => [part, perPart]);
+      }
     } else {
       const type = rawType.toUpperCase();
-      const splitTaxes = ['GST', 'CGST', 'SGST'].includes(type);
+      const splitTaxes = type === 'GST';
       entries = splitTaxes
-        ? type === 'GST'
-          ? [[`CGST (${rate / 2}%)`, Number(tax || 0) / 2], [`SGST (${rate / 2}%)`, Number(tax || 0) / 2]]
-          : [[`${type} (${rate}%)`, Number(tax || 0)]]
-        : [[`${item.taxType || 'Tax'}${item.taxRate != null ? ` (${item.taxRate}%)` : ''}`, Number(tax || 0)]];
+        ? [[`CGST (${rate / 2}%)`, Number(tax || 0) / 2], [`SGST (${rate / 2}%)`, Number(tax || 0) / 2]]
+        : [[`${rawType}${item.taxRate != null ? ` (${item.taxRate}%)` : ''}`, Number(tax || 0)]];
     }
     for (const [label, amount] of entries) groups.set(label, (groups.get(label) || 0) + amount);
     return groups;
@@ -187,6 +205,25 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     'No exchange or refund on opened products.',
   ];
   const barcodePattern = createBarcodePattern(quotation.quoteNumber);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      templateApi.getSelections().catch(() => null),
+      templateApi.getCompanyBranding().catch(() => null),
+    ]).then(([sel, branding]) => {
+      if (!active) return;
+      const tpl = sel?.quotationSelectedTemplate;
+      if (tpl) {
+        const cfg = previewConfigFromTemplate(tpl, branding?.companyDetails || tenantProfile);
+        if (cfg && !cfg.usePirnavStandardLayout) {
+          setSelectedQuoteTemplateConfig(cfg);
+          return;
+        }
+      }
+      setSelectedQuoteTemplateConfig(null);
+    });
+    return () => { active = false; };
+  }, [quotation.id, tenantProfile]);
   useEffect(() => {
     try {
       setSignature(window.localStorage.getItem(signatureStorageKey) || '');
@@ -389,6 +426,15 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
     </section>}
     {tab === 'Items' && <section className="quote-card"><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Product</th><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Discount</th><th>Tax</th><th>Total</th></tr></thead><tbody>{quotation.items.map(item => <tr key={item.id}><td>{item.productName}</td><td>{item.description}</td><td>{item.quantity}</td><td>{formatQuoteMoney(item.unitPrice)}</td><td>{formatQuoteMoney(item.discountAmount)}</td><td>{item.taxType} {item.taxRate}% ({formatQuoteMoney(item.taxAmount)})</td><td>{formatQuoteMoney(item.totalAmount)}</td></tr>)}</tbody></table></div>{quotation.charges?.length > 0 && <div className="quote-item-charges"><h2>Additional charges</h2><div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Charge</th><th>Type</th><th>Amount</th></tr></thead><tbody>{quotation.charges.map((charge, index) => { const amount = Number(charge.amount || 0); const total = charge.type === 'percentage' ? quotationTotals(quotation.items, quotation.invoiceDiscount, [charge]).chargesAmount : amount; return <tr key={charge.id || `${charge.name}-${index}`}><td>{charge.name || 'Additional charge'}</td><td>{charge.type === 'percentage' ? 'Percentage' : 'Fixed'}</td><td>{charge.type === 'percentage' ? `${amount}% (${formatQuoteMoney(total)})` : formatQuoteMoney(total)}</td></tr>; })}</tbody></table></div></div>}</section>}
     {tab === 'Communication' && <section className="quote-card"><h2>Communication history</h2>{quotation.communications?.length ? <div className="quote-table-wrap ibms-table-frame"><table className="quote-list-table"><thead><tr><th>Date</th><th>Type</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Sent By</th><th>Message</th></tr></thead><tbody>{quotation.communications.map((entry, index) => <tr key={index}><td style={{ whiteSpace: 'nowrap' }}>{formatCommunicationDate(entry.date)}</td><td>{entry.type}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td><QuotationStatusBadge status={entry.status} /></td><td>{entry.sentBy}</td><td>{entry.message}</td></tr>)}</tbody></table></div> : <p className="quote-state">No communication has been sent yet.</p>}</section>}
+    {selectedQuoteTemplateConfig ? (
+      <div ref={invoiceRef} className="quotation-print-sheet" style={{ padding: 0, background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <LiveGalleryDocumentPreview
+          config={selectedQuoteTemplateConfig}
+          documentType="Quotation"
+          actualDocument={quotationSnapshotFromQuotation(quotation)}
+        />
+      </div>
+    ) : (
     <article ref={invoiceRef} className="quotation-print-sheet invoice-design-sheet" aria-label="Quotation document">
       <header className="invoice-brand-header">
         <div className="invoice-brand-block">
@@ -570,6 +616,7 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
         <div className="invoice-thanks">Thank You<br /><span>for shopping with us!</span></div>
       </footer>
     </article>
+    )}
     {preview && <div className="invoice-document-actions">
       <button className="quote-btn secondary" onClick={printInvoice}><PrintOutlined /> Print</button>
       <button className="quote-btn primary" onClick={downloadInvoice} disabled={pdfBusy}>

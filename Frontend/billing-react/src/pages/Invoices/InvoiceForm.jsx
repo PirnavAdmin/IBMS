@@ -120,10 +120,21 @@ function applyInvoiceTaxRows(items = [], taxRows = []) {
     if (!matching.length) return item;
     const baseRate = Math.max(0, Number(item.taxRate) || 0);
     const extraRate = matching.reduce((sum, row) => sum + Math.max(0, Number(row.taxRate) || 0), 0);
-    const types = [...new Set([item.taxType, ...matching.map((row) => row.taxType)].filter(Boolean))];
+    const entries = [
+      ...(baseRate > 0 ? [{ taxType: item.taxType || "GST", taxRate: baseRate }] : []),
+      ...matching.map((row) => ({ taxType: row.taxType, taxRate: Math.max(0, Number(row.taxRate) || 0) })).filter((e) => e.taxRate > 0),
+    ];
+    let combinedType = item.taxType || "GST";
+    if (entries.length === 1) {
+      combinedType = String(entries[0].taxType).trim().slice(0, 32);
+    } else if (entries.length > 1) {
+      const spaced = entries.map((e) => `${String(e.taxType).trim()} ${e.taxRate}%`).join(" + ");
+      const compact = entries.map((e) => `${String(e.taxType).trim()} ${e.taxRate}%`).join("+");
+      combinedType = spaced.length <= 32 ? spaced : (compact.length <= 32 ? compact : entries.map((e) => `${String(e.taxType).trim()} ${e.taxRate}`).join("+").slice(0, 32));
+    }
     return {
       ...item,
-      taxType: (types.join(" + ") || item.taxType || "GST").slice(0, 32),
+      taxType: combinedType,
       taxRate: String(baseRate + extraRate),
     };
   });

@@ -58,6 +58,65 @@ export function isCustomizableGalleryConfig(config = {}) {
   return design.startsWith('Gallery') || design === 'WaveClean' || design === 'CustomUploaded';
 }
 
+export function previewConfigFromTemplate(template, fallbackCompanyDetails = null) {
+  if (!template) return null;
+  const version = template.activeVersion || template.ActiveVersion || template.versions?.[0] || template.Versions?.[0] || {};
+  const branding = version.branding || version.Branding || {};
+  const company = version.companyDetails || version.CompanyDetails || {};
+  const fallback = fallbackCompanyDetails || {};
+  const layout = version.layout || version.Layout || {};
+  const payment = version.paymentInstructions || version.PaymentInstructions || {};
+  const terms = version.terms || version.Terms || {};
+  const templateName = template.name || template.Name || '';
+  const detectedDesign = layout.templateDesign || layout.TemplateDesign || (templateName.toLowerCase().includes('wave') ? 'WaveClean' : templateName.includes('Template 4') ? 'Corner' : 'Standard');
+
+  return {
+    name: templateName,
+    style: template.style || template.Style || 'Standard',
+    company: company.companyName || company.company || fallback.companyName || '',
+    address: company.addressLine1 || company.address || fallback.addressLine1 || '',
+    city: company.city || fallback.city || '',
+    state: company.state || fallback.state || '',
+    postalCode: company.postalCode || fallback.postalCode || '',
+    country: company.country || fallback.country || 'India',
+    email: company.email || fallback.email || '',
+    phone: company.phone || fallback.phone || '',
+    website: company.website || fallback.website || '',
+    registration: company.taxId || company.registrationNumber || fallback.taxId || '',
+    primary: branding.primaryColor || branding.primary || '#24476B',
+    secondary: branding.secondaryColor || branding.secondary || '#E8EFF6',
+    accent: branding.accentColor || branding.AccentColor || '#D97706',
+    fontFamily: branding.fontFamily || branding.FontFamily || 'Segoe UI',
+    logoName: branding.logoName || '',
+    logoUrl: branding.logoUrl || '',
+    logoPosition: branding.logoPosition || 'left',
+    logoWidth: branding.logoWidth || 96,
+    logoOffsetX: branding.logoOffsetX ?? 0,
+    logoOffsetY: branding.logoOffsetY ?? 0,
+    authorizedSignatureUrl: branding.authorizedSignatureUrl || '',
+    authorizedSignatureName: branding.authorizedSignatureName || '',
+    showAuthorizedSignature: (branding.showAuthorizedSignature ?? branding.ShowAuthorizedSignature) !== false,
+    headerLayout: layout.headerLayout || layout.HeaderLayout || 'split',
+    showCompanyTaxId: (layout.showCompanyTaxId ?? layout.ShowCompanyTaxId) !== false,
+    showBankDetails: (layout.showBankDetails ?? layout.ShowBankDetails) !== false,
+    showTermsAndConditions: (layout.showTermsAndConditions ?? layout.ShowTermsAndConditions) !== false,
+    header: terms.headerText || terms.header || '',
+    footer: terms.footerNote || terms.footer || '',
+    payment: payment.paymentNotes || payment.payment || '',
+    accountHolderName: payment.accountHolderName || '',
+    bankName: payment.bankName || '',
+    accountNumber: payment.accountNumber || '',
+    ifscCode: payment.ifscCode || '',
+    upiId: payment.upiId || '',
+    terms: terms.termsAndConditions || terms.terms || '',
+    usePirnavStandardLayout: Boolean(layout.usePirnavStandardLayout || layout.UsePirnavStandardLayout),
+    usePirnavSidebarLayout: Boolean(layout.usePirnavSidebarLayout || layout.UsePirnavSidebarLayout),
+    showLogo: (layout.showLogo ?? layout.ShowLogo) !== false,
+    templateDesign: detectedDesign,
+    textStyles: branding.textStyles || layout.textStyles || {},
+  };
+}
+
 export function quotationSnapshotFromQuotation(quotation) {
   if (!quotation) return null;
   const customer = quotation.customer || {};
@@ -104,6 +163,7 @@ export function quotationSnapshotFromQuotation(quotation) {
       unit: item.unit || 'Unit',
       unitPrice: Number(item.unitPrice) || 0,
       discountAmount: Number(item.discountAmount) || 0,
+      taxType: item.taxType || 'GST',
       taxRatePercent: Number(item.taxRate) || 0,
       taxRate: Number(item.taxRate) || 0,
       taxAmount: Number(item.taxAmount) || 0,

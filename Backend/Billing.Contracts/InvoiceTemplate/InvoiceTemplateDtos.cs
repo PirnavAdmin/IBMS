@@ -19,6 +19,12 @@ public enum TemplateStatus
 
 #region Configuration Sub-DTOs
 
+public class TemplateTextStyleDto
+{
+    public int? FontSize { get; set; }
+    public string? Color { get; set; }
+}
+
 public class BrandingConfigDto
 {
     public string? LogoUrl { get; set; }
@@ -31,6 +37,9 @@ public class BrandingConfigDto
     public string? AppBrandSubtitle { get; set; }
     public string LogoPosition { get; set; } = "left";
     public int LogoWidth { get; set; } = 96;
+    public int LogoOffsetX { get; set; } = 0;
+    public int LogoOffsetY { get; set; } = 0;
+    public Dictionary<string, TemplateTextStyleDto>? TextStyles { get; set; }
     public string PrimaryColor { get; set; } = "#70472f";
     public string SecondaryColor { get; set; } = "#e9dfd5";
     public string? Primary { get => PrimaryColor; set => PrimaryColor = value ?? "#70472f"; }

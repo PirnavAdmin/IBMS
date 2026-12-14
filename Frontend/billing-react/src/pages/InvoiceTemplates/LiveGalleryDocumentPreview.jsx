@@ -1,3 +1,4 @@
+import './invoice-templates.css';
 import { fontCssFor, resolveGalleryDesignKey } from './templateCustomizationHelpers';
 
 const money = (amount, currency = 'INR') => {
@@ -26,6 +27,9 @@ export function LiveGalleryDocumentPreview({
   config = {},
   documentType = 'Invoice',
   actualDocument = null,
+  selectedEditKey = null,
+  onSelectEditKey = null,
+  onLogoPointerDown = null,
 }) {
   const isQuotation = String(documentType || '').toLowerCase() === 'quotation';
   const docTitle = isQuotation ? 'QUOTATION' : 'INVOICE';
@@ -73,6 +77,51 @@ export function LiveGalleryDocumentPreview({
   const amountPaid = !isQuotation && hasDoc ? Number(actualDocument.paidAmount ?? actualDocument.amountPaid ?? 0) : 0;
   const balanceDue = !isQuotation && hasDoc ? Number(actualDocument.balanceAmount ?? actualDocument.balanceDue ?? grandTotal) : grandTotal;
 
+  const taxBreakdowns = (() => {
+    if (hasDoc && Array.isArray(actualDocument.taxBreakdowns) && actualDocument.taxBreakdowns.length > 0) {
+      return actualDocument.taxBreakdowns.map((b) => ({
+        label: `${b.taxName || b.TaxName || 'Tax'} (${Number(b.ratePercent ?? b.RatePercent ?? 0)}%)`,
+        amount: Number(b.taxAmount ?? b.TaxAmount ?? 0),
+      }));
+    }
+    if (hasDoc && Array.isArray(items) && items.length > 0) {
+      const grouped = new Map();
+      for (const item of items) {
+        const taxAmt = Number(item.taxAmount || 0);
+        if (taxAmt <= 0) continue;
+        const rawType = String(item.taxType || 'GST').trim();
+        const rateNum = Number(item.taxRate ?? item.taxRatePercent ?? 0);
+        if (rawType.includes('+')) {
+          const parts = rawType.split('+').map((p) => p.trim()).filter(Boolean);
+          const parsed = parts.map((part) => {
+            const m = part.match(/^([A-Za-z0-9 ]+?)\s+(\d+(?:\.\d+)?)\s*%?$/);
+            return m ? { taxType: m[1].trim(), rate: Number(m[2]) } : { taxType: part, rate: null };
+          });
+          const ratedSum = parsed.reduce((s, p) => s + (p.rate != null ? p.rate : 0), 0);
+          if (ratedSum > 0 && parsed.every((p) => p.rate != null)) {
+            let remaining = taxAmt;
+            parsed.forEach((p, idx) => {
+              const share = idx === parsed.length - 1
+                ? remaining
+                : Math.round(((taxAmt * p.rate) / ratedSum) * 100) / 100;
+              remaining = Math.round((remaining - share) * 100) / 100;
+              const label = `${p.taxType} (${p.rate}%)`;
+              grouped.set(label, (grouped.get(label) || 0) + share);
+            });
+          } else {
+            const perPart = taxAmt / parts.length;
+            for (const part of parts) grouped.set(part, (grouped.get(part) || 0) + perPart);
+          }
+        } else {
+          const label = rateNum > 0 ? `${rawType} (${rateNum}%)` : rawType;
+          grouped.set(label, (grouped.get(label) || 0) + taxAmt);
+        }
+      }
+      if (grouped.size > 0) return [...grouped.entries()].map(([label, amount]) => ({ label, amount }));
+    }
+    return [];
+  })();
+
   const companyName = config.company || 'Your Company Name';
   const companyAddress = [config.address, config.city, config.state, config.postalCode, config.country].filter(Boolean).join(', ') || '123 Business Park, Hyderabad, India';
   const companyContact = [config.email && `Email: ${config.email}`, config.phone && `Phone: ${config.phone}`].filter(Boolean).join(' | ') || 'billing@company.com | +91 98765 43210';
@@ -80,6 +129,34 @@ export function LiveGalleryDocumentPreview({
   const showLogo = config.showLogo !== false && Boolean(config.logoUrl);
   const logoPos = (config.logoPosition || 'left').toLowerCase();
   const logoWidth = Math.min(220, Math.max(48, Number(config.logoWidth) || 96));
+  const logoOffsetX = Number(config.logoOffsetX) || 0;
+  const logoOffsetY = Number(config.logoOffsetY) || 0;
+  const textStyles = config.textStyles || {};
+  const styleFor = (key, extra = {}) => {
+    const custom = textStyles[key] || {};
+    return {
+      ...extra,
+      ...(custom.fontSize ? { fontSize: `${custom.fontSize}px` } : {}),
+      ...(custom.color ? { color: custom.color } : {}),
+    };
+  };
+  const editProps = (key) => ({
+    'data-edit-key': key,
+    className: selectedEditKey === key ? 'is-selected' : undefined,
+    onClick: onSelectEditKey ? (e) => { e.stopPropagation(); onSelectEditKey(key); } : undefined,
+  });
+  const logoNode = (extraStyle = {}) => (
+    <span
+      data-edit-key="logo"
+      className={`template-draggable-logo${selectedEditKey === 'logo' ? ' is-selected' : ''}`}
+      onPointerDown={onLogoPointerDown || undefined}
+      onClick={onSelectEditKey ? (e) => { e.stopPropagation(); onSelectEditKey('logo'); } : undefined}
+      title={onLogoPointerDown ? 'Drag to reposition logo or click to resize' : undefined}
+      style={{ transform: `translate(${logoOffsetX}px, ${logoOffsetY}px)` }}
+    >
+      <img src={config.logoUrl} alt="Company logo" draggable={false} style={{ width: logoWidth, maxHeight: 64, objectFit: 'contain', ...extraStyle }} />
+    </span>
+  );
 
   const bankLines = [
     config.bankName && `Bank: ${config.bankName}`,
@@ -106,15 +183,15 @@ export function LiveGalleryDocumentPreview({
         <aside className="gallery-sidebar-rail">
           {showLogo && (
             <div style={{ background: '#fff', borderRadius: 6, padding: 8, textAlign: 'center' }}>
-              <img src={config.logoUrl} alt="Company logo" style={{ maxWidth: Math.min(logoWidth, 140), maxHeight: 44, objectFit: 'contain' }} />
+              {logoNode({ maxWidth: Math.min(logoWidth, 140), maxHeight: 44 })}
             </div>
           )}
           <div>
             <div style={{ fontSize: 9, fontWeight: 700, color: secondary, letterSpacing: '0.06em' }}>FROM</div>
-            <strong style={{ display: 'block', fontSize: 12, marginTop: 2 }}>{companyName}</strong>
-            <div style={{ opacity: 0.9, marginTop: 2 }}>{companyAddress}</div>
-            {config.showCompanyTaxId !== false && companyTax && <div style={{ color: secondary, marginTop: 2 }}>GSTIN: {companyTax}</div>}
-            <div style={{ opacity: 0.9, marginTop: 2 }}>{companyContact}</div>
+            <strong {...editProps('company')} style={styleFor('company', { display: 'block', fontSize: 12, marginTop: 2 })}>{companyName}</strong>
+            {config.showCompanyTaxId !== false && companyTax && <div {...editProps('registration')} style={styleFor('registration', { color: secondary, marginTop: 2 })}>GSTIN: {companyTax}</div>}
+            <div {...editProps('address')} style={styleFor('address', { opacity: 0.9, marginTop: 2 })}>{companyAddress}</div>
+            <div {...editProps('contact')} style={styleFor('contact', { opacity: 0.9, marginTop: 2 })}>{companyContact}</div>
           </div>
           <div>
             <div style={{ fontSize: 9, fontWeight: 700, color: secondary, letterSpacing: '0.06em' }}>BILLED TO</div>
@@ -141,7 +218,7 @@ export function LiveGalleryDocumentPreview({
           </div>
           {renderItemsTable(items, currency, isWave)}
           {renderBottomSummary({
-            isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
+            isQuotation, subtotal, discount, tax, taxBreakdowns, grandTotal, amountPaid, balanceDue, currency,
             showBank: !isQuotation && config.showBankDetails !== false && bankLines.length > 0, bankLines,
             termsText, showTerms: config.showTermsAndConditions !== false,
             signatureName, signatureUrl: config.authorizedSignatureUrl, showSignature: config.showAuthorizedSignature !== false, companyName,
@@ -169,23 +246,23 @@ export function LiveGalleryDocumentPreview({
             <div style={{ fontSize: 11, color: secondary }}>{dateLabel}: {issueDate}</div>
           </div>
           <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-            {showLogo && <img src={config.logoUrl} alt="Company logo" style={{ width: logoWidth, maxHeight: 54, objectFit: 'contain', marginBottom: 4 }} />}
-            <span className="gallery-company-name">{companyName}</span>
-            {config.header && <span className="gallery-header-tagline">{config.header}</span>}
-            {config.showCompanyTaxId !== false && companyTax && <span className="gallery-company-line">GSTIN: {companyTax}</span>}
-            <span className="gallery-company-line">{companyAddress}</span>
-            <span className="gallery-company-line">{companyContact}</span>
+            {showLogo && logoNode({ maxHeight: 54, marginBottom: 4 })}
+            <span {...editProps('company')} className={`gallery-company-name${selectedEditKey === 'company' ? ' is-selected' : ''}`} style={styleFor('company')}>{companyName}</span>
+            {config.header && <span {...editProps('header')} className={`gallery-header-tagline${selectedEditKey === 'header' ? ' is-selected' : ''}`} style={styleFor('header')}>{config.header}</span>}
+            {config.showCompanyTaxId !== false && companyTax && <span {...editProps('registration')} className={`gallery-company-line${selectedEditKey === 'registration' ? ' is-selected' : ''}`} style={styleFor('registration')}>GSTIN: {companyTax}</span>}
+            <span {...editProps('address')} className={`gallery-company-line${selectedEditKey === 'address' ? ' is-selected' : ''}`} style={styleFor('address')}>{companyAddress}</span>
+            <span {...editProps('contact')} className={`gallery-company-line${selectedEditKey === 'contact' ? ' is-selected' : ''}`} style={styleFor('contact')}>{companyContact}</span>
           </div>
         </header>
       ) : headerLayout === 'centered' ? (
         <header className="gallery-header-centered">
-          {showLogo && <img src={config.logoUrl} alt="Company logo" style={{ width: logoWidth, maxHeight: 60, objectFit: 'contain', marginBottom: 4 }} />}
-          <span className="gallery-company-name">{companyName}</span>
-          {config.header && <span className="gallery-header-tagline">{config.header}</span>}
-          <span className="gallery-company-line">{companyAddress}</span>
-          <span className="gallery-company-line">
+          {showLogo && logoNode({ maxHeight: 60, marginBottom: 4 })}
+          <span {...editProps('company')} className={`gallery-company-name${selectedEditKey === 'company' ? ' is-selected' : ''}`} style={styleFor('company')}>{companyName}</span>
+          {config.header && <span {...editProps('header')} className={`gallery-header-tagline${selectedEditKey === 'header' ? ' is-selected' : ''}`} style={styleFor('header')}>{config.header}</span>}
+          {config.showCompanyTaxId !== false && companyTax && <span {...editProps('registration')} className={`gallery-company-line${selectedEditKey === 'registration' ? ' is-selected' : ''}`} style={styleFor('registration')}>GSTIN: {companyTax}</span>}
+          <span {...editProps('address')} className={`gallery-company-line${selectedEditKey === 'address' ? ' is-selected' : ''}`} style={styleFor('address')}>{companyAddress}</span>
+          <span {...editProps('contact')} className={`gallery-company-line${selectedEditKey === 'contact' ? ' is-selected' : ''}`} style={styleFor('contact')}>
             {companyContact}
-            {config.showCompanyTaxId !== false && companyTax ? ` | GSTIN: ${companyTax}` : ''}
           </span>
           <div style={{ marginTop: 6, background: primary, color: '#fff', padding: '4px 14px', borderRadius: 4, fontWeight: 700, fontSize: 12 }}>
             {docTitle} # {docNumber}
@@ -194,27 +271,21 @@ export function LiveGalleryDocumentPreview({
       ) : (
         <header className={`gallery-header-split${headerLayout === 'banner' ? ' gallery-header-banner' : ''}`}>
           <div className="gallery-company-cluster">
-            {showLogo && logoPos === 'left' && (
-              <img src={config.logoUrl} alt="Company logo" style={{ width: Math.min(logoWidth, 150), maxHeight: 62, objectFit: 'contain', flexShrink: 0 }} />
-            )}
+            {showLogo && logoPos === 'left' && logoNode({ maxWidth: Math.min(logoWidth, 150), maxHeight: 62, flexShrink: 0 })}
             <div className="gallery-company-info">
-              {showLogo && logoPos === 'center' && (
-                <img src={config.logoUrl} alt="Company logo" style={{ width: Math.min(logoWidth, 160), maxHeight: 56, objectFit: 'contain', alignSelf: 'center', marginBottom: 4 }} />
-              )}
-              <span className="gallery-company-name">{companyName}</span>
-              {config.header && <span className="gallery-header-tagline">{config.header}</span>}
+              {showLogo && logoPos === 'center' && logoNode({ maxWidth: Math.min(logoWidth, 160), maxHeight: 56, alignSelf: 'center', marginBottom: 4 })}
+              <span {...editProps('company')} className={`gallery-company-name${selectedEditKey === 'company' ? ' is-selected' : ''}`} style={styleFor('company')}>{companyName}</span>
+              {config.header && <span {...editProps('header')} className={`gallery-header-tagline${selectedEditKey === 'header' ? ' is-selected' : ''}`} style={styleFor('header')}>{config.header}</span>}
               {config.showCompanyTaxId !== false && companyTax && (
-                <span className="gallery-company-line"><strong>GSTIN / Tax ID:</strong> {companyTax}</span>
+                <span {...editProps('registration')} className={`gallery-company-line${selectedEditKey === 'registration' ? ' is-selected' : ''}`} style={styleFor('registration')}><strong>GSTIN:</strong> {companyTax}</span>
               )}
-              <span className="gallery-company-line">{companyAddress}</span>
-              <span className="gallery-company-line">{companyContact}</span>
-              {config.website && <span className="gallery-company-line">{config.website}</span>}
+              <span {...editProps('address')} className={`gallery-company-line${selectedEditKey === 'address' ? ' is-selected' : ''}`} style={styleFor('address')}>{companyAddress}</span>
+              <span {...editProps('contact')} className={`gallery-company-line${selectedEditKey === 'contact' ? ' is-selected' : ''}`} style={styleFor('contact')}>{companyContact}</span>
+              {config.website && <span {...editProps('website')} className={`gallery-company-line${selectedEditKey === 'website' ? ' is-selected' : ''}`} style={styleFor('website')}>{config.website}</span>}
             </div>
           </div>
           <div className="gallery-title-cluster">
-            {showLogo && logoPos === 'right' && (
-              <img src={config.logoUrl} alt="Company logo" style={{ width: Math.min(logoWidth, 160), maxHeight: 58, objectFit: 'contain' }} />
-            )}
+            {showLogo && logoPos === 'right' && logoNode({ maxWidth: Math.min(logoWidth, 160), maxHeight: 58 })}
             <div className="gallery-title-card">
               <strong>{docTitle}</strong>
               <span># {docNumber}</span>
@@ -252,7 +323,7 @@ export function LiveGalleryDocumentPreview({
       {renderItemsTable(items, currency, isWave)}
 
       {renderBottomSummary({
-        isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
+        isQuotation, subtotal, discount, tax, taxBreakdowns, grandTotal, amountPaid, balanceDue, currency,
         showBank: !isQuotation && config.showBankDetails !== false && bankLines.length > 0, bankLines,
         termsText, showTerms: config.showTermsAndConditions !== false,
         signatureName, signatureUrl: config.authorizedSignatureUrl, showSignature: config.showAuthorizedSignature !== false, companyName,
@@ -303,7 +374,7 @@ function renderItemsTable(items, currency, isWave) {
 }
 
 function renderBottomSummary({
-  isQuotation, subtotal, discount, tax, grandTotal, amountPaid, balanceDue, currency,
+  isQuotation, subtotal, discount, tax, taxBreakdowns = [], grandTotal, amountPaid, balanceDue, currency,
   showBank, bankLines, termsText, showTerms, signatureName, signatureUrl, showSignature, companyName,
 }) {
   return (
@@ -328,7 +399,11 @@ function renderBottomSummary({
         <div className="gallery-totals-card">
           <div className="gallery-total-row"><span>Subtotal</span><b>{money(subtotal, currency)}</b></div>
           {discount > 0 && <div className="gallery-total-row" style={{ color: '#dc2626' }}><span>Discount</span><b>-{money(discount, currency)}</b></div>}
-          <div className="gallery-total-row"><span>Tax</span><b>{money(tax, currency)}</b></div>
+          {taxBreakdowns.length > 0
+            ? taxBreakdowns.map((entry) => (
+                <div className="gallery-total-row" key={entry.label}><span>{entry.label}</span><b>{money(entry.amount, currency)}</b></div>
+              ))
+            : <div className="gallery-total-row"><span>Tax</span><b>{money(tax, currency)}</b></div>}
           <div className="gallery-grand-row">
             <span>{isQuotation ? 'Total Payable' : 'Grand Total'}</span>
             <span>{money(grandTotal, currency)}</span>

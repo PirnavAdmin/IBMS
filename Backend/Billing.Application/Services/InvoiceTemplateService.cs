@@ -1742,50 +1742,22 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 {
                     var rate = item.TaxRate!.Value;
                     var itemTaxable = Math.Round(Math.Max(0m, item.TotalAmount - item.TaxAmount), 2, MidpointRounding.AwayFromZero);
-                    if (isInterState)
+                    foreach (var (taxName, taxRate, taxAmt) in ParseItemTaxComponents(item.TaxType, rate, item.TaxAmount, isInterState))
                     {
-                        var key = ("IGST", rate);
+                        var key = (taxName, taxRate);
                         groups[key] = groups.TryGetValue(key, out var cur)
-                            ? (cur.Taxable + itemTaxable, cur.Amount + item.TaxAmount)
-                            : (itemTaxable, item.TaxAmount);
-                    }
-                    else
-                    {
-                        var halfRate = rate / 2m;
-                        var cgstAmount = Math.Round(item.TaxAmount / 2m, 2, MidpointRounding.AwayFromZero);
-                        var sgstAmount = item.TaxAmount - cgstAmount;
-                        var cgstKey = ("CGST", halfRate);
-                        var sgstKey = ("SGST", halfRate);
-                        groups[cgstKey] = groups.TryGetValue(cgstKey, out var curC)
-                            ? (curC.Taxable + itemTaxable, curC.Amount + cgstAmount)
-                            : (itemTaxable, cgstAmount);
-                        groups[sgstKey] = groups.TryGetValue(sgstKey, out var curS)
-                            ? (curS.Taxable + itemTaxable, curS.Amount + sgstAmount)
-                            : (itemTaxable, sgstAmount);
+                            ? (cur.Taxable + itemTaxable, cur.Amount + taxAmt)
+                            : (itemTaxable, taxAmt);
                     }
                 }
 
                 var taxDelta = invoice.TaxAmount - itemTaxSum;
                 if (taxDelta != 0m && groups.Count > 0)
                 {
-                    // Reconcile any invoice-level tax delta (e.g. charge taxes or rounding) onto the existing bucket(s).
-                    var firstRate = ratedItems[0].TaxRate!.Value;
-                    if (isInterState)
-                    {
-                        var key = ("IGST", firstRate);
-                        var cur = groups[key];
-                        groups[key] = (cur.Taxable, cur.Amount + taxDelta);
-                    }
-                    else
-                    {
-                        var halfRate = firstRate / 2m;
-                        var cgstDelta = Math.Round(taxDelta / 2m, 2, MidpointRounding.AwayFromZero);
-                        var sgstDelta = taxDelta - cgstDelta;
-                        var curC = groups[("CGST", halfRate)];
-                        var curS = groups[("SGST", halfRate)];
-                        groups[("CGST", halfRate)] = (curC.Taxable, curC.Amount + cgstDelta);
-                        groups[("SGST", halfRate)] = (curS.Taxable, curS.Amount + sgstDelta);
-                    }
+                    // Reconcile any invoice-level tax delta (e.g. charge taxes or rounding) onto the first bucket.
+                    var firstKey = groups.Keys.First();
+                    var cur = groups[firstKey];
+                    groups[firstKey] = (cur.Taxable, cur.Amount + taxDelta);
                 }
 
                 var list = groups.Select(kvp => new TaxBreakdownSnapshotDto
@@ -1893,6 +1865,82 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             ?? all.FirstOrDefault(IsProtectedDefaultTemplate);
     }
 
+    private static List<(string Name, decimal Rate, decimal Amount)> ParseItemTaxComponents(
+        string? taxType,
+        decimal totalRate,
+        decimal taxAmount,
+        bool isInterState)
+    {
+        var result = new List<(string Name, decimal Rate, decimal Amount)>();
+        var raw = (taxType ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(raw) && raw.Contains('+', StringComparison.Ordinal))
+        {
+            var parts = raw.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var parsed = new List<(string Name, decimal? Rate)>();
+            foreach (var part in parts)
+            {
+                var match = Regex.Match(part, @"^([A-Za-z0-9 ]+?)\s+(\d+(?:\.\d+)?)\s*%?$");
+                if (match.Success && decimal.TryParse(match.Groups[2].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var r))
+                {
+                    parsed.Add((match.Groups[1].Value.Trim(), r));
+                }
+                else
+                {
+                    parsed.Add((part, null));
+                }
+            }
+
+            if (parsed.Count > 0 && parsed.All(p => p.Rate.HasValue) && parsed.Sum(p => p.Rate!.Value) > 0m)
+            {
+                var sumRates = parsed.Sum(p => p.Rate!.Value);
+                var remaining = taxAmount;
+                for (var idx = 0; idx < parsed.Count; idx++)
+                {
+                    var share = idx == parsed.Count - 1
+                        ? remaining
+                        : Math.Round(taxAmount * parsed[idx].Rate!.Value / sumRates, 2, MidpointRounding.AwayFromZero);
+                    remaining -= share;
+                    result.Add((parsed[idx].Name, parsed[idx].Rate!.Value, share));
+                }
+                return result;
+            }
+
+            if (parsed.Count > 0)
+            {
+                var remaining = taxAmount;
+                for (var idx = 0; idx < parsed.Count; idx++)
+                {
+                    var share = idx == parsed.Count - 1
+                        ? remaining
+                        : Math.Round(taxAmount / parsed.Count, 2, MidpointRounding.AwayFromZero);
+                    remaining -= share;
+                    result.Add((parsed[idx].Name, 0m, share));
+                }
+                return result;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(raw) && !string.Equals(raw, "GST", StringComparison.OrdinalIgnoreCase))
+        {
+            result.Add((raw, totalRate, taxAmount));
+            return result;
+        }
+
+        if (isInterState)
+        {
+            result.Add(("IGST", totalRate, taxAmount));
+        }
+        else
+        {
+            var halfRate = totalRate / 2m;
+            var cgstAmount = Math.Round(taxAmount / 2m, 2, MidpointRounding.AwayFromZero);
+            result.Add(("CGST", halfRate, cgstAmount));
+            result.Add(("SGST", halfRate, taxAmount - cgstAmount));
+        }
+
+        return result;
+    }
+
     private static InvoiceSnapshotDto BuildQuotationSnapshotDto(Quotation quotation, LayoutConfigDto layout)
     {
         var customer = quotation.Customer;
@@ -1926,14 +1974,27 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             var rated = items.Where(i => i.TaxRatePercent > 0m && i.TaxAmount > 0m).ToList();
             if (rated.Count > 0)
             {
-                foreach (var grp in rated.GroupBy(i => i.TaxRatePercent))
+                var groups = new Dictionary<(string Name, decimal Rate), (decimal Taxable, decimal Amount)>();
+                foreach (var item in rated)
                 {
-                    var groupTax = grp.Sum(x => x.TaxAmount);
-                    var groupTaxable = Math.Round(Math.Max(0m, grp.Sum(x => x.LineTotal - x.TaxAmount)), 2, MidpointRounding.AwayFromZero);
-                    var halfRate = grp.Key / 2m;
-                    var cgst = Math.Round(groupTax / 2m, 2, MidpointRounding.AwayFromZero);
-                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = cgst });
-                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = groupTax - cgst });
+                    var itemTaxable = Math.Round(Math.Max(0m, item.LineTotal - item.TaxAmount), 2, MidpointRounding.AwayFromZero);
+                    foreach (var (taxName, taxRate, taxAmt) in ParseItemTaxComponents(item.TaxType, item.TaxRatePercent, item.TaxAmount, isInterState: false))
+                    {
+                        var key = (taxName, taxRate);
+                        groups[key] = groups.TryGetValue(key, out var cur)
+                            ? (cur.Taxable + itemTaxable, cur.Amount + taxAmt)
+                            : (itemTaxable, taxAmt);
+                    }
+                }
+                foreach (var kv in groups)
+                {
+                    breakdowns.Add(new TaxBreakdownSnapshotDto
+                    {
+                        TaxName = kv.Key.Name,
+                        RatePercent = kv.Key.Rate,
+                        TaxableAmount = kv.Value.Taxable,
+                        TaxAmount = kv.Value.Amount
+                    });
                 }
             }
             else

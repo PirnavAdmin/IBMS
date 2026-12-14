@@ -507,62 +507,6 @@ public class EmailService : IEmailService
         if (isHtml)
         {
             var htmlBody = body;
-            if (tenantId > 0 && !htmlBody.Contains("tenant-company-email-header", StringComparison.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    CompanyBrandingDto? companyBranding = null;
-                    if (_templateService != null)
-                    {
-                        try { companyBranding = await _templateService.GetCompanyBrandingAsync(tenantId, cancellationToken); }
-                        catch { }
-                    }
-
-                    Tenant? tenant = null;
-                    if (_tenantRepository != null)
-                    {
-                        try { tenant = await _tenantRepository.GetByIdAsync(tenantId); }
-                        catch { }
-                    }
-
-                    var details = companyBranding?.CompanyDetails;
-                    var resolvedCompanyName = !string.IsNullOrWhiteSpace(details?.CompanyName)
-                        ? details.CompanyName.Trim()
-                        : (!string.IsNullOrWhiteSpace(tenant?.Name) ? tenant.Name.Trim() : companyName);
-
-                    var contactParts = new List<string>();
-                    var emailAddress = !string.IsNullOrWhiteSpace(details?.Email) ? details.Email.Trim() : tenant?.CompanyEmail?.Trim();
-                    var phone = !string.IsNullOrWhiteSpace(details?.Phone) ? details.Phone.Trim() : tenant?.Phone?.Trim();
-                    var addressSegments = new[]
-                    {
-                        details?.AddressLine1?.Trim(),
-                        details?.AddressLine2?.Trim(),
-                        details?.City?.Trim(),
-                        details?.State?.Trim(),
-                        details?.PostalCode?.Trim(),
-                        details?.Country?.Trim()
-                    }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
-                    var address = addressSegments.Length > 0
-                        ? string.Join(", ", addressSegments)
-                        : tenant?.Address?.Trim();
-                    var taxId = !string.IsNullOrWhiteSpace(details?.TaxId) ? details.TaxId.Trim() : tenant?.TaxId?.Trim();
-
-                    if (!string.IsNullOrWhiteSpace(emailAddress)) contactParts.Add(emailAddress);
-                    if (!string.IsNullOrWhiteSpace(phone)) contactParts.Add(phone);
-                    if (!string.IsNullOrWhiteSpace(address)) contactParts.Add(address);
-                    if (!string.IsNullOrWhiteSpace(taxId)) contactParts.Add($"Tax ID: {taxId}");
-
-                    if (!string.IsNullOrWhiteSpace(resolvedCompanyName))
-                    {
-                        htmlBody = InjectCompanyDetailsHeader(htmlBody, resolvedCompanyName, contactParts);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Could not build tenant company header in email body for tenant {TenantId}", tenantId);
-                }
-            }
-
             builder.HtmlBody = htmlBody;
         }
         else

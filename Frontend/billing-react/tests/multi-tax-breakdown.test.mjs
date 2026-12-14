@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { applyAdditionalTaxes, computeQuotationTaxBreakdown } from '../src/pages/Quotations/utils/quotationCalculations.js';
+import { applyAdditionalTaxes, computeQuotationTaxBreakdown, formatCombinedTaxType, parseTaxComponents } from '../src/pages/Quotations/utils/quotationCalculations.js';
 
 test('computeQuotationTaxBreakdown calculates separate tax lines for multiple taxes on a single product', () => {
   const items = [
@@ -32,8 +32,16 @@ test('computeQuotationTaxBreakdown calculates separate tax lines for multiple ta
 
   const merged = applyAdditionalTaxes(items, taxRows);
   assert.equal(merged[0].taxRate, 23);
-  assert.equal(merged[0].taxType, 'GST + CGST + SGST');
+  assert.equal(merged[0].taxType, 'GST 5% + CGST 9% + SGST 9%');
   assert.ok(merged[0].taxType.length <= 32);
+
+  const parsed = parseTaxComponents('GST 12% + SGST 13%', 25, 2192.13);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].label, 'GST (12%)');
+  assert.equal(parsed[0].amount, 1052.22);
+  assert.equal(parsed[1].label, 'SGST (13%)');
+  assert.equal(parsed[1].amount, 1139.91);
+  assert.ok(formatCombinedTaxType([{ taxType: 'GST', taxRate: 12 }, { taxType: 'SGST', taxRate: 13 }]).length <= 32);
 });
 
 test('QuotationForm and InvoiceForm allow multiple taxes per product and show separate tax breakdown', () => {

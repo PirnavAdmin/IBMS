@@ -7,6 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { templateApi } from "billing-api-client";
 import { invoiceService, invoiceError } from "./services/invoiceService";
 import { InvoiceDocument } from "./components/InvoiceDocument";
+import { LiveGalleryDocumentPreview } from "../InvoiceTemplates/LiveGalleryDocumentPreview";
+import { previewConfigFromTemplate } from "../InvoiceTemplates/templateCustomizationHelpers";
 import {
   InvoiceShell,
   InvoiceState,
@@ -32,6 +34,19 @@ export function InvoicePreview() {
     retry: false,
     staleTime: 0,
   });
+  const templateSelections = useQuery({
+    queryKey: ["template-selections", user?.tenantId || "current"],
+    queryFn: () => templateApi.getSelections(),
+    enabled: user.permissions.view,
+    retry: false,
+    staleTime: 0,
+  });
+  const selectedInvoiceConfig = (() => {
+    const tpl = templateSelections.data?.invoiceSelectedTemplate;
+    if (!tpl) return null;
+    const cfg = previewConfigFromTemplate(tpl, companyBranding.data?.companyDetails);
+    return cfg && !cfg.usePirnavStandardLayout ? cfg : null;
+  })();
   useEffect(
     () => () => {
       if (url) URL.revokeObjectURL(url);
@@ -106,10 +121,18 @@ export function InvoicePreview() {
               customer contact details. The server PDF supplies the
               authoritative branding and snapshot.
             </Alert>
-            <InvoiceDocument
-              invoice={invoice.data}
-              companyDetails={companyBranding.data?.companyDetails}
-            />
+            {selectedInvoiceConfig ? (
+              <LiveGalleryDocumentPreview
+                config={selectedInvoiceConfig}
+                documentType="Invoice"
+                actualDocument={invoice.data}
+              />
+            ) : (
+              <InvoiceDocument
+                invoice={invoice.data}
+                companyDetails={companyBranding.data?.companyDetails}
+              />
+            )}
           </>
         )
       )}
