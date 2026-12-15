@@ -298,7 +298,7 @@ public class BillingDbContext : DbContext
             entity.Property(u => u.RolesString).HasColumnName("Roles").HasMaxLength(256).HasDefaultValue("User").IsRequired();
             entity.Ignore(u => u.Roles);
             entity.Ignore(u => u.RolesJson);
-            entity.Property(u => u.PermissionsString).HasColumnName("Permissions").HasMaxLength(1000).HasDefaultValue("billing.view,billing.create").IsRequired();
+            entity.Property(u => u.PermissionsString).HasColumnName("Permissions").HasMaxLength(4000).HasDefaultValue("billing.view,billing.create").IsRequired();
             entity.Ignore(u => u.Permissions);
             entity.Ignore(u => u.PermissionsJson);
 
