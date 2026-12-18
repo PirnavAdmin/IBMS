@@ -24,6 +24,10 @@ public class CreditNoteRepository : ICreditNoteRepository
                 .ThenInclude(i => i!.Customer)
             .Include(c => c.Customer)
             .Include(c => c.Items)
+                .ThenInclude(i => i.InvoiceItem)
+                    .ThenInclude(i => i!.Product)
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Product)
             .Include(c => c.Refunds)
             .FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenantId, cancellationToken);
     }
@@ -32,7 +36,13 @@ public class CreditNoteRepository : ICreditNoteRepository
     {
         return await _context.CreditNotes
             .Include(c => c.Invoice)
+                .ThenInclude(i => i!.Customer)
+            .Include(c => c.Customer)
             .Include(c => c.Items)
+                .ThenInclude(i => i.InvoiceItem)
+                    .ThenInclude(i => i!.Product)
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Product)
             .Include(c => c.Refunds)
             .FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenantId, cancellationToken);
     }
@@ -73,6 +83,11 @@ public class CreditNoteRepository : ICreditNoteRepository
             query = query.Where(c => c.CustomerId == restrictedCustomerId.Value);
         }
 
+        if (filter.IsCustomerRequest.HasValue)
+        {
+            query = query.Where(c => c.IsCustomerRequest == filter.IsCustomerRequest.Value);
+        }
+
         if (filter.CustomerId.HasValue && filter.CustomerId.Value > 0)
         {
             query = query.Where(c => c.CustomerId == filter.CustomerId.Value);
@@ -81,6 +96,12 @@ public class CreditNoteRepository : ICreditNoteRepository
         if (filter.InvoiceId.HasValue && filter.InvoiceId.Value > 0)
         {
             query = query.Where(c => c.InvoiceId == filter.InvoiceId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.InvoiceNumber))
+        {
+            var invoiceNumber = filter.InvoiceNumber.Trim().ToLowerInvariant();
+            query = query.Where(c => c.Invoice != null && c.Invoice.InvoiceNumber.ToLower().Contains(invoiceNumber));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Status))
@@ -158,7 +179,12 @@ public class CreditNoteRepository : ICreditNoteRepository
                 Currency = c.Invoice != null && c.Invoice.Customer != null && !string.IsNullOrWhiteSpace(c.Invoice.Customer.Currency)
                     ? c.Invoice.Customer.Currency
                     : "INR",
-                CreatedAtUtc = c.CreatedAtUtc
+                CreatedAtUtc = c.CreatedAtUtc,
+                IsCustomerRequest = c.IsCustomerRequest,
+                RequestNumber = c.CreditNoteNumber,
+                ItemCount = c.Items.Count,
+                ApprovalRemarks = c.ApprovalRemarks,
+                RejectionAdditionalRemarks = c.RejectionAdditionalRemarks
             })
             .ToListAsync(cancellationToken);
 
@@ -168,6 +194,26 @@ public class CreditNoteRepository : ICreditNoteRepository
             TotalCount = totalCount,
             PageNumber = page,
             PageSize = pageSize
+        };
+    }
+
+    public async Task<CustomerCreditNoteRequestSummaryDto> GetCustomerRequestSummaryAsync(
+        int tenantId,
+        int? customerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.CreditNotes.AsNoTracking()
+            .Where(note => note.TenantId == tenantId && note.IsCustomerRequest);
+        if (customerId.HasValue) query = query.Where(note => note.CustomerId == customerId.Value);
+
+        return new CustomerCreditNoteRequestSummaryDto
+        {
+            TotalRequests = await query.CountAsync(cancellationToken),
+            PendingApproval = await query.CountAsync(note => note.Status == "PendingApproval", cancellationToken),
+            Approved = await query.CountAsync(note => note.Status == "Approved", cancellationToken),
+            Rejected = await query.CountAsync(note => note.Status == "Rejected", cancellationToken),
+            TotalRequestedAmount = await query.Where(note => note.Status != "Cancelled")
+                .Select(note => (decimal?)note.TotalAmount).SumAsync(cancellationToken) ?? 0m
         };
     }
 

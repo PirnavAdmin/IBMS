@@ -10,6 +10,9 @@ import TextField from '@mui/material/TextField';
 import { customerApi } from 'billing-api-client';
 import { EMAIL_REGEX, hasRecognizedEmailDomain } from '../../../utils/authValidation';
 
+const PHONE_NUMBER_PATTERN = /^\+?[0-9\s().-]+$/;
+const CUSTOMER_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}\s'-]*$/u;
+
 export function InviteCustomerModal({ open, onClose, onInvited }) {
   const [customerName, setCustomerName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,6 +45,8 @@ export function InviteCustomerModal({ open, onClose, onInvited }) {
       nextErrors.customerName = 'Customer name must be at least 2 characters.';
     } else if (nameTrimmed.length > 256) {
       nextErrors.customerName = 'Customer name cannot exceed 256 characters.';
+    } else if (!CUSTOMER_NAME_PATTERN.test(nameTrimmed)) {
+      nextErrors.customerName = 'Enter a name using letters, spaces, apostrophes, or hyphens only.';
     }
 
     if (!emailTrimmed) {
@@ -50,8 +55,10 @@ export function InviteCustomerModal({ open, onClose, onInvited }) {
       nextErrors.email = 'Please enter a valid customer email address.';
     }
 
-    if (phoneTrimmed && (phoneTrimmed.replace(/\D/g, '').length < 7 || phoneTrimmed.length > 20)) {
-      nextErrors.phoneNumber = 'Enter a valid phone number or leave it blank.';
+    if (phoneTrimmed && !PHONE_NUMBER_PATTERN.test(phoneTrimmed)) {
+      nextErrors.phoneNumber = 'Use digits and standard phone formatting only (optional leading +).';
+    } else if (phoneTrimmed && (phoneTrimmed.replace(/\D/g, '').length < 7 || phoneTrimmed.length > 20)) {
+      nextErrors.phoneNumber = 'Enter a phone number with at least 7 digits, or leave it blank.';
     }
 
     setErrors(nextErrors);
@@ -135,6 +142,8 @@ export function InviteCustomerModal({ open, onClose, onInvited }) {
             <TextField
               fullWidth
               size="small"
+              type="tel"
+              inputProps={{ inputMode: 'tel', autoComplete: 'tel' }}
               label="Phone Number (optional)"
               placeholder="+91 9876543210"
               value={phoneNumber}

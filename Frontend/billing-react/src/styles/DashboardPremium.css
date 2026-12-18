@@ -474,6 +474,8 @@ details[open] > .premium-disclosure-toggle .premium-toggle-arrow {
   max-height: min(280px, calc(100dvh - 16px)); border: 1px solid var(--dropdown-border, #dcc6af);
   border-radius: 10px; background: var(--dropdown-surface, #fffdf9); box-shadow: 0 8px 24px #4e331f26;
 }
+.premium-currency-menu .premium-currency-search.MuiListSubheader-root { box-sizing: border-box; width: 100%; min-width: 0; }
+.premium-currency-search-field { box-sizing: border-box; width: 100%; min-width: 0; }
 .premium-currency-menu .MuiMenuItem-root { min-height: 36px; font-size: 13px; }
 .premium-currency-menu .premium-currency-option { display: flex; align-items: center; gap: 10px; }
 .premium-currency-value { display: inline-flex; align-items: center; gap: 10px; }

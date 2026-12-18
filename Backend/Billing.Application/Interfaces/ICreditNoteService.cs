@@ -14,6 +14,27 @@ public interface ICreditNoteService
         int? restrictedCustomerId = null,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResponse<CreditNoteDetailDto>> CreateCustomerCreditNoteRequestAsync(
+        int tenantId,
+        CreateCustomerCreditNoteRequest request,
+        int customerId,
+        string userDisplayName,
+        List<string> userRoles,
+        List<string> userPermissions,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResponse<CreditNoteDetailDto>> GetCustomerCreditNoteRequestAsync(
+        int tenantId,
+        int id,
+        List<string> userRoles,
+        int? restrictedCustomerId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResponse<CustomerCreditNoteRequestSummaryDto>> GetCustomerCreditNoteRequestSummaryAsync(
+        int tenantId,
+        int? customerId = null,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResponse<CreditNoteDetailDto>> UpdateCreditNoteDraftAsync(
         int tenantId,
         int id,
@@ -38,7 +59,9 @@ public interface ICreditNoteService
         string userDisplayName,
         List<string> userRoles,
         List<string> userPermissions,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? approvalRemarks = null,
+        bool customerRequestOnly = false);
 
     Task<ApiResponse<CreditNoteDetailDto>> RejectCreditNoteAsync(
         int tenantId,
@@ -47,7 +70,8 @@ public interface ICreditNoteService
         string userDisplayName,
         List<string> userRoles,
         List<string> userPermissions,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool customerRequestOnly = false);
 
     Task<ApiResponse<CreditNoteDetailDto>> IssueCreditNoteAsync(
         int tenantId,
@@ -64,7 +88,9 @@ public interface ICreditNoteService
         string userDisplayName,
         List<string> userRoles,
         List<string> userPermissions,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? restrictedCustomerId = null,
+        bool customerRequestOnly = false);
 
     Task<ApiResponse<CreditNoteDetailDto>> ProcessRefundAsync(
         int tenantId,
