@@ -413,17 +413,19 @@ public class TemplateSelectionsAndQuotationBrandingTests
     }
 
     [Fact]
-    public async Task ProtectedDefault_BlocksDirectUpdateDeactivateAndDelete_WhileDuplicateCreatesEditableCopy()
+    public async Task DefaultSystemTemplate_IsEditableDirectly_AndDeleteIsBlockedWhenDefault_WhileDuplicateCreatesCopy()
     {
-        var protectedTemplate = CreateTemplateEntity(1, 5, "Pirnav Standard Invoice", "Banner", "#6B2D0C", "#F6EBE3", "#D9A57F", usePirnavStandard: true, isDefault: false, createdBy: "SystemSeed");
+        var defaultTemplate = CreateTemplateEntity(1, 5, "Pirnav Standard Invoice", "Banner", "#6B2D0C", "#F6EBE3", "#D9A57F", usePirnavStandard: true, isDefault: true, createdBy: "SystemSeed");
         InvoiceTemplate? addedDuplicate = null;
 
         var mockTemplateRepo = new Mock<IInvoiceTemplateRepository>();
-        mockTemplateRepo.Setup(r => r.GetByIdAsync(1, 5, true)).ReturnsAsync(protectedTemplate);
+        mockTemplateRepo.Setup(r => r.GetByIdAsync(1, 5, true)).ReturnsAsync(defaultTemplate);
         mockTemplateRepo.Setup(r => r.ExistsByNameAsync(It.IsAny<string>(), 5, It.IsAny<int?>())).ReturnsAsync(false);
         mockTemplateRepo.Setup(r => r.AddAsync(It.IsAny<InvoiceTemplate>()))
             .Callback<InvoiceTemplate>(t => { t.Id = 99; addedDuplicate = t; })
             .Returns(Task.CompletedTask);
+        mockTemplateRepo.Setup(r => r.AddVersionAsync(It.IsAny<TemplateVersion>())).Returns(Task.CompletedTask);
+        mockTemplateRepo.Setup(r => r.UpdateAsync(It.IsAny<InvoiceTemplate>())).Returns(Task.CompletedTask);
 
         var service = new InvoiceTemplateService(
             mockTemplateRepo.Object,
@@ -435,12 +437,15 @@ public class TemplateSelectionsAndQuotationBrandingTests
             preferenceRepository: new InMemoryPreferenceStore(),
             quotationPdfEngine: new QuestPdfQuotationEngine());
 
-        // Direct update, deactivate, and delete (even when IsDefault == false) must all be blocked
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateTemplateAsync(1, new UpdateTemplateRequest { Name = "Hacked Pirnav", Style = Billing.Contracts.InvoiceTemplate.TemplateStyle.Compact }, 5, "Admin"));
+        // Direct update succeeds and template is not marked protected
+        var updated = await service.UpdateTemplateAsync(1, new UpdateTemplateRequest { Name = "Pirnav Standard Invoice", Style = Billing.Contracts.InvoiceTemplate.TemplateStyle.Professional }, 5, "Admin");
+        Assert.False(updated.IsProtectedDefault);
+
+        // Default template still cannot be deactivated or deleted while set as default
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeactivateTemplateAsync(1, 5, "Admin"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteTemplateAsync(1, 5, "Admin"));
 
-        // Duplicating the protected default creates a customizable copy with UsePirnavStandardLayout cleared
+        // Duplicating creates a customizable copy with UsePirnavStandardLayout cleared
         var copy = await service.DuplicateTemplateAsync(1, new DuplicateTemplateRequest { NewTemplateName = "Pirnav Copy" }, 5, "Admin");
         Assert.False(copy.IsProtectedDefault);
         Assert.NotNull(addedDuplicate);

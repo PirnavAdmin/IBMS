@@ -120,7 +120,7 @@ public class CreditNoteService : ICreditNoteService
         _notificationService = notificationService;
     }
 
-    public Task<ApiResponse<CreditNoteDetailDto>> CreateCreditNoteAsync(
+    public async Task<ApiResponse<CreditNoteDetailDto>> CreateCreditNoteAsync(
         int tenantId,
         CreateCreditNoteRequest request,
         string userDisplayName,
@@ -128,26 +128,6 @@ public class CreditNoteService : ICreditNoteService
         List<string> userPermissions,
         int? restrictedCustomerId = null,
         CancellationToken cancellationToken = default)
-        => CreateCreditNoteCoreAsync(tenantId, request, userDisplayName, userRoles, userPermissions, restrictedCustomerId, false, cancellationToken);
-
-    public Task<ApiResponse<CreditNoteDetailDto>> CreateCustomerCreditNoteRequestAsync(
-        int tenantId,
-        CreateCreditNoteRequest request,
-        string userDisplayName,
-        List<string> userRoles,
-        int customerId,
-        CancellationToken cancellationToken = default)
-        => CreateCreditNoteCoreAsync(tenantId, request, userDisplayName, userRoles, new List<string>(), customerId, true, cancellationToken);
-
-    private async Task<ApiResponse<CreditNoteDetailDto>> CreateCreditNoteCoreAsync(
-        int tenantId,
-        CreateCreditNoteRequest request,
-        string userDisplayName,
-        List<string> userRoles,
-        List<string> userPermissions,
-        int? restrictedCustomerId,
-        bool customerInitiated,
-        CancellationToken cancellationToken)
     {
         if (request == null)
         {
@@ -164,17 +144,7 @@ public class CreditNoteService : ICreditNoteService
             return ApiResponse<CreditNoteDetailDto>.Fail("A valid credit reason is required.");
         }
 
-        if (customerInitiated && (!IsCustomerRole(userRoles) || !restrictedCustomerId.HasValue || restrictedCustomerId.Value <= 0))
-        {
-            return ApiResponse<CreditNoteDetailDto>.Fail("A verified customer portal account is required to submit a credit note request.");
-        }
-
-        if (customerInitiated && (!IsAllowedCustomerReason(request.Reason) || !HasMeaningfulCustomerExplanation(request.Notes)))
-        {
-            return ApiResponse<CreditNoteDetailDto>.Fail("Select a valid reason and provide a meaningful explanation of at least two words.");
-        }
-
-        if (!customerInitiated && !string.IsNullOrWhiteSpace(request.Notes))
+        if (!string.IsNullOrWhiteSpace(request.Notes))
         {
             var notesValidation = ValidateReasonNotes(request.Notes);
             if (!notesValidation.IsValid)
@@ -209,7 +179,7 @@ public class CreditNoteService : ICreditNoteService
                 return ApiResponse<CreditNoteDetailDto>.Fail("You are not authorized to create credit notes against this invoice.");
             }
 
-            if (customerInitiated ? !IsCustomerRole(userRoles) : !IsUserAuthorizedForCreateOrEdit(userRoles, userPermissions, restrictedCustomerId))
+            if (!IsUserAuthorizedForCreateOrEdit(userRoles, userPermissions, restrictedCustomerId))
             {
                 await _unitOfWork.RollbackTransactionAsync();
                 return ApiResponse<CreditNoteDetailDto>.Fail("You do not have permission to create credit notes.");
@@ -232,8 +202,6 @@ public class CreditNoteService : ICreditNoteService
                 if (duplicate != null)
                 {
                     await _unitOfWork.RollbackTransactionAsync();
-                    if (customerInitiated && duplicate.IsCustomerRequest)
-                        return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(duplicate, invoice), "This customer request was already submitted.");
                     return ApiResponse<CreditNoteDetailDto>.Fail("Duplicate credit note request detected for the provided idempotency key.");
                 }
             }
@@ -316,8 +284,7 @@ public class CreditNoteService : ICreditNoteService
                 Reason = request.Reason.Trim(),
                 Notes = request.Notes?.Trim(),
                 IdempotencyKey = request.IdempotencyKey?.Trim(),
-                Status = customerInitiated ? CreditNote.Statuses.PendingApproval : CreditNote.Statuses.Draft,
-                IsCustomerRequest = customerInitiated,
+                Status = "Draft",
                 CreatedBy = userDisplayName,
                 CreatedAtUtc = DateTime.UtcNow,
                 RowVersion = DateTime.UtcNow
@@ -376,7 +343,7 @@ public class CreditNoteService : ICreditNoteService
                 TenantId = tenantId,
                 EntityName = "CreditNote",
                 EntityId = savedCreditNote.Id.ToString(),
-                Action = customerInitiated ? "CustomerCreditNoteRequestSubmitted" : "CreateDraft",
+                Action = "CreateDraft",
                 Changes = JsonSerializer.Serialize(new
                 {
                     CreditNoteNumber = savedCreditNote.CreditNoteNumber,
@@ -393,10 +360,8 @@ public class CreditNoteService : ICreditNoteService
             }, cancellationToken);
 
             await _unitOfWork.CommitTransactionAsync();
-            if (customerInitiated)
-                await TrySendCustomerRequestNotificationAsync(savedCreditNote.Id, tenantId, "CustomerCreditNoteRequestSubmitted", true, userDisplayName);
 
-            return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(savedCreditNote, invoice), customerInitiated ? "Credit note request submitted successfully." : "Credit Note draft created successfully.");
+            return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(savedCreditNote, invoice), "Credit Note draft created successfully.");
         }
         catch (Exception ex)
         {
@@ -731,8 +696,7 @@ public class CreditNoteService : ICreditNoteService
         string userDisplayName,
         List<string> userRoles,
         List<string> userPermissions,
-        CancellationToken cancellationToken = default,
-        string? approvalRemarks = null)
+        CancellationToken cancellationToken = default)
     {
         if (!IsUserAuthorizedForApproval(userRoles, userPermissions))
         {
@@ -790,7 +754,6 @@ public class CreditNoteService : ICreditNoteService
             creditNote.RemainingRefundableAmount = 0m;
             creditNote.ApprovedBy = userDisplayName;
             creditNote.ApprovedAtUtc = DateTime.UtcNow;
-            creditNote.ApprovalRemarks = string.IsNullOrWhiteSpace(approvalRemarks) ? null : approvalRemarks.Trim();
             creditNote.UpdatedAtUtc = DateTime.UtcNow;
             creditNote.RowVersion = DateTime.UtcNow;
 
@@ -802,15 +765,12 @@ public class CreditNoteService : ICreditNoteService
                 EntityName = "CreditNote",
                 EntityId = creditNote.Id.ToString(),
                 Action = "Approve",
-                Changes = JsonSerializer.Serialize(new { Status = "Approved", ApprovedBy = userDisplayName, ApprovedAt = creditNote.ApprovedAtUtc, Remarks = creditNote.ApprovalRemarks }),
+                Changes = JsonSerializer.Serialize(new { Status = "Approved", ApprovedBy = userDisplayName, ApprovedAt = creditNote.ApprovedAtUtc }),
                 UserName = userDisplayName,
                 Timestamp = DateTime.UtcNow
             }, cancellationToken);
 
             await _unitOfWork.CommitTransactionAsync();
-
-            if (creditNote.IsCustomerRequest)
-                await TrySendCustomerRequestNotificationAsync(creditNote.Id, tenantId, "CustomerCreditNoteRequestApproved", false, userDisplayName, creditNote.ApprovalRemarks);
 
             return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(updated, invoice), "Credit note approved successfully.");
         }
@@ -842,12 +802,6 @@ public class CreditNoteService : ICreditNoteService
         if (request == null || string.IsNullOrWhiteSpace(request.Reason))
         {
             return ApiResponse<CreditNoteDetailDto>.Fail("Rejection reason is required.");
-        }
-        var rejectionReason = request.Reason.Trim();
-        var meaningfulCharacters = rejectionReason.Count(char.IsLetterOrDigit);
-        if (rejectionReason.Length > 500 || meaningfulCharacters < 5)
-        {
-            return ApiResponse<CreditNoteDetailDto>.Fail("Rejection reason must contain at least 5 letters or numbers and be no longer than 500 characters.");
         }
 
         var existing = await _creditNoteRepository.GetByIdAsync(id, tenantId, cancellationToken);
@@ -899,9 +853,6 @@ public class CreditNoteService : ICreditNoteService
             }, cancellationToken);
 
             await _unitOfWork.CommitTransactionAsync();
-
-            if (creditNote.IsCustomerRequest)
-                await TrySendCustomerRequestNotificationAsync(creditNote.Id, tenantId, "CustomerCreditNoteRequestRejected", false, userDisplayName, creditNote.RejectionReason);
 
             var invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
             return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(updated, invoice), "Credit note rejected.");
@@ -1365,9 +1316,6 @@ public class CreditNoteService : ICreditNoteService
 
             await _unitOfWork.CommitTransactionAsync();
 
-            if (creditNote.IsCustomerRequest)
-                await TrySendCustomerRequestNotificationAsync(creditNote.Id, tenantId, "CustomerCreditNoteRequestRefundProcessed", false, userDisplayName, $"Refund processed: {savedRefund.RefundAmount:N2}");
-
             invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
 
             if (_outboxService != null)
@@ -1451,7 +1399,6 @@ public class CreditNoteService : ICreditNoteService
              string.Equals(creditNote.Status, "Approved", StringComparison.OrdinalIgnoreCase)))
         {
             var invoiceCredits = await _creditNoteRepository.GetByInvoiceIdAsync(invoice.Id, tenantId, cancellationToken);
-            var issuedCredits = invoiceCredits.Where(item => item.Id != creditNote.Id && IsIssuedCredit(item)).ToList();
             var refundedOnOtherCredits = invoiceCredits
                 .Where(item => item.Id != creditNote.Id && IsIssuedCredit(item))
                 .Sum(item => Math.Max(0m, item.RefundedAmount));
@@ -1462,14 +1409,6 @@ public class CreditNoteService : ICreditNoteService
                 Math.Min(creditNote.TotalAmount, refundableCap) - creditNote.RefundedAmount,
                 2,
                 MidpointRounding.AwayFromZero));
-            foreach (var line in detail.Items)
-            {
-                var previousQuantity = issuedCredits.SelectMany(item => item.Items)
-                    .Where(item => item.InvoiceItemId == line.InvoiceItemId)
-                    .Sum(item => item.Quantity);
-                line.PreviouslyCreditedQuantity = previousQuantity;
-                line.RemainingEligibleQuantity = Math.Max(0m, line.OriginalQuantity - previousQuantity);
-            }
         }
         return ApiResponse<CreditNoteDetailDto>.Ok(detail);
     }
@@ -1996,11 +1935,6 @@ public class CreditNoteService : ICreditNoteService
                 ProductId = sourceItem.ProductId ?? requestedItem.ProductId,
                 Description = !string.IsNullOrWhiteSpace(sourceItem.Description) ? sourceItem.Description : requestedItem.Description,
                 Quantity = requestedItem.Quantity,
-                OriginalQuantity = sourceItem.Quantity,
-                PreviouslyCreditedQuantity = previouslyCreditedQuantities.GetValueOrDefault(sourceItem.Id),
-                ItemType = sourceItem.Product?.Type ?? (sourceItem.ServicePlanId.HasValue ? "Service" : "Product"),
-                ProductCode = sourceItem.Product?.ProductCode,
-                BillingCycle = sourceItem.BillingCycle,
                 UnitPrice = unitPrice,
                 DiscountAmount = discount,
                 TaxableAmount = lineSubtotal,
@@ -2203,9 +2137,6 @@ public class CreditNoteService : ICreditNoteService
                 PreviouslyCreditedAmount = previouslyCreditedAmt,
                 RemainingEligibleAmount = Math.Max(0m, effectiveItemTotal - previouslyCreditedAmt),
                 HSNSAC = item.HSNSAC
-                ,ItemType = item.Product?.Type ?? (item.ServicePlanId.HasValue ? "Service" : "Product")
-                ,ProductCode = item.Product?.ProductCode
-                ,BillingCycle = item.BillingCycle
             });
         }
 
@@ -2225,80 +2156,6 @@ public class CreditNoteService : ICreditNoteService
         }
 
         return false;
-    }
-
-    private static bool IsCustomerRole(List<string>? roles) => roles != null && roles.Count > 0 &&
-        roles.All(role => string.Equals(role, "Customer", StringComparison.OrdinalIgnoreCase));
-
-    private async Task TrySendCustomerRequestNotificationAsync(int creditNoteId, int tenantId, string eventType, bool notifyTenant, string? userName, string? remarks = null)
-    {
-        if (_notificationService == null) return;
-        try { await _notificationService.SendCustomerCreditNoteRequestNotificationAsync(creditNoteId, tenantId, eventType, notifyTenant, userName, remarks); }
-        catch { /* Notifications are best-effort and must not roll back a completed financial workflow transition. */ }
-    }
-
-    private static bool IsAllowedCustomerReason(string? reason) => new[]
-    {
-        "Goods Returned", "Damaged Product", "Defective Product", "Service Not Delivered",
-        "Service Deficiency", "Service Cancellation", "Incorrect Quantity", "Incorrect Price",
-        "Duplicate Billing", "Excess Billing", "Tax Correction", "Other"
-    }.Contains(reason?.Trim(), StringComparer.OrdinalIgnoreCase);
-
-    private static bool HasMeaningfulCustomerExplanation(string? explanation)
-    {
-        if (string.IsNullOrWhiteSpace(explanation) || explanation.Trim().Length > 1000) return false;
-        var words = System.Text.RegularExpressions.Regex.Matches(explanation.Trim(), @"[\p{L}\p{N}]+").Select(match => match.Value)
-            .Where(word => word.Any(char.IsLetter) && word.Length >= 2).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return words.Count >= 2;
-    }
-
-    public async Task<ApiResponse<CreditNoteDetailDto>> CancelCustomerCreditNoteRequestAsync(
-        int tenantId,
-        int id,
-        int customerId,
-        string userDisplayName,
-        List<string> userRoles,
-        CancellationToken cancellationToken = default)
-    {
-        if (!IsCustomerRole(userRoles) || customerId <= 0)
-            return ApiResponse<CreditNoteDetailDto>.Fail("A verified customer portal account is required.");
-
-        var note = await _creditNoteRepository.GetByIdForUpdateAsync(id, tenantId, cancellationToken);
-        if (note == null || note.CustomerId != customerId || !note.IsCustomerRequest)
-            return ApiResponse<CreditNoteDetailDto>.Fail("Credit note request not found.");
-        if (!string.Equals(note.Status, CreditNote.Statuses.PendingApproval, StringComparison.OrdinalIgnoreCase))
-            return ApiResponse<CreditNoteDetailDto>.Fail("Only requests pending approval can be cancelled.");
-
-        await _unitOfWork.BeginTransactionAsync();
-        try
-        {
-            note.Status = CreditNote.Statuses.Cancelled;
-            note.CancelledBy = userDisplayName;
-            note.CancelledAtUtc = DateTime.UtcNow;
-            note.CancellationReason = "Cancelled by customer";
-            note.UpdatedAtUtc = DateTime.UtcNow;
-            note.RowVersion = DateTime.UtcNow;
-            var updated = await _creditNoteRepository.UpdateAsync(note, cancellationToken);
-            await _auditLogRepository.AddAsync(new AuditLog
-            {
-                TenantId = tenantId,
-                EntityName = "CreditNote",
-                EntityId = note.Id.ToString(),
-                Action = "CustomerCreditNoteRequestCancelled",
-                Changes = JsonSerializer.Serialize(new { Status = note.Status, CancelledBy = userDisplayName, CancelledAt = note.CancelledAtUtc }),
-                UserName = userDisplayName,
-                Timestamp = DateTime.UtcNow
-            }, cancellationToken);
-            await _unitOfWork.CommitTransactionAsync();
-            await TrySendCustomerRequestNotificationAsync(note.Id, tenantId, "CustomerCreditNoteRequestCancelled", true, userDisplayName, note.CancellationReason);
-            var invoice = await _invoiceRepository.GetByIdAsync(note.InvoiceId, tenantId, cancellationToken);
-            return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(updated, invoice), "Credit note request cancelled.");
-        }
-        catch (Exception ex)
-        {
-            await _unitOfWork.RollbackTransactionAsync();
-            return ApiResponse<CreditNoteDetailDto>.Fail($"Failed to cancel credit note request: {ex.Message}");
-        }
     }
 
     private static bool IsUserAuthorizedForCreateOrEdit(List<string>? userRoles, List<string>? userPermissions, int? restrictedCustomerId)
@@ -2345,7 +2202,6 @@ public class CreditNoteService : ICreditNoteService
     {
         var items = cn.Items.Select(i =>
         {
-            var sourceInvoiceItem = inv?.Items?.FirstOrDefault(item => item.Id == i.InvoiceItemId);
             var isInterState = IsInterStateTaxType(i.TaxType);
             var cgst = i.CgstAmount > 0m || isInterState ? i.CgstAmount : Math.Round(i.TaxAmount / 2m, 2, MidpointRounding.AwayFromZero);
             var sgst = i.SgstAmount > 0m || isInterState ? i.SgstAmount : Math.Round(i.TaxAmount - cgst, 2, MidpointRounding.AwayFromZero);
@@ -2375,13 +2231,7 @@ public class CreditNoteService : ICreditNoteService
                 IgstAmount = igst,
                 IsTaxInclusive = isInclusive,
                 TotalAmount = i.TotalAmount,
-                HSNSAC = i.HSNSAC,
-                OriginalQuantity = sourceInvoiceItem?.Quantity ?? i.Quantity,
-                PreviouslyCreditedQuantity = i.PreviouslyCreditedQuantity,
-                RemainingEligibleQuantity = sourceInvoiceItem?.Quantity ?? i.Quantity,
-                ItemType = !string.IsNullOrWhiteSpace(i.ItemType) ? i.ItemType : sourceInvoiceItem?.Product?.Type ?? (sourceInvoiceItem?.ServicePlanId.HasValue == true ? "Service" : "Product"),
-                ProductCode = i.ProductCode ?? sourceInvoiceItem?.Product?.ProductCode,
-                BillingCycle = i.BillingCycle ?? sourceInvoiceItem?.BillingCycle
+                HSNSAC = i.HSNSAC
             };
         }).ToList();
 
@@ -2421,10 +2271,6 @@ public class CreditNoteService : ICreditNoteService
             Status = cn.Status,
             Reason = cn.Reason,
             Notes = cn.Notes,
-            ApprovalRemarks = cn.ApprovalRemarks,
-            IsCustomerRequest = cn.IsCustomerRequest,
-            CustomerEmail = inv?.Customer?.Email ?? cn.Customer?.Email ?? string.Empty,
-            CustomerPhone = inv?.Customer?.Phone ?? cn.Customer?.Phone ?? string.Empty,
             Currency = inv?.GetCurrency() ?? "INR",
 
             InvoiceTotalAmount = inv?.TotalAmount ?? 0m,

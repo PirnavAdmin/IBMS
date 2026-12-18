@@ -115,7 +115,7 @@ export function InvoiceValues({ values }) {
     </dl>
   );
 }
-export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = false }) {
+export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = false, taxBreakdown = [] }) {
   const isCalc = Boolean(calculation);
   const hasReadOnlyStyle = isCalc || readOnlyStyle;
   const activeCurrency = currency || invoice?.currency || "INR";
@@ -128,12 +128,60 @@ export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = 
     invoice?.subtotal != null ? Math.max(0, Number(invoice.subtotal) - (Number(invoice.discountAmount) || 0)) : null
   );
 
+  const resolvedTaxBreakdown = (() => {
+    if (Array.isArray(taxBreakdown) && taxBreakdown.length > 0) return taxBreakdown;
+    if (!isCalc && Array.isArray(invoice?.items) && invoice.items.length > 0) {
+      const grouped = new Map();
+      for (const item of invoice.items) {
+        const taxAmt = Number(item.taxAmount || 0);
+        if (taxAmt <= 0) continue;
+        const rawType = String(item.taxType || "").trim();
+        if (rawType.includes("+")) {
+          const parts = rawType.split("+").map((p) => p.trim()).filter(Boolean);
+          const parsed = parts.map((part) => {
+            const m = part.match(/^([A-Za-z0-9 ]+?)\s+(\d+(?:\.\d+)?)\s*%?$/);
+            return m ? { taxType: m[1].trim(), rate: Number(m[2]) } : { taxType: part, rate: null };
+          });
+          const ratedSum = parsed.reduce((s, p) => s + (p.rate != null ? p.rate : 0), 0);
+          if (ratedSum > 0 && parsed.every((p) => p.rate != null)) {
+            let remaining = taxAmt;
+            parsed.forEach((p, idx) => {
+              const share = idx === parsed.length - 1
+                ? remaining
+                : Math.round(((taxAmt * p.rate) / ratedSum) * 100) / 100;
+              remaining = Math.round((remaining - share) * 100) / 100;
+              const label = `${p.taxType} (${p.rate}%)`;
+              grouped.set(label, (grouped.get(label) || 0) + share);
+            });
+          } else {
+            const perPart = taxAmt / parts.length;
+            for (const part of parts) {
+              grouped.set(part, (grouped.get(part) || 0) + perPart);
+            }
+          }
+        } else if (rawType && rawType.toUpperCase() !== "GST") {
+          const rateNum = Number(item.taxRate || 0);
+          const label = rateNum > 0 ? `${rawType} (${rateNum}%)` : rawType;
+          grouped.set(label, (grouped.get(label) || 0) + taxAmt);
+        }
+      }
+      if (grouped.size > 0) {
+        return [...grouped.entries()].map(([label, amount]) => ({ label, amount }));
+      }
+    }
+    return [];
+  })();
+
+  const taxSummaryRows = resolvedTaxBreakdown.length > 0
+    ? resolvedTaxBreakdown.map((entry) => [entry.label, entry.amount])
+    : [["Tax", isCalc ? calculation.totalTaxes : invoice?.taxAmount]];
+
   const baseRows = isCalc
     ? [
         ["Subtotal", calculation.grossSubtotal],
         ["Discount", calculatedDiscount],
         ["Taxable Base", calculatedTaxableBase],
-        ["Tax", calculation.totalTaxes],
+        ...taxSummaryRows,
         ["Additional Charges", (Number(calculation.chargesTotal) || 0) + (Number(calculation.taxOnChargesTotal) || 0)],
         ["Rounding", calculation.roundingAdjustment || 0],
       ]
@@ -141,7 +189,7 @@ export function InvoiceTotals({ invoice, calculation, currency, readOnlyStyle = 
         ["Subtotal", invoice?.subtotal],
         ["Discount", invoice?.discountAmount],
         ["Taxable Base", persistedTaxableBase],
-        ["Tax", invoice?.taxAmount],
+        ...taxSummaryRows,
         ["Additional Charges", invoice?.chargesAmount],
         ["Rounding", invoice?.roundingAmount || 0],
       ];

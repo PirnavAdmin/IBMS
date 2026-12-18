@@ -326,7 +326,7 @@ public class EmailServiceTests
     }
 
     [Fact]
-    public async Task BuildEmailMessageBodyAsync_EmbedsUpdatedCompanyLogoAsInlineResourceInHtmlEmails()
+    public async Task BuildEmailMessageBodyAsync_DoesNotInjectCompanyDetailsHeaderIntoHtmlEmails()
     {
         var templateServiceMock = new Mock<IInvoiceTemplateService>();
         templateServiceMock
@@ -358,17 +358,11 @@ public class EmailServiceTests
             "INV-001.pdf");
 
         var mixed = Assert.IsType<Multipart>(bodyEntity);
-        var related = mixed.OfType<MultipartRelated>().FirstOrDefault();
-        Assert.NotNull(related);
-
-        var htmlPart = related!.OfType<TextPart>().FirstOrDefault(t => t.IsHtml);
+        var htmlPart = mixed.OfType<TextPart>().FirstOrDefault(t => t.IsHtml);
         Assert.NotNull(htmlPart);
-        Assert.Contains("src=\"cid:company-brand-logo\"", htmlPart!.Text);
-        Assert.Contains("alt=\"Acme Technologies\"", htmlPart.Text);
-
-        var logoResource = related.OfType<MimePart>().FirstOrDefault(p => p.ContentId == "company-brand-logo");
-        Assert.NotNull(logoResource);
-        Assert.Equal("image/png", logoResource!.ContentType.MimeType);
+        Assert.DoesNotContain("tenant-company-email-header", htmlPart!.Text);
+        Assert.DoesNotContain("cid:company-brand-logo", htmlPart.Text);
+        Assert.Contains("Dear Customer,", htmlPart.Text);
     }
 
     [Fact]

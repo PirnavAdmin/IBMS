@@ -6,15 +6,24 @@ import {
   date,
   money,
 } from "./InvoiceShared";
-export function InvoiceDocument({ invoice, calculation, customer }) {
+export function InvoiceDocument({ invoice, calculation, customer, companyDetails }) {
   const person = customer || invoice.customer;
   const currency = invoice.currency;
+  const companyName = invoice?.companyName || companyDetails?.companyName || "";
+  const companyGstin = String(invoice?.companyGstin ?? companyDetails?.taxId ?? "").trim();
   return (
     <article className="invoice-document">
       <header>
         <div>
           <span className="invoice-eyebrow">Invoice</span>
           <h2>{invoice.id ? identifier(invoice) : "Draft preview"}</h2>
+          {(companyName || companyGstin) && (
+            <div className="invoice-company-meta" style={{ marginTop: 4, fontSize: 13, color: "#475569" }}>
+              {companyName && <strong>{companyName}</strong>}
+              {companyName && companyGstin && <span> · </span>}
+              {companyGstin && <span data-testid="invoice-company-gstin">GSTIN: {companyGstin}</span>}
+            </div>
+          )}
         </div>
         <InvoiceStatus status={invoice.status || "Draft"} />
       </header>

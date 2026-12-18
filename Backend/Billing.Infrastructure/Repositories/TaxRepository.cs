@@ -77,26 +77,47 @@ public class TaxRepository : ITaxRepository
             query = query.Where(r => r.TaxType.ToUpper() == t);
         }
 
-        if (isActive.HasValue)
-        {
-            var targetStatus = isActive.Value ? "Active" : "Inactive";
-            query = query.Where(r => r.Status == targetStatus);
-        }
-        else if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(r => r.Status == status.Trim());
-        }
-
         if (!string.IsNullOrWhiteSpace(applicationLevel) && !string.Equals(applicationLevel, "all", StringComparison.OrdinalIgnoreCase))
         {
             var level = applicationLevel.Trim();
             query = query.Where(r => r.ApplicationLevel == level || r.ApplicationLevel == "Both");
         }
 
-        return await query
+        var rates = await query
             .OrderBy(r => r.Priority)
             .ThenBy(r => r.Name)
             .ToListAsync();
+
+        // EffectiveTo is inclusive: the rule remains active for the entire end date.
+        var todayUtc = DateTime.UtcNow.Date;
+        var expiredActiveRates = rates
+            .Where(r => string.Equals(r.Status, "Active", StringComparison.OrdinalIgnoreCase)
+                && r.EffectiveTo.HasValue
+                && r.EffectiveTo.Value.Date < todayUtc)
+            .ToList();
+        if (expiredActiveRates.Count > 0)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var rate in expiredActiveRates)
+            {
+                rate.Status = "Inactive";
+                rate.UpdatedAtUtc = now;
+                rate.RowVersion = now;
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
+        if (isActive.HasValue)
+        {
+            rates = rates.Where(r => r.IsActive == isActive.Value).ToList();
+        }
+        else if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            rates = rates.Where(r => string.Equals(r.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        return rates;
     }
 
     public async Task<List<TaxRate>> GetRatesByIdsAsync(IEnumerable<int> ids, int tenantId)

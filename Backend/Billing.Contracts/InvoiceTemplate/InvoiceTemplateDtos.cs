@@ -19,6 +19,12 @@ public enum TemplateStatus
 
 #region Configuration Sub-DTOs
 
+public class TemplateTextStyleDto
+{
+    public int? FontSize { get; set; }
+    public string? Color { get; set; }
+}
+
 public class BrandingConfigDto
 {
     public string? LogoUrl { get; set; }
@@ -31,6 +37,9 @@ public class BrandingConfigDto
     public string? AppBrandSubtitle { get; set; }
     public string LogoPosition { get; set; } = "left";
     public int LogoWidth { get; set; } = 96;
+    public int LogoOffsetX { get; set; } = 0;
+    public int LogoOffsetY { get; set; } = 0;
+    public Dictionary<string, TemplateTextStyleDto>? TextStyles { get; set; }
     public string PrimaryColor { get; set; } = "#70472f";
     public string SecondaryColor { get; set; } = "#e9dfd5";
     public string? Primary { get => PrimaryColor; set => PrimaryColor = value ?? "#70472f"; }
@@ -47,17 +56,49 @@ public class BrandingConfigDto
 public class CompanyDetailsConfigDto
 {
     public string CompanyName { get; set; } = string.Empty;
-    public string? Company { get => CompanyName; set => CompanyName = value ?? string.Empty; }
+    public string? Company
+    {
+        get => CompanyName;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(CompanyName) && !string.IsNullOrWhiteSpace(value))
+                CompanyName = value;
+        }
+    }
     public string? LegalName { get; set; }
     public string? TaxId { get; set; }
     public string? RegistrationNumber { get; set; }
-    public string? Registration { get => RegistrationNumber ?? TaxId; set => RegistrationNumber = value; }
+    public string? Registration
+    {
+        get => RegistrationNumber ?? TaxId;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(RegistrationNumber) && !string.IsNullOrWhiteSpace(value))
+                RegistrationNumber = value;
+        }
+    }
     public string? Email { get; set; }
     public string? Phone { get; set; }
-    public string? Contact { get => Phone ?? Email; set => Phone = value; }
+    public string? Contact
+    {
+        get => Phone ?? Email;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(Phone) && !string.IsNullOrWhiteSpace(value))
+                Phone = value;
+        }
+    }
     public string? Website { get; set; }
     public string? AddressLine1 { get; set; }
-    public string? Address { get => AddressLine1; set => AddressLine1 = value; }
+    public string? Address
+    {
+        get => AddressLine1;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(AddressLine1) && !string.IsNullOrWhiteSpace(value))
+                AddressLine1 = value;
+        }
+    }
     public string? AddressLine2 { get; set; }
     public string? City { get; set; }
     public string? State { get; set; }

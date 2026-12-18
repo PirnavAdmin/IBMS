@@ -37,7 +37,8 @@ public static class HelpAndContactEmailHelper
         string? phone = null,
         string? address = null,
         string? documentType = null,
-        string? referenceNumber = null)
+        string? referenceNumber = null,
+        string? gstin = null)
     {
         var cleanCompany = string.IsNullOrWhiteSpace(companyName) ? "Our Company" : companyName.Trim();
         var cleanEmail = string.IsNullOrWhiteSpace(supportEmail) ? "support@company.com" : supportEmail.Trim();
@@ -61,6 +62,12 @@ public static class HelpAndContactEmailHelper
                 </div>"
             : string.Empty;
 
+        var gstinRow = !string.IsNullOrWhiteSpace(gstin)
+            ? $@"<div style=""margin-top:6px;color:#475569;font-size:12px;line-height:1.4;"">
+                    <span style=""font-weight:600;"">GSTIN:</span> {gstin.Trim().ToUpperInvariant()}
+                </div>"
+            : string.Empty;
+
         return $@"
 <!-- Help & Contact Details -->
 <div style=""margin-top:28px;padding:16px 20px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#334155;"">
@@ -77,6 +84,7 @@ public static class HelpAndContactEmailHelper
         </div>
         {phoneRow}
         {addressRow}
+        {gstinRow}
     </div>
     <div style=""margin-top:12px;font-size:11px;color:#94a3b8;border-top:1px dashed #e2e8f0;padding-top:8px;"">
         Direct communication from <strong>{cleanCompany}</strong>. You can reply directly to this email or reach out to our team above.
@@ -111,11 +119,12 @@ Email: {cleanEmail}{phoneLine}{addressLine}
         string? phone = null,
         string? address = null,
         string? documentType = null,
-        string? referenceNumber = null)
+        string? referenceNumber = null,
+        string? gstin = null)
     {
         if (string.IsNullOrWhiteSpace(body))
         {
-            return BuildHelpAndContactHtml(companyName, supportEmail, phone, address, documentType, referenceNumber);
+            return BuildHelpAndContactHtml(companyName, supportEmail, phone, address, documentType, referenceNumber, gstin);
         }
 
         // Avoid duplicate insertion if already present
@@ -136,7 +145,7 @@ Email: {cleanEmail}{phoneLine}{addressLine}
             return body.TrimEnd() + "\n" + BuildHelpAndContactPlainText(companyName, supportEmail, phone, address);
         }
 
-        var helpCardHtml = BuildHelpAndContactHtml(companyName, supportEmail, phone, address, documentType, referenceNumber);
+        var helpCardHtml = BuildHelpAndContactHtml(companyName, supportEmail, phone, address, documentType, referenceNumber, gstin);
 
         // If body has </body>, insert before </body>
         if (BodyClosingTagRegex.IsMatch(body))

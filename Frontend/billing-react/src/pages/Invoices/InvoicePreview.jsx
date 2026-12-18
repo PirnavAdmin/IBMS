@@ -1,5 +1,5 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import { Link, useParams } from "react-router-dom";
@@ -8,11 +8,7 @@ import { templateApi } from "billing-api-client";
 import { invoiceService, invoiceError } from "./services/invoiceService";
 import { InvoiceDocument } from "./components/InvoiceDocument";
 import { LiveGalleryDocumentPreview } from "../InvoiceTemplates/LiveGalleryDocumentPreview";
-import {
-  configFromTemplate,
-  isCustomizableGalleryConfig,
-} from "../InvoiceTemplates/templateCustomizationHelpers";
-import "../InvoiceTemplates/invoice-templates.css";
+import { previewConfigFromTemplate } from "../InvoiceTemplates/templateCustomizationHelpers";
 import {
   InvoiceShell,
   InvoiceState,
@@ -31,22 +27,26 @@ export function InvoicePreview() {
     retry: false,
     staleTime: 0,
   });
+  const companyBranding = useQuery({
+    queryKey: ["company-branding", user?.tenantId || "current"],
+    queryFn: () => templateApi.getCompanyBranding(),
+    enabled: user.permissions.view,
+    retry: false,
+    staleTime: 0,
+  });
   const templateSelections = useQuery({
-    queryKey: ["template-selections"],
+    queryKey: ["template-selections", user?.tenantId || "current"],
     queryFn: () => templateApi.getSelections(),
     enabled: user.permissions.view,
-    staleTime: 0,
-    refetchOnMount: "always",
     retry: false,
+    staleTime: 0,
   });
-  const selectedInvoiceTemplateConfig = useMemo(() => {
-    const sel = templateSelections.data;
-    if (!sel || sel.invoiceUseProtectedDefault || !sel.invoiceSelectedTemplate) {
-      return null;
-    }
-    const cfg = configFromTemplate(sel.invoiceSelectedTemplate, true);
-    return isCustomizableGalleryConfig(cfg) || !cfg.usePirnavStandardLayout ? cfg : null;
-  }, [templateSelections.data]);
+  const selectedInvoiceConfig = (() => {
+    const tpl = templateSelections.data?.invoiceSelectedTemplate;
+    if (!tpl) return null;
+    const cfg = previewConfigFromTemplate(tpl, companyBranding.data?.companyDetails);
+    return cfg && !cfg.usePirnavStandardLayout ? cfg : null;
+  })();
   useEffect(
     () => () => {
       if (url) URL.revokeObjectURL(url);
@@ -87,6 +87,11 @@ export function InvoicePreview() {
               Edit draft
             </Button>
           )}
+          {invoice.data && (
+            <Button className="invoice-preview-action" variant="outlined" onClick={() => window.print()}>
+              Print
+            </Button>
+          )}
           {invoice.data && invoice.data.status !== "Draft" && (
             <Button variant="contained" disabled={busy} onClick={openPdf}>
               Open server PDF
@@ -110,28 +115,25 @@ export function InvoicePreview() {
         <iframe className="invoice-pdf" title="Server invoice PDF" src={url} />
       ) : (
         invoice.data && (
-          selectedInvoiceTemplateConfig ? (
-            <>
-              <Alert severity="info">
-                Showing selected template preview ({selectedInvoiceTemplateConfig.name || 'Custom Template'}).
-                {invoice.data.status !== "Draft" ? " Click Open server PDF for the finalized official PDF document." : ""}
-              </Alert>
+          <>
+            <Alert severity="info">
+              Printable overview uses persisted line amounts and current
+              customer contact details. The server PDF supplies the
+              authoritative branding and snapshot.
+            </Alert>
+            {selectedInvoiceConfig ? (
               <LiveGalleryDocumentPreview
-                config={selectedInvoiceTemplateConfig}
+                config={selectedInvoiceConfig}
                 documentType="Invoice"
                 actualDocument={invoice.data}
               />
-            </>
-          ) : (
-            <>
-              <Alert severity="info">
-                Printable overview uses persisted line amounts and current
-                customer contact details. The server PDF supplies the
-                authoritative branding and snapshot.
-              </Alert>
-              <InvoiceDocument invoice={invoice.data} />
-            </>
-          )
+            ) : (
+              <InvoiceDocument
+                invoice={invoice.data}
+                companyDetails={companyBranding.data?.companyDetails}
+              />
+            )}
+          </>
         )
       )}
     </InvoiceShell>

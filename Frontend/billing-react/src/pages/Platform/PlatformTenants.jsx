@@ -328,12 +328,43 @@ export function PlatformTenantDetails() {
       <QueryState query={query} resource="tenant details">
         {t && (
           <>
-            <section className="platform-panel">
-              <dl>{[['tenantCode', 'Code'], ['companyEmail', 'Email'], ['phone', 'Phone'], ['taxId', 'Tax ID'], ['address', 'Address'], ['status', 'Status'], ['userCount', 'Users'], ['createdAtUtc', 'Created']].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{key === 'createdAtUtc' ? dateText(t[key]) : key === 'status' ? <PlatformStatus value={t[key]} /> : t[key] ?? '—'}</dd></div>)}</dl>
-              <div className="platform-actions">
-                <Button onClick={() => setEditor('edit')}>Edit Tenant</Button>
-                <Button onClick={() => setEditor('status')}>Change Status</Button>
-                <Button component={Link} to={'/platform/audit?tenantId=' + t.id}>Administration Activity</Button>
+            <section className="platform-panel platform-tenant-profile-card">
+              <div className="platform-tenant-card-header">
+                <div className="platform-tenant-avatar" aria-hidden="true">
+                  {String(t.name || 'T').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'T'}
+                </div>
+                <div className="platform-tenant-identity">
+                  <h2>{t.name || 'Tenant'}</h2>
+                  <div className="platform-tenant-tags">
+                    {t.tenantCode && <span className="platform-tenant-code-pill">{t.tenantCode}</span>}
+                    <PlatformStatus value={t.status} />
+                    <span className="platform-tenant-users-pill">{`${t.userCount ?? 0} Users`}</span>
+                  </div>
+                </div>
+                <div className="platform-tenant-header-actions">
+                  <Button variant="contained" onClick={() => setEditor('edit')}>Edit Tenant</Button>
+                  <Button variant="outlined" onClick={() => setEditor('status')}>Change Status</Button>
+                  <Button variant="outlined" component={Link} to={'/platform/audit?tenantId=' + t.id}>Administration Activity</Button>
+                </div>
+              </div>
+              <div className="platform-tenant-details-grid">
+                {[
+                  ['tenantCode', 'Code'],
+                  ['companyEmail', 'Email'],
+                  ['phone', 'Phone'],
+                  ['taxId', 'Tax ID'],
+                  ['status', 'Status'],
+                  ['userCount', 'Users'],
+                  ['createdAtUtc', 'Created'],
+                  ['address', 'Address'],
+                ].map(([key, label]) => (
+                  <div key={key} className={`platform-tenant-detail-item${key === 'address' ? ' is-wide' : ''}`}>
+                    <span className="platform-tenant-detail-label">{label}</span>
+                    <div className="platform-tenant-detail-value">
+                      {key === 'createdAtUtc' ? dateText(t[key]) : key === 'status' ? <PlatformStatus value={t[key]} /> : (t[key] ?? '—')}
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
             <TenantOrganizationOverview tenantUserCount={t.userCount} usersQuery={usersQuery} rolesQuery={rolesQuery} />

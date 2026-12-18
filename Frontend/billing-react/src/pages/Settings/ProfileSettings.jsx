@@ -28,6 +28,46 @@ import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
 import { SettingsPageHeader } from './SettingsPageHeader';
 import './settings.css';
 
+const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const COMPANY_NAME_PATTERN = /^[\p{L}\p{M}0-9\s\-'.,()&]+$/u;
+
+export function normalizeAndValidateCompanyName(value) {
+  const normalized = String(value || '').trim();
+  if (!normalized) return { normalized: '', error: 'Company / Organization name is required.' };
+  if (normalized.length < 2) return { normalized, error: 'Company / Organization name must be at least 2 characters.' };
+  if (normalized.length > 150) return { normalized, error: 'Company / Organization name cannot exceed 150 characters.' };
+  if (!COMPANY_NAME_PATTERN.test(normalized)) {
+    return { normalized, error: 'Company / Organization name contains unsupported characters.' };
+  }
+  return { normalized, error: '' };
+}
+
+export function normalizeAndValidateGstin(value) {
+  const normalized = String(value || '').trim().toUpperCase();
+  if (!normalized) return { normalized: '', error: '' };
+  if (!GSTIN_PATTERN.test(normalized)) {
+    return {
+      normalized,
+      error: 'Enter a valid 15-character GSTIN (e.g., 27AAPFU0939F1ZV).',
+    };
+  }
+  return { normalized, error: '' };
+}
+
+function sanitizeCompanyDetailsForSave(details = {}, overrides = {}) {
+  const merged = { ...(details || {}), ...(overrides || {}) };
+  delete merged.company;
+  delete merged.contact;
+  delete merged.address;
+  delete merged.registration;
+  const rawPhone = String(merged.phone ?? merged.Phone ?? '').trim();
+  if (rawPhone) {
+    const compact = rawPhone.replace(/[\s()-]+/g, '');
+    merged.phone = /^(?:\+91)?[6-9]\d{9}$/.test(compact) ? compact : '';
+  }
+  return merged;
+}
+
 export function ProfileSettings() {
   const user = useCurrentUser();
   const id = user?.userId ?? user?.UserId ?? user?.id ?? user?.Id;
@@ -59,15 +99,28 @@ export function ProfileSettings() {
   }, [user, editing]);
 
   const canEdit = Boolean(id) && getCurrentUserRoles(user).some(value => ['admin', 'tenantadmin', 'superadmin'].includes(value.toLowerCase()));
-  const valid = name.trim().length > 0 && name.trim().length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const role = (Array.isArray(user?.roles) ? user.roles.join(', ') : user?.role) || 'User';
   const company = getCompanyDisplayName(user);
+  const [companyNameInput, setCompanyNameInput] = useState(company);
+  const [draftCompanyName, setDraftCompanyName] = useState(company);
   const displayName = getDisplayName(user);
   const initials = getInitials(displayName || name);
+
+  useEffect(() => {
+    if (!editing) {
+      setCompanyNameInput(company || '');
+    }
+  }, [company, editing]);
+
+  const { normalized: normalizedCompanyInput, error: companyInputError } = companyNameInput.trim()
+    ? normalizeAndValidateCompanyName(companyNameInput)
+    : { normalized: '', error: '' };
+  const valid = name.trim().length > 0 && name.trim().length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && (!company || (!companyInputError && Boolean(normalizedCompanyInput)));
 
   const startEdit = () => {
     setName(user?.name || user?.Name || getDisplayName(user) || '');
     setEmail(user?.email || user?.Email || '');
+    setCompanyNameInput(company || '');
     setCurrentPassword('');
     setShowPassword(false);
     setOtpSent(false);
@@ -151,6 +204,13 @@ export function ProfileSettings() {
         const updatedName = updatedProfile.name ?? updatedProfile.Name ?? name.trim();
         const updatedEmail = updatedProfile.email ?? updatedProfile.Email ?? email.trim().toLowerCase();
         publishProfile({ ...current, name: updatedName, email: updatedEmail });
+        const updatedCompany = await persistTenantCompanyNameIfChanged(normalizedCompanyInput || company);
+        publishProfile({
+          ...current,
+          name: updatedName,
+          email: updatedEmail,
+          ...(updatedCompany ? { companyName: updatedCompany, tenantName: updatedCompany } : {}),
+        });
         setCurrentPassword('');
         setOtpSent(false);
         setOtp('');
@@ -158,6 +218,20 @@ export function ProfileSettings() {
         setEditing(false);
         setSaved(true);
         return;
+      }
+
+      if (!isEmailDifferent && !currentPassword) {
+        throw new Error('Enter your current account password before saving profile changes.');
+      }
+
+      if (!isEmailDifferent) {
+        const verifyRes = await apiClient.post('/api/auth/profile/verify-password', {
+          currentPassword,
+        });
+        const verifyPayload = verifyRes?.data && typeof verifyRes.success !== 'boolean' ? verifyRes.data : verifyRes;
+        if (!verifyPayload?.success) {
+          throw new Error(verifyPayload?.message || 'Incorrect current password.');
+        }
       }
 
       const account = await userRoleAdministrationService.getUser(id);
@@ -174,6 +248,13 @@ export function ProfileSettings() {
       const updatedName = result.data?.name ?? result.data?.Name ?? name.trim();
       const updatedEmail = result.data?.email ?? result.data?.Email ?? email.trim();
       publishProfile({ ...current, name: updatedName, email: updatedEmail });
+      const updatedCompany = await persistTenantCompanyNameIfChanged(normalizedCompanyInput || company);
+      publishProfile({
+        ...current,
+        name: updatedName,
+        email: updatedEmail,
+        ...(updatedCompany ? { companyName: updatedCompany, tenantName: updatedCompany } : {}),
+      });
       setEditing(false);
       setSaved(true);
     } catch (failure) {
@@ -201,6 +282,14 @@ export function ProfileSettings() {
   const [editingBrandName, setEditingBrandName] = useState(false);
   const [draftBrandName, setDraftBrandName] = useState('');
   const [draftBrandSubtitle, setDraftBrandSubtitle] = useState('');
+  const [companyDetails, setCompanyDetails] = useState(null);
+  const [editingCompanyDetails, setEditingCompanyDetails] = useState(false);
+  const [draftGstin, setDraftGstin] = useState('');
+  const [companyBusy, setCompanyBusy] = useState(false);
+  const [companyError, setCompanyError] = useState('');
+  const [companyNotice, setCompanyNotice] = useState('');
+  const [companyPassword, setCompanyPassword] = useState('');
+  const [showCompanyPassword, setShowCompanyPassword] = useState(false);
 
   const activeBrandName = (appBrandName || '').trim() || 'IBMS';
   const activeBrandSubtitle = (appBrandSubtitle || '').trim() || BRAND_FULL_NAME;
@@ -226,36 +315,153 @@ export function ProfileSettings() {
     publishAppBranding(merged);
   };
 
-  const applyBrandingSnapshot = (branding) => {
-    if (!branding) return;
-    syncAppBrandingState({
-      sidebarLogoUrl: branding.sidebarLogoUrl ?? branding.SidebarLogoUrl ?? '',
-      sidebarLogoName: branding.sidebarLogoName ?? branding.SidebarLogoName ?? '',
-      portalLogoUrl: branding.portalLogoUrl ?? branding.PortalLogoUrl ?? '',
-      portalLogoName: branding.portalLogoName ?? branding.PortalLogoName ?? '',
-      appBrandName: branding.appBrandName ?? branding.AppBrandName ?? '',
-      appBrandSubtitle: branding.appBrandSubtitle ?? branding.AppBrandSubtitle ?? '',
-    });
+  const applyBrandingSnapshot = (branding, nextCompanyDetails = null) => {
+    if (branding) {
+      syncAppBrandingState({
+        sidebarLogoUrl: branding.sidebarLogoUrl ?? branding.SidebarLogoUrl ?? '',
+        sidebarLogoName: branding.sidebarLogoName ?? branding.SidebarLogoName ?? '',
+        portalLogoUrl: branding.portalLogoUrl ?? branding.PortalLogoUrl ?? '',
+        portalLogoName: branding.portalLogoName ?? branding.PortalLogoName ?? '',
+        appBrandName: branding.appBrandName ?? branding.AppBrandName ?? '',
+        appBrandSubtitle: branding.appBrandSubtitle ?? branding.AppBrandSubtitle ?? '',
+      });
+    }
+    if (nextCompanyDetails) {
+      setCompanyDetails(nextCompanyDetails);
+    }
   };
 
   useEffect(() => {
     let active = true;
+    apiClient.get('/api/Auth/me', { skipAuthRedirect: true })
+      .then(res => {
+        if (!active) return;
+        const fresh = res?.data ?? res;
+        if (fresh && typeof fresh === 'object' && (fresh.userId ?? fresh.UserId)) {
+          const current = authApi.getCurrentUser() || {};
+          publishProfile({ ...current, ...fresh });
+        }
+      })
+      .catch(() => {});
+
     const cached = queryClient.getQueryData(['company-branding', tenantKey]);
-    if (cached?.branding) {
-      applyBrandingSnapshot(cached.branding);
+    if (cached?.branding || cached?.companyDetails) {
+      applyBrandingSnapshot(cached.branding, cached.companyDetails);
     }
 
     templateApi.getCompanyBranding()
       .then(data => {
         if (!active) return;
         queryClient.setQueryData(['company-branding', tenantKey], data);
-        if (data?.branding) {
-          applyBrandingSnapshot(data.branding);
+        if (data?.branding || data?.companyDetails) {
+          applyBrandingSnapshot(data.branding, data.companyDetails);
         }
       })
       .catch(() => {});
     return () => { active = false; };
   }, [tenantKey]);
+
+  const savedGstin = String(companyDetails?.taxId ?? companyDetails?.TaxId ?? '').trim().toUpperCase();
+  const savedCompanyName = String(companyDetails?.companyName ?? company ?? '').trim();
+  const { normalized: normalizedDraftGstin, error: gstinError } = normalizeAndValidateGstin(draftGstin);
+  const { normalized: normalizedDraftCompanyName, error: draftCompanyError } = normalizeAndValidateCompanyName(draftCompanyName);
+
+  const persistTenantCompanyNameIfChanged = async (nextCompanyName) => {
+    const trimmed = String(nextCompanyName || '').trim();
+    if (!trimmed || (trimmed === savedCompanyName && trimmed === company)) {
+      return savedCompanyName || company;
+    }
+    const updated = await templateApi.updateCompanyBranding({
+      companyDetails: sanitizeCompanyDetailsForSave(companyDetails, {
+        companyName: trimmed,
+      }),
+    });
+    const resolvedCompany = updated?.companyDetails?.companyName || trimmed;
+    if (updated?.companyDetails) {
+      setCompanyDetails(updated.companyDetails);
+    }
+    if (updated) {
+      queryClient.setQueryData(['company-branding', tenantKey], updated);
+    }
+    queryClient.invalidateQueries({ queryKey: ['company-branding'] });
+    queryClient.invalidateQueries({ queryKey: ['template-selections'] });
+    queryClient.invalidateQueries({ queryKey: ['invoice'] });
+    queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+    queryClient.invalidateQueries({ queryKey: ['tenants'] });
+    return resolvedCompany;
+  };
+
+  const startEditCompanyDetails = () => {
+    setDraftCompanyName(savedCompanyName);
+    setDraftGstin(savedGstin);
+    setCompanyPassword('');
+    setShowCompanyPassword(false);
+    setCompanyError('');
+    setCompanyNotice('');
+    setEditingCompanyDetails(true);
+  };
+
+  const cancelEditCompanyDetails = () => {
+    setDraftCompanyName(savedCompanyName);
+    setDraftGstin(savedGstin);
+    setCompanyPassword('');
+    setShowCompanyPassword(false);
+    setCompanyError('');
+    setEditingCompanyDetails(false);
+  };
+
+  const handleSaveCompanyDetails = async () => {
+    if (!canEdit || companyBusy || gstinError || draftCompanyError) return;
+    if (!companyPassword) {
+      setCompanyError('Enter your current account password before updating company details.');
+      return;
+    }
+    setCompanyBusy(true);
+    setCompanyError('');
+    setCompanyNotice('');
+    try {
+      const verifyRes = await apiClient.post('/api/auth/profile/verify-password', {
+        currentPassword: companyPassword,
+      });
+      const verifyPayload = verifyRes?.data && typeof verifyRes.success !== 'boolean' ? verifyRes.data : verifyRes;
+      if (!verifyPayload?.success) {
+        throw new Error(verifyPayload?.message || 'Incorrect current password.');
+      }
+      const payloadDetails = sanitizeCompanyDetailsForSave(companyDetails, {
+        companyName: normalizedDraftCompanyName,
+        taxId: normalizedDraftGstin || null,
+      });
+      const updated = await templateApi.updateCompanyBranding({ companyDetails: payloadDetails });
+      const resolvedCompany = updated?.companyDetails?.companyName || normalizedDraftCompanyName;
+      if (updated?.companyDetails) {
+        setCompanyDetails(updated.companyDetails);
+      } else {
+        setCompanyDetails(payloadDetails);
+      }
+      if (updated) {
+        queryClient.setQueryData(['company-branding', tenantKey], updated);
+      }
+      const current = authApi.getCurrentUser();
+      if (current && resolvedCompany) {
+        publishProfile({ ...current, companyName: resolvedCompany, tenantName: resolvedCompany });
+      }
+      queryClient.invalidateQueries({ queryKey: ['company-branding'] });
+      queryClient.invalidateQueries({ queryKey: ['template-selections'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice'] });
+      queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['tenants'] });
+      setEditingCompanyDetails(false);
+      setCompanyNotice(
+        normalizedDraftGstin
+          ? `Company details updated for ${resolvedCompany} (GSTIN: ${normalizedDraftGstin}).`
+          : `Company details updated for ${resolvedCompany}.`
+      );
+    } catch (err) {
+      setCompanyError(err.message || 'Unable to update company details.');
+    } finally {
+      setCompanyBusy(false);
+    }
+  };
 
   const validateLogoFile = (file) => {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
@@ -477,38 +683,40 @@ export function ProfileSettings() {
                   }
                 />
               </div>
-              {isEmailDifferent && (
-                <div className="profile-form-field">
-                  <TextField
-                    required
-                    fullWidth
-                    label="Current Password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={currentPassword}
-                    disabled={busy || otpSent}
-                    inputProps={{ 'aria-label': 'Current Password' }}
-                    onChange={event => {
-                      setCurrentPassword(event.target.value);
-                      setError('');
-                    }}
-                    helperText="Enter your current account password to verify ownership before changing your email."
-                    InputProps={{
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <IconButton
-                            size="small"
-                            edge="end"
-                            onClick={() => setShowPassword(prev => !prev)}
-                            aria-label={showPassword ? 'Hide current password' : 'Show current password'}
-                          >
-                            {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-                          </IconButton>
-                        </InputAdornment>
-                      ),
-                    }}
-                  />
-                </div>
-              )}
+              <div className="profile-form-field">
+                <TextField
+                  required
+                  fullWidth
+                  label="Current Password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={currentPassword}
+                  disabled={busy || otpSent}
+                  inputProps={{ 'aria-label': 'Current Password' }}
+                  onChange={event => {
+                    setCurrentPassword(event.target.value);
+                    setError('');
+                  }}
+                  helperText={
+                    isEmailDifferent
+                      ? 'Enter your current account password to verify ownership before changing your email.'
+                      : 'Enter your current account password to save profile changes.'
+                  }
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          size="small"
+                          edge="end"
+                          onClick={() => setShowPassword(prev => !prev)}
+                          aria-label={showPassword ? 'Hide current password' : 'Show current password'}
+                        >
+                          {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              </div>
               {isEmailDifferent && otpSent && (
                 <div className="profile-form-field" style={{ gridColumn: '1 / -1' }}>
                   {otpNotice && (
@@ -554,14 +762,21 @@ export function ProfileSettings() {
                   </div>
                 </div>
               )}
-              {company && (
+              {(company || companyNameInput) && (
                 <div className="profile-form-field">
                   <TextField
+                    required
                     fullWidth
-                    disabled
                     label="Company / Organization"
-                    value={company}
-                    helperText="Company assignment managed by organization administrator."
+                    value={companyNameInput}
+                    disabled={busy || otpSent}
+                    error={Boolean(companyInputError)}
+                    inputProps={{ maxLength: 150, 'aria-label': 'Company Organization' }}
+                    onChange={event => {
+                      setCompanyNameInput(event.target.value);
+                      setError('');
+                    }}
+                    helperText={companyInputError || 'Updates your organization name across invoices, quotations, emails, and SuperAdmin Tenant Management.'}
                   />
                 </div>
               )}
@@ -583,7 +798,7 @@ export function ProfileSettings() {
                 disabled={
                   busy ||
                   !valid ||
-                  (isEmailDifferent && !otpSent && !currentPassword) ||
+                  (!otpSent && !currentPassword) ||
                   (isEmailDifferent && otpSent && otp.trim().length < 6)
                 }
                 startIcon={<SaveOutlined />}
@@ -634,6 +849,152 @@ export function ProfileSettings() {
             <div className="profile-detail-item">
               <span className="profile-detail-label">Account Status</span>
               <span className="profile-status-pill active">Active</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Company Details (Tenant GSTIN) */}
+      <div className="profile-settings-card" style={{ marginTop: 24 }}>
+        <div className="profile-card-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div className="profile-avatar-large" style={{ background: '#5b3c28' }} aria-hidden="true">
+              <BusinessOutlined />
+            </div>
+            <div>
+              <h2 className="profile-identity-name" style={{ marginBottom: 4 }}>Company Details</h2>
+              <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b' }}>
+                Configure tenant tax registration details displayed on newly created invoices, previews, PDFs, printouts, and emails.
+              </p>
+            </div>
+          </div>
+          {!editingCompanyDetails && canEdit && (
+            <Button
+              type="button"
+              variant="outlined"
+              size="small"
+              startIcon={<EditOutlined />}
+              onClick={startEditCompanyDetails}
+              className="profile-edit-btn"
+            >
+              Edit Company Details
+            </Button>
+          )}
+        </div>
+
+        {companyNotice && (
+          <Alert severity="success" icon={<CheckCircleOutline />} sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setCompanyNotice('')}>
+            {companyNotice}
+          </Alert>
+        )}
+        {companyError && (
+          <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setCompanyError('')}>
+            {companyError}
+          </Alert>
+        )}
+
+        {editingCompanyDetails ? (
+          <div>
+            <div className="profile-form-grid">
+              <div className="profile-form-field">
+                <TextField
+                  required
+                  fullWidth
+                  label="Company / Organization"
+                  value={draftCompanyName}
+                  disabled={companyBusy}
+                  error={Boolean(draftCompanyError)}
+                  inputProps={{ maxLength: 150, 'aria-label': 'Company Details Organization Name' }}
+                  onChange={event => {
+                    setDraftCompanyName(event.target.value);
+                    setCompanyError('');
+                  }}
+                  helperText={draftCompanyError || 'Updates your organization name across invoices, templates, emails, and SuperAdmin.'}
+                />
+              </div>
+              <div className="profile-form-field">
+                <TextField
+                  fullWidth
+                  label="GSTIN"
+                  placeholder="27AAPFU0939F1ZV"
+                  value={draftGstin}
+                  disabled={companyBusy}
+                  error={Boolean(gstinError)}
+                  inputProps={{ maxLength: 15, 'aria-label': 'Company GSTIN', style: { textTransform: 'uppercase' } }}
+                  onChange={event => {
+                    setDraftGstin(event.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15));
+                    setCompanyError('');
+                  }}
+                  helperText={gstinError || 'Optional. 15-character GSTIN shown on newly created invoices. Leave blank to hide.'}
+                />
+              </div>
+              <div className="profile-form-field">
+                <TextField
+                  required
+                  fullWidth
+                  label="Current Password"
+                  type={showCompanyPassword ? 'text' : 'password'}
+                  value={companyPassword}
+                  disabled={companyBusy}
+                  inputProps={{ 'aria-label': 'Company Details Current Password' }}
+                  onChange={event => {
+                    setCompanyPassword(event.target.value);
+                    setCompanyError('');
+                  }}
+                  helperText="Enter your current account password to save company details."
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          size="small"
+                          edge="end"
+                          onClick={() => setShowCompanyPassword(prev => !prev)}
+                          aria-label={showCompanyPassword ? 'Hide current password' : 'Show current password'}
+                        >
+                          {showCompanyPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              </div>
+            </div>
+            <div className="profile-form-actions">
+              <Button
+                type="button"
+                variant="contained"
+                disabled={companyBusy || !companyPassword || Boolean(gstinError) || Boolean(draftCompanyError)}
+                startIcon={<SaveOutlined />}
+                onClick={handleSaveCompanyDetails}
+                className="profile-save-btn"
+              >
+                {companyBusy ? 'Saving…' : 'Save Changes'}
+              </Button>
+              <Button
+                type="button"
+                variant="outlined"
+                disabled={companyBusy}
+                startIcon={<CloseOutlined />}
+                onClick={cancelEditCompanyDetails}
+                className="profile-cancel-btn"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="profile-details-grid">
+            {(companyDetails?.companyName || company) && (
+              <div className="profile-detail-item">
+                <span className="profile-detail-label">Company / Organization</span>
+                <strong className="profile-detail-value">{companyDetails?.companyName || company}</strong>
+              </div>
+            )}
+            <div className="profile-detail-item">
+              <span className="profile-detail-label">GSTIN</span>
+              <strong className="profile-detail-value" data-testid="tenant-company-gstin">
+                {savedGstin || 'Not provided'}
+              </strong>
             </div>
           </div>
         )}

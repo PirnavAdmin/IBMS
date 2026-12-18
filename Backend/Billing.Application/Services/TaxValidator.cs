@@ -56,9 +56,9 @@ public static class TaxValidator
         {
             errors.Add("Tax rate name must not exceed 128 characters.");
         }
-        else if (!Regex.IsMatch(request.Name.Trim(), @"^[\p{L}\p{M}0-9\s\-_()]+$"))
+        else if (!Regex.IsMatch(request.Name.Trim(), @"^[\p{L}\p{M}0-9\s\p{P}\p{S}]+$"))
         {
-            errors.Add("Tax rate name can only contain letters, numbers, spaces, hyphens, and parentheses.");
+            errors.Add("Tax rate name contains unsupported characters.");
         }
 
         if (string.IsNullOrWhiteSpace(request.Code))
@@ -115,8 +115,8 @@ public static class TaxValidator
                 errors.Add("Tax rate name must be at least 2 characters.");
             else if (request.Name.Trim().Length > 128)
                 errors.Add("Tax rate name must not exceed 128 characters.");
-            else if (!Regex.IsMatch(request.Name.Trim(), @"^[\p{L}\p{M}0-9\s\-_()]+$"))
-                errors.Add("Tax rate name can only contain letters, numbers, spaces, hyphens, and parentheses.");
+            else if (!Regex.IsMatch(request.Name.Trim(), @"^[\p{L}\p{M}0-9\s\p{P}\p{S}]+$"))
+                errors.Add("Tax rate name contains unsupported characters.");
         }
 
         if (request.Code != null)

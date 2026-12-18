@@ -209,6 +209,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
     private static readonly Regex ValidCompanyNameRegex = new(@"^[\p{L}\p{M}0-9\s\-'.,()&]+$", RegexOptions.Compiled);
     private static readonly Regex ValidCompanyAddressRegex = new(@"^[\p{L}\p{M}0-9\s,.\-/&'():]+$", RegexOptions.Compiled);
     private static readonly Regex ValidCompanyEmailRegex = new(@"^[a-zA-Z0-9]+([._+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$", RegexOptions.Compiled);
+    private static readonly Regex ValidGstinRegex = new(@"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static void ValidateCompanyName(string? companyName)
     {
@@ -257,66 +258,12 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         var validName = ValidateTemplateName(request.Name);
         ValidateInvoiceHeader(request.Terms);
         ValidatePhoneNumber(request.CompanyDetails);
+        ValidateAndNormalizeGstin(request.CompanyDetails);
         ValidateAccountHolderName(request.PaymentInstructions);
         ValidateBankName(request.PaymentInstructions);
         ValidateIfscCode(request.PaymentInstructions);
         ValidateBranchName(request.PaymentInstructions);
         ValidateNetBankingBanks(request.PaymentInstructions);
-        var existingByName = await _templateRepository.GetByNameAsync(validName, tenantId);
-        if (existingByName != null && existingByName.Status != DomainStatus.Archived)
-            throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
-
-        if (existingByName != null && existingByName.Status == DomainStatus.Archived)
-        {
-            var nextVersionNumber = (existingByName.Versions.Count > 0
-                ? existingByName.Versions.Max(v => v.VersionNumber)
-                : existingByName.CurrentVersionNumber) + 1;
-
-            existingByName.Name = validName;
-            existingByName.Description = request.Description;
-            existingByName.Style = (DomainStyle)request.Style;
-            existingByName.Status = request.SetAsDefault ? DomainStatus.Active : DomainStatus.Draft;
-            existingByName.IsDefault = request.SetAsDefault;
-            existingByName.CurrentVersionNumber = nextVersionNumber;
-            existingByName.UpdatedAtUtc = DateTime.UtcNow;
-            existingByName.UpdatedBy = user;
-
-            var restoredVersion = new TemplateVersion
-            {
-                TemplateId = existingByName.Id,
-                TenantId = tenantId,
-                VersionNumber = nextVersionNumber,
-                Status = existingByName.Status,
-                VersionDescription = "Restored template version",
-                BrandingJson = JsonSerializer.Serialize(request.Branding, JsonOpts),
-                CompanyDetailsJson = JsonSerializer.Serialize(request.CompanyDetails, JsonOpts),
-                LayoutJson = JsonSerializer.Serialize(request.Layout, JsonOpts),
-                PaymentInstructionsJson = JsonSerializer.Serialize(request.PaymentInstructions, JsonOpts),
-                TermsJson = JsonSerializer.Serialize(request.Terms, JsonOpts),
-                CreatedBy = user,
-                CreatedAtUtc = DateTime.UtcNow
-            };
-
-            foreach (var oldVer in existingByName.Versions.Where(v => v.Status == DomainStatus.Active))
-            {
-                oldVer.Status = DomainStatus.Archived;
-                await _templateRepository.UpdateVersionAsync(oldVer);
-            }
-
-            await _templateRepository.AddVersionAsync(restoredVersion);
-            existingByName.Versions.Add(restoredVersion);
-            existingByName.ActiveVersionId = request.SetAsDefault ? restoredVersion.Id : null;
-            if (request.SetAsDefault)
-            {
-                await _templateRepository.ClearDefaultTemplateAsync(tenantId, existingByName.Id, ct);
-            }
-            await _templateRepository.UpdateAsync(existingByName);
-
-            await RecordAuditAsync(tenantId, "Template Restored", "InvoiceTemplate", existingByName.Id.ToString(), user, $"Restored archived template '{existingByName.Name}' with version v{nextVersionNumber}", ct);
-
-            return MapToDto(existingByName);
-        }
-
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
 
@@ -386,7 +333,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         }
         if (validateCompanyDetails)
         {
+            ValidateCompanyName(request.CompanyDetails?.CompanyName);
             ValidatePhoneNumber(request.CompanyDetails);
+            ValidateAndNormalizeGstin(request.CompanyDetails);
         }
         if (validatePaymentInstructions)
         {
@@ -400,8 +349,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (!allowProtectedCompanySync && IsProtectedDefaultTemplate(template))
-            throw new InvalidOperationException("The protected default invoice template cannot be modified directly. Use Duplicate / Customize an Editable Copy instead.");
+        // Direct editing of the default template is allowed; only validate unique name.
 
         if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId, excludeId: id))
             throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
@@ -512,6 +460,51 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             || !Regex.IsMatch(normalized, @"^(?:\+91)?[6-9][0-9]{9}$", RegexOptions.CultureInvariant))
         {
             throw new InvalidOperationException("Enter a valid 10-digit Indian mobile number without spaces, optionally prefixed with +91.");
+        }
+    }
+
+    private static string? ValidateAndNormalizeGstin(CompanyDetailsConfigDto? companyDetails)
+    {
+        if (companyDetails == null) return null;
+
+        var raw = companyDetails.TaxId?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            companyDetails.TaxId = null;
+            return null;
+        }
+
+        var normalized = raw.ToUpperInvariant();
+        if (!ValidGstinRegex.IsMatch(normalized))
+        {
+            throw new InvalidOperationException("Enter a valid 15-character GSTIN (e.g., 27AAPFU0939F1ZV).");
+        }
+
+        companyDetails.TaxId = normalized;
+        return normalized;
+    }
+
+    private async Task ApplyTenantCompanyDetailsAsync(TemplateVersionDto versionDto, int tenantId)
+    {
+        if (_tenantRepository == null || tenantId <= 0) return;
+
+        try
+        {
+            var tenant = await _tenantRepository.GetByIdAsync(tenantId);
+            if (tenant == null) return;
+
+            versionDto.CompanyDetails ??= new CompanyDetailsConfigDto();
+            if (!string.IsNullOrWhiteSpace(tenant.Name))
+            {
+                versionDto.CompanyDetails.CompanyName = tenant.Name.Trim();
+            }
+            versionDto.CompanyDetails.TaxId = string.IsNullOrWhiteSpace(tenant.TaxId)
+                ? null
+                : tenant.TaxId.Trim().ToUpperInvariant();
+        }
+        catch
+        {
+            // Non-blocking tenant lookup
         }
     }
 
@@ -714,8 +707,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (template == null)
             throw new KeyNotFoundException($"Invoice template with ID {id} not found.");
 
-        if (IsProtectedDefaultTemplate(template))
-            throw new InvalidOperationException("The protected default invoice template cannot be deactivated.");
+        if (template.IsDefault)
+            throw new InvalidOperationException("Default invoice template cannot be deactivated. Please set another template as default first.");
 
         template.Status = DomainStatus.Inactive;
         template.IsDefault = false;
@@ -822,7 +815,26 @@ public class InvoiceTemplateService : IInvoiceTemplateService
         if (invoice == null)
             throw new KeyNotFoundException($"Invoice with ID {request.InvoiceId} not found.");
 
-        var isDraftInvoice = string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase);
+        // Check if an existing physical document exists and regeneration is not forced
+        var existingDoc = await _documentRepository.GetByInvoiceIdAsync(request.InvoiceId, tenantId);
+        if (existingDoc != null && !request.ForceRegenerate)
+        {
+            var existsOnDisk = await _storageService.ExistsAsync(existingDoc.StoragePath, tenantId, ct);
+            if (existsOnDisk)
+            {
+                return new InvoicePdfResponse
+                {
+                    InvoiceId = invoice.Id,
+                    InvoiceNumber = invoice.InvoiceNumber,
+                    DocumentId = existingDoc.Id,
+                    FileName = existingDoc.FileName,
+                    DownloadUrl = $"/api/v1/invoices/{invoice.Id}/pdf",
+                    FileSizeBytes = existingDoc.FileSizeBytes,
+                    GeneratedAtUtc = existingDoc.CreatedAtUtc,
+                    IsHistoricalReproduction = true
+                };
+            }
+        }
 
         // Determine template & version to use
         InvoiceTemplate? template = null;
@@ -858,47 +870,18 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 throw new InvalidOperationException("Publish an active template version before generating an invoice PDF.");
         }
 
-        // Resolve existing snapshot/document; Drafts and newly-issued invoices that only had a Draft snapshot
-        // must always pick up any template selection change made prior to issuing.
+        // Resolve or create immutable invoice snapshot
         var snapshot = await _snapshotRepository.GetByInvoiceIdAsync(invoice.Id, tenantId);
-        var existingDoc = await _documentRepository.GetByInvoiceIdAsync(request.InvoiceId, tenantId);
-        var isDraftSnapshot = snapshot != null && (
-            isDraftInvoice ||
-            (!string.Equals(snapshot.InvoiceNumber, invoice.InvoiceNumber, StringComparison.OrdinalIgnoreCase) &&
-             snapshot.InvoiceNumber.StartsWith("DRAFT-", StringComparison.OrdinalIgnoreCase)));
-        var draftTemplateChanged = snapshot != null && version != null && snapshot.TemplateVersionId != version.Id && isDraftSnapshot;
-
-        if (existingDoc != null && !request.ForceRegenerate && !request.OverrideTemplateId.HasValue && !draftTemplateChanged &&
-            (!isDraftInvoice || snapshot != null))
-        {
-            var existsOnDisk = await _storageService.ExistsAsync(existingDoc.StoragePath, tenantId, ct);
-            if (existsOnDisk)
-            {
-                return new InvoicePdfResponse
-                {
-                    InvoiceId = invoice.Id,
-                    InvoiceNumber = invoice.InvoiceNumber,
-                    DocumentId = existingDoc.Id,
-                    FileName = existingDoc.FileName,
-                    DownloadUrl = $"/api/v1/invoices/{invoice.Id}/pdf",
-                    FileSizeBytes = existingDoc.FileSizeBytes,
-                    GeneratedAtUtc = existingDoc.CreatedAtUtc,
-                    IsHistoricalReproduction = true
-                };
-            }
-        }
-
         InvoiceSnapshotDto snapshotDto;
         TemplateVersionDto versionDto;
         var refreshSnapshotTemplate = false;
 
         if (snapshot != null)
         {
-            if (request.ForceRegenerate || isDraftInvoice || isDraftSnapshot)
+            if (request.ForceRegenerate)
             {
                 snapshotDto = await BuildSnapshotDtoAsync(invoice, tenantId);
                 snapshotDto.IncludePayOnlineLink = request.IncludePayOnlineLink ?? invoice.IncludePayOnlineButton;
-                snapshot.InvoiceNumber = invoice.InvoiceNumber;
                 snapshot.SnapshotDataJson = JsonSerializer.Serialize(snapshotDto, JsonOpts);
                 refreshSnapshotTemplate = true;
             }
@@ -909,10 +892,12 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             }
 
             var hasFrozenTemplate = !string.IsNullOrWhiteSpace(snapshot.TemplateConfigJson) && snapshot.TemplateConfigJson != "{}";
+            var isDraftInvoice = string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase);
 
-            if ((request.OverrideTemplateId.HasValue || ((isDraftSnapshot || !hasFrozenTemplate) && (request.ForceRegenerate || isDraftInvoice || draftTemplateChanged))) && version != null)
+            if ((request.OverrideTemplateId.HasValue || (request.ForceRegenerate && (isDraftInvoice || !hasFrozenTemplate))) && version != null)
             {
                 versionDto = MapVersionToDto(version);
+                await ApplyTenantCompanyDetailsAsync(versionDto, tenantId);
                 snapshot.TemplateVersionId = version.Id;
                 snapshot.TemplateConfigJson = JsonSerializer.Serialize(versionDto, JsonOpts);
                 refreshSnapshotTemplate = true;
@@ -928,6 +913,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             snapshotDto = await BuildSnapshotDtoAsync(invoice, tenantId);
             snapshotDto.IncludePayOnlineLink = request.IncludePayOnlineLink ?? invoice.IncludePayOnlineButton;
             versionDto = version != null ? MapVersionToDto(version) : BuildDefaultVersionDto();
+            await ApplyTenantCompanyDetailsAsync(versionDto, tenantId);
 
             snapshot = new InvoiceSnapshot
             {
@@ -1115,6 +1101,32 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
         var dto = MapToDto(template);
         var activeVersion = dto.ActiveVersion ?? BuildDefaultVersionDto();
+        var companyDetails = activeVersion.CompanyDetails ?? new CompanyDetailsConfigDto();
+
+        if (_tenantRepository != null && tenantId > 0)
+        {
+            try
+            {
+                var tenant = await _tenantRepository.GetByIdAsync(tenantId);
+                if (tenant != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(tenant.Name))
+                        companyDetails.CompanyName = tenant.Name.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.Email) && !string.IsNullOrWhiteSpace(tenant.CompanyEmail))
+                        companyDetails.Email = tenant.CompanyEmail.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.Phone) && !string.IsNullOrWhiteSpace(tenant.Phone))
+                        companyDetails.Phone = tenant.Phone.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.AddressLine1) && !string.IsNullOrWhiteSpace(tenant.Address))
+                        companyDetails.AddressLine1 = tenant.Address.Trim();
+                    if (string.IsNullOrWhiteSpace(companyDetails.TaxId) && !string.IsNullOrWhiteSpace(tenant.TaxId))
+                        companyDetails.TaxId = tenant.TaxId.Trim().ToUpperInvariant();
+                }
+            }
+            catch
+            {
+                // Non-blocking tenant lookup
+            }
+        }
 
         return new CompanyBrandingDto
         {
@@ -1122,7 +1134,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             TemplateName = dto.Name,
             Style = dto.Style.ToString(),
             Branding = activeVersion.Branding,
-            CompanyDetails = activeVersion.CompanyDetails
+            CompanyDetails = companyDetails
         };
     }
 
@@ -1264,8 +1276,9 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                         tenant.CompanyEmail = request.CompanyDetails.Email.Trim();
                     if (!string.IsNullOrWhiteSpace(request.CompanyDetails.Phone))
                         tenant.Phone = request.CompanyDetails.Phone.Trim();
-                    if (!string.IsNullOrWhiteSpace(request.CompanyDetails.TaxId))
-                        tenant.TaxId = request.CompanyDetails.TaxId.Trim();
+                    tenant.TaxId = string.IsNullOrWhiteSpace(request.CompanyDetails.TaxId)
+                        ? null
+                        : request.CompanyDetails.TaxId.Trim().ToUpperInvariant();
                     if (!string.IsNullOrWhiteSpace(request.CompanyDetails.AddressLine1))
                         tenant.Address = request.CompanyDetails.AddressLine1.Trim();
                     tenant.UpdatedAtUtc = DateTime.UtcNow;
@@ -1434,10 +1447,13 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             {
                 var template = await GetSelectableTemplateAsync(request.TemplateId.Value, tenantId);
 
-                template.Status = DomainStatus.Active;
-                template.UpdatedAtUtc = DateTime.UtcNow;
-                template.UpdatedBy = user;
-                await _templateRepository.UpdateAsync(template);
+                if (template.Status != DomainStatus.Active)
+                {
+                    template.Status = DomainStatus.Active;
+                    template.UpdatedAtUtc = DateTime.UtcNow;
+                    template.UpdatedBy = user;
+                    await _templateRepository.UpdateAsync(template);
+                }
 
                 pref.QuotationTemplateId = template.Id;
                 await RecordAuditAsync(tenantId, "Quotation Template Selected", "InvoiceTemplate", template.Id.ToString(), user, $"Selected template '{template.Name}' for future Quotations.", ct);
@@ -1726,50 +1742,22 @@ public class InvoiceTemplateService : IInvoiceTemplateService
                 {
                     var rate = item.TaxRate!.Value;
                     var itemTaxable = Math.Round(Math.Max(0m, item.TotalAmount - item.TaxAmount), 2, MidpointRounding.AwayFromZero);
-                    if (isInterState)
+                    foreach (var (taxName, taxRate, taxAmt) in ParseItemTaxComponents(item.TaxType, rate, item.TaxAmount, isInterState))
                     {
-                        var key = ("IGST", rate);
+                        var key = (taxName, taxRate);
                         groups[key] = groups.TryGetValue(key, out var cur)
-                            ? (cur.Taxable + itemTaxable, cur.Amount + item.TaxAmount)
-                            : (itemTaxable, item.TaxAmount);
-                    }
-                    else
-                    {
-                        var halfRate = rate / 2m;
-                        var cgstAmount = Math.Round(item.TaxAmount / 2m, 2, MidpointRounding.AwayFromZero);
-                        var sgstAmount = item.TaxAmount - cgstAmount;
-                        var cgstKey = ("CGST", halfRate);
-                        var sgstKey = ("SGST", halfRate);
-                        groups[cgstKey] = groups.TryGetValue(cgstKey, out var curC)
-                            ? (curC.Taxable + itemTaxable, curC.Amount + cgstAmount)
-                            : (itemTaxable, cgstAmount);
-                        groups[sgstKey] = groups.TryGetValue(sgstKey, out var curS)
-                            ? (curS.Taxable + itemTaxable, curS.Amount + sgstAmount)
-                            : (itemTaxable, sgstAmount);
+                            ? (cur.Taxable + itemTaxable, cur.Amount + taxAmt)
+                            : (itemTaxable, taxAmt);
                     }
                 }
 
                 var taxDelta = invoice.TaxAmount - itemTaxSum;
                 if (taxDelta != 0m && groups.Count > 0)
                 {
-                    // Reconcile any invoice-level tax delta (e.g. charge taxes or rounding) onto the existing bucket(s).
-                    var firstRate = ratedItems[0].TaxRate!.Value;
-                    if (isInterState)
-                    {
-                        var key = ("IGST", firstRate);
-                        var cur = groups[key];
-                        groups[key] = (cur.Taxable, cur.Amount + taxDelta);
-                    }
-                    else
-                    {
-                        var halfRate = firstRate / 2m;
-                        var cgstDelta = Math.Round(taxDelta / 2m, 2, MidpointRounding.AwayFromZero);
-                        var sgstDelta = taxDelta - cgstDelta;
-                        var curC = groups[("CGST", halfRate)];
-                        var curS = groups[("SGST", halfRate)];
-                        groups[("CGST", halfRate)] = (curC.Taxable, curC.Amount + cgstDelta);
-                        groups[("SGST", halfRate)] = (curS.Taxable, curS.Amount + sgstDelta);
-                    }
+                    // Reconcile any invoice-level tax delta (e.g. charge taxes or rounding) onto the first bucket.
+                    var firstKey = groups.Keys.First();
+                    var cur = groups[firstKey];
+                    groups[firstKey] = (cur.Taxable, cur.Amount + taxDelta);
                 }
 
                 var list = groups.Select(kvp => new TaxBreakdownSnapshotDto
@@ -1877,6 +1865,82 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             ?? all.FirstOrDefault(IsProtectedDefaultTemplate);
     }
 
+    private static List<(string Name, decimal Rate, decimal Amount)> ParseItemTaxComponents(
+        string? taxType,
+        decimal totalRate,
+        decimal taxAmount,
+        bool isInterState)
+    {
+        var result = new List<(string Name, decimal Rate, decimal Amount)>();
+        var raw = (taxType ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(raw) && raw.Contains('+', StringComparison.Ordinal))
+        {
+            var parts = raw.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var parsed = new List<(string Name, decimal? Rate)>();
+            foreach (var part in parts)
+            {
+                var match = Regex.Match(part, @"^([A-Za-z0-9 ]+?)\s+(\d+(?:\.\d+)?)\s*%?$");
+                if (match.Success && decimal.TryParse(match.Groups[2].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var r))
+                {
+                    parsed.Add((match.Groups[1].Value.Trim(), r));
+                }
+                else
+                {
+                    parsed.Add((part, null));
+                }
+            }
+
+            if (parsed.Count > 0 && parsed.All(p => p.Rate.HasValue) && parsed.Sum(p => p.Rate!.Value) > 0m)
+            {
+                var sumRates = parsed.Sum(p => p.Rate!.Value);
+                var remaining = taxAmount;
+                for (var idx = 0; idx < parsed.Count; idx++)
+                {
+                    var share = idx == parsed.Count - 1
+                        ? remaining
+                        : Math.Round(taxAmount * parsed[idx].Rate!.Value / sumRates, 2, MidpointRounding.AwayFromZero);
+                    remaining -= share;
+                    result.Add((parsed[idx].Name, parsed[idx].Rate!.Value, share));
+                }
+                return result;
+            }
+
+            if (parsed.Count > 0)
+            {
+                var remaining = taxAmount;
+                for (var idx = 0; idx < parsed.Count; idx++)
+                {
+                    var share = idx == parsed.Count - 1
+                        ? remaining
+                        : Math.Round(taxAmount / parsed.Count, 2, MidpointRounding.AwayFromZero);
+                    remaining -= share;
+                    result.Add((parsed[idx].Name, 0m, share));
+                }
+                return result;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(raw) && !string.Equals(raw, "GST", StringComparison.OrdinalIgnoreCase))
+        {
+            result.Add((raw, totalRate, taxAmount));
+            return result;
+        }
+
+        if (isInterState)
+        {
+            result.Add(("IGST", totalRate, taxAmount));
+        }
+        else
+        {
+            var halfRate = totalRate / 2m;
+            var cgstAmount = Math.Round(taxAmount / 2m, 2, MidpointRounding.AwayFromZero);
+            result.Add(("CGST", halfRate, cgstAmount));
+            result.Add(("SGST", halfRate, taxAmount - cgstAmount));
+        }
+
+        return result;
+    }
+
     private static InvoiceSnapshotDto BuildQuotationSnapshotDto(Quotation quotation, LayoutConfigDto layout)
     {
         var customer = quotation.Customer;
@@ -1910,14 +1974,27 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             var rated = items.Where(i => i.TaxRatePercent > 0m && i.TaxAmount > 0m).ToList();
             if (rated.Count > 0)
             {
-                foreach (var grp in rated.GroupBy(i => i.TaxRatePercent))
+                var groups = new Dictionary<(string Name, decimal Rate), (decimal Taxable, decimal Amount)>();
+                foreach (var item in rated)
                 {
-                    var groupTax = grp.Sum(x => x.TaxAmount);
-                    var groupTaxable = Math.Round(Math.Max(0m, grp.Sum(x => x.LineTotal - x.TaxAmount)), 2, MidpointRounding.AwayFromZero);
-                    var halfRate = grp.Key / 2m;
-                    var cgst = Math.Round(groupTax / 2m, 2, MidpointRounding.AwayFromZero);
-                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "CGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = cgst });
-                    breakdowns.Add(new TaxBreakdownSnapshotDto { TaxName = "SGST", RatePercent = halfRate, TaxableAmount = groupTaxable, TaxAmount = groupTax - cgst });
+                    var itemTaxable = Math.Round(Math.Max(0m, item.LineTotal - item.TaxAmount), 2, MidpointRounding.AwayFromZero);
+                    foreach (var (taxName, taxRate, taxAmt) in ParseItemTaxComponents(item.TaxType, item.TaxRatePercent, item.TaxAmount, isInterState: false))
+                    {
+                        var key = (taxName, taxRate);
+                        groups[key] = groups.TryGetValue(key, out var cur)
+                            ? (cur.Taxable + itemTaxable, cur.Amount + taxAmt)
+                            : (itemTaxable, taxAmt);
+                    }
+                }
+                foreach (var kv in groups)
+                {
+                    breakdowns.Add(new TaxBreakdownSnapshotDto
+                    {
+                        TaxName = kv.Key.Name,
+                        RatePercent = kv.Key.Rate,
+                        TaxableAmount = kv.Value.Taxable,
+                        TaxAmount = kv.Value.Amount
+                    });
                 }
             }
             else
@@ -1983,7 +2060,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             Style = (ContractStyle)t.Style,
             Status = (ContractStatus)t.Status,
             IsDefault = t.IsDefault,
-            IsProtectedDefault = IsProtectedDefaultTemplate(t),
+            IsProtectedDefault = false,
             CurrentVersionNumber = activeVersion?.VersionNumber ?? t.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault()?.VersionNumber ?? t.CurrentVersionNumber,
             ActiveVersionId = activeVersion?.Id,
             ActiveVersion = activeVersion != null ? MapVersionToDto(activeVersion, true) : null,

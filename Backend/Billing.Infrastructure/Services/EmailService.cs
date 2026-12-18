@@ -1,10 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Billing.Application.Common;
 using Billing.Application.Interfaces;
+using Billing.Contracts.InvoiceTemplate;
 using Billing.Domain.Entities;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -24,6 +27,8 @@ public class EmailService : IEmailService
     private readonly IInvoiceTemplateService? _templateService;
     private readonly ILogger<EmailService> _logger;
     private readonly IConfiguration _configuration;
+    private static readonly Regex BodyOpenTagRegex = new(@"<body[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex LeadingDivOpenTagRegex = new(@"^\s*<div[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public EmailService(
         ITenantEmailSettingRepository settingRepository,
@@ -501,7 +506,8 @@ public class EmailService : IEmailService
 
         if (isHtml)
         {
-            builder.HtmlBody = body;
+            var htmlBody = body;
+            builder.HtmlBody = htmlBody;
         }
         else
         {
@@ -514,5 +520,31 @@ public class EmailService : IEmailService
         }
 
         return builder.ToMessageBody();
+    }
+
+    private static string InjectCompanyDetailsHeader(string htmlBody, string companyName, IReadOnlyList<string> contactParts)
+    {
+        var encodedName = WebUtility.HtmlEncode(companyName.Trim());
+        var encodedDetails = contactParts.Count > 0
+            ? $"<div style=\"margin-top:4px;font-size:12px;color:#6B5B51;line-height:1.45;\">{WebUtility.HtmlEncode(string.Join(" | ", contactParts))}</div>"
+            : string.Empty;
+
+        var companyHeader =
+            $"<div class=\"tenant-company-email-header\" style=\"margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #E7DBCD;\">" +
+            $"<div style=\"font-size:16px;font-weight:700;color:#231914;letter-spacing:0.2px;\">{encodedName}</div>" +
+            $"{encodedDetails}" +
+            "</div>";
+
+        if (BodyOpenTagRegex.IsMatch(htmlBody))
+        {
+            return BodyOpenTagRegex.Replace(htmlBody, m => m.Value + companyHeader, 1);
+        }
+
+        if (LeadingDivOpenTagRegex.IsMatch(htmlBody))
+        {
+            return LeadingDivOpenTagRegex.Replace(htmlBody, m => m.Value + companyHeader, 1);
+        }
+
+        return companyHeader + htmlBody;
     }
 }

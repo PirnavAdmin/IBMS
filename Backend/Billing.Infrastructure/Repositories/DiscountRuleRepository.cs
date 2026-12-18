@@ -16,15 +16,21 @@ public class DiscountRuleRepository : IDiscountRuleRepository
 
     public async Task<DiscountRule?> GetByIdAsync(int id, int tenantId, CancellationToken cancellationToken = default)
     {
-        return await _context.DiscountRules
+        var rule = await _context.DiscountRules
             .FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenantId, cancellationToken);
+        if (rule != null && DeactivateIfExpired(rule, DateTime.UtcNow))
+            await _context.SaveChangesAsync(cancellationToken);
+        return rule;
     }
 
     public async Task<DiscountRule?> GetByCodeAsync(string code, int tenantId, CancellationToken cancellationToken = default)
     {
         var normalized = code.Trim().ToUpperInvariant();
-        return await _context.DiscountRules
+        var rule = await _context.DiscountRules
             .FirstOrDefaultAsync(r => r.Code == normalized && r.TenantId == tenantId, cancellationToken);
+        if (rule != null && DeactivateIfExpired(rule, DateTime.UtcNow))
+            await _context.SaveChangesAsync(cancellationToken);
+        return rule;
     }
 
     public async Task<(List<DiscountRule> Items, int TotalCount)> GetPagedAsync(
@@ -34,6 +40,7 @@ public class DiscountRuleRepository : IDiscountRuleRepository
         bool? activeOnly,
         CancellationToken cancellationToken = default)
     {
+        await DeactivateExpiredRulesAsync(tenantId, cancellationToken);
         var query = _context.DiscountRules
             .Where(r => r.TenantId == tenantId);
 
@@ -52,6 +59,39 @@ public class DiscountRuleRepository : IDiscountRuleRepository
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
+    }
+
+    private async Task DeactivateExpiredRulesAsync(int tenantId, CancellationToken cancellationToken)
+    {
+        var todayUtc = DateTime.UtcNow.Date;
+        var expiredRules = await _context.DiscountRules
+            .Where(r => r.TenantId == tenantId && r.Status == "Active" && r.EndDateUtc.HasValue && r.EndDateUtc.Value < todayUtc)
+            .ToListAsync(cancellationToken);
+        if (expiredRules.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        foreach (var rule in expiredRules)
+            MarkInactive(rule, now);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static bool DeactivateIfExpired(DiscountRule rule, DateTime now)
+    {
+        if (!IsExpired(rule, now.Date)) return false;
+        MarkInactive(rule, now);
+        return true;
+    }
+
+    private static bool IsExpired(DiscountRule rule, DateTime todayUtc) =>
+        string.Equals(rule.Status, "Active", StringComparison.OrdinalIgnoreCase)
+        && rule.EndDateUtc.HasValue
+        && rule.EndDateUtc.Value.Date < todayUtc.Date;
+
+    private static void MarkInactive(DiscountRule rule, DateTime now)
+    {
+        rule.Status = "Inactive";
+        rule.UpdatedAtUtc = now;
+        rule.RowVersion = now;
     }
 
     public async Task<DiscountRule> AddAsync(DiscountRule rule, CancellationToken cancellationToken = default)
