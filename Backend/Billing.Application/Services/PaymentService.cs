@@ -43,6 +43,7 @@ public class PaymentService : IPaymentService
     private readonly INotificationService? _notificationService;
     private readonly IInAppNotificationService? _inAppNotificationService;
     private readonly IPaymentNotificationQueue? _paymentNotificationQueue;
+    private readonly ISubscriptionService? _subscriptionService;
 
     public PaymentService(
         IPaymentRepository paymentRepository,
@@ -54,7 +55,8 @@ public class PaymentService : IPaymentService
         IOutboxService? outboxService = null,
         INotificationService? notificationService = null,
         IInAppNotificationService? inAppNotificationService = null,
-        IPaymentNotificationQueue? paymentNotificationQueue = null)
+        IPaymentNotificationQueue? paymentNotificationQueue = null,
+        ISubscriptionService? subscriptionService = null)
     {
         _paymentRepository = paymentRepository;
         _invoiceRepository = invoiceRepository;
@@ -66,6 +68,7 @@ public class PaymentService : IPaymentService
         _notificationService = notificationService;
         _inAppNotificationService = inAppNotificationService;
         _paymentNotificationQueue = paymentNotificationQueue;
+        _subscriptionService = subscriptionService;
     }
 
     public async Task<PaymentOperationResult<PaymentDetailDto>> CreatePaymentAsync(
@@ -462,6 +465,20 @@ public class PaymentService : IPaymentService
                 }
 
                 await PublishCreatedPaymentInAppNotificationAsync(tenantId, savedPayment, customer);
+
+                if (_subscriptionService != null && (savedPayment.Status == PaymentStatus.Completed || savedPayment.Status == PaymentStatus.Failed))
+                {
+                    foreach (var inv in loadedInvoices.Values)
+                    {
+                        await _subscriptionService.HandleInvoicePaymentOutcomeAsync(
+                            tenantId,
+                            inv.Id,
+                            savedPayment.Id,
+                            isPaidInFull: savedPayment.Status == PaymentStatus.Completed && inv.BalanceAmount <= 0m,
+                            isPaymentFailed: savedPayment.Status == PaymentStatus.Failed,
+                            actor: actor);
+                    }
+                }
 
                 savedPayment.Customer = customer;
                 var detailDto = await BuildPaymentDetailDtoAsync(tenantId, savedPayment);
@@ -1039,6 +1056,22 @@ public class PaymentService : IPaymentService
                     {
                         var notificationEventType = targetStatus == PaymentStatus.Completed ? "PaymentReceived" : "PaymentFailed";
                         await DispatchPaymentNotificationAsync(payment.Id, tenantId, notificationEventType, performedBy);
+                    }
+
+                    if (_subscriptionService != null && (targetStatus == PaymentStatus.Completed || targetStatus == PaymentStatus.Failed))
+                    {
+                        foreach (var alloc in payment.Allocations)
+                        {
+                            var inv = await _invoiceRepository.GetByIdAsync(alloc.InvoiceId, tenantId);
+                            var paidInFull = targetStatus == PaymentStatus.Completed && inv != null && inv.BalanceAmount <= 0m;
+                            await _subscriptionService.HandleInvoicePaymentOutcomeAsync(
+                                tenantId,
+                                alloc.InvoiceId,
+                                payment.Id,
+                                isPaidInFull: paidInFull,
+                                isPaymentFailed: targetStatus == PaymentStatus.Failed,
+                                actor: actor);
+                        }
                     }
 
                     if (targetStatus == PaymentStatus.Completed || targetStatus == PaymentStatus.Failed)

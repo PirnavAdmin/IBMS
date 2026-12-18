@@ -14,6 +14,7 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IOutboxService? _outboxService;
     private readonly INotificationService? _notificationService;
+    private readonly INotificationLogRepository? _notificationLogRepository;
     private readonly ILogger<OverdueInvoiceJobService> _logger;
 
     public OverdueInvoiceJobService(
@@ -22,7 +23,8 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
         IAuditLogRepository auditLogRepository,
         ILogger<OverdueInvoiceJobService> logger,
         IOutboxService? outboxService = null,
-        INotificationService? notificationService = null)
+        INotificationService? notificationService = null,
+        INotificationLogRepository? notificationLogRepository = null)
     {
         _invoiceRepository = invoiceRepository;
         _tenantRepository = tenantRepository;
@@ -30,6 +32,7 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
         _logger = logger;
         _outboxService = outboxService;
         _notificationService = notificationService;
+        _notificationLogRepository = notificationLogRepository;
     }
 
     public async Task<JobExecutionResultDto> ProcessOverdueInvoicesAsync(int? tenantId = null, CancellationToken cancellationToken = default)
@@ -67,11 +70,14 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
                         !string.Equals(i.Status, "Draft", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Paid", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(i.Status, "PartiallyPaid", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Canceled", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Void", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Voided", StringComparison.OrdinalIgnoreCase) &&
                         !string.Equals(i.Status, "Overdue", StringComparison.OrdinalIgnoreCase) &&
+                        i.PaidAmount <= 0m &&
+                        i.CreditedAmount <= 0m &&
                         i.GetEffectiveBalance() > 0
                     ).ToList();
 
@@ -80,12 +86,12 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
                         if (cancellationToken.IsCancellationRequested) break;
 
                         invoice.RecalculateBalanceAndStatus();
-                        if (invoice.BalanceAmount <= 0 || string.Equals(invoice.Status, "Partially Paid", StringComparison.OrdinalIgnoreCase))
+                        if (invoice.BalanceAmount <= 0 ||
+                            !string.Equals(invoice.Status, "Overdue", StringComparison.OrdinalIgnoreCase))
                         {
                             continue;
                         }
 
-                        invoice.Status = "Overdue";
                         invoice.UpdatedAtUtc = DateTime.UtcNow;
 
                         await _invoiceRepository.UpdateAsync(invoice, cancellationToken);
@@ -101,7 +107,30 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
                             Timestamp = DateTime.UtcNow
                         }, cancellationToken);
 
-                        if (_outboxService != null)
+                        var alreadyNotifiedOverdue = false;
+                        if (_notificationLogRepository != null)
+                        {
+                            try
+                            {
+                                var existingLogs = await _notificationLogRepository.QueryLogsAsync(tId, new Billing.Contracts.Notification.NotificationLogQueryParameters
+                                {
+                                    EntityType = "Invoice",
+                                    EntityId = invoice.Id,
+                                    EventType = "InvoiceOverdue",
+                                    Status = "Sent",
+                                    PageSize = 1
+                                });
+
+                                alreadyNotifiedOverdue = existingLogs?.Items != null &&
+                                    existingLogs.Items.Any(l => string.Equals(l.Status, "Sent", StringComparison.OrdinalIgnoreCase));
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Failed to check existing overdue notification logs for invoice {InvoiceId}", invoice.Id);
+                            }
+                        }
+
+                        if (!alreadyNotifiedOverdue && _outboxService != null)
                         {
                             try
                             {
@@ -124,7 +153,7 @@ public class OverdueInvoiceJobService : IOverdueInvoiceJobService
                             }
                         }
 
-                        if (_notificationService != null)
+                        if (!alreadyNotifiedOverdue && _notificationService != null)
                         {
                             try
                             {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
 using Billing.Contracts;
 using Billing.Contracts.BackgroundJobs;
@@ -759,30 +760,13 @@ public class ExportJobService : IExportJobService
     {
         if (string.IsNullOrEmpty(value)) return "";
 
-        // If already formatted as an Excel string formula (e.g., ="23/11/2026"), pass through directly
-        if (value.StartsWith("=\"") && value.EndsWith("\""))
-        {
-            return value;
-        }
-
         // Auto-detect Date/DateTime strings so they never render as '########' in Excel
         if (IsDateOrTimestampString(value, out var formattedDateFormula))
         {
             return formattedDateFormula;
         }
 
-        var sanitized = value;
-        var trimmed = sanitized.TrimStart(' ', '\t', '\r', '\n');
-        var firstChar = sanitized[0];
-        var firstNonWsChar = trimmed.Length > 0 ? trimmed[0] : '\0';
-
-        if (firstChar is '=' or '@' or '\t' or '\r' ||
-            firstNonWsChar is '=' or '@' ||
-            ((firstChar is '+' or '-') && !decimal.TryParse(sanitized, NumberStyles.Any, CultureInfo.InvariantCulture, out _)) ||
-            ((firstNonWsChar is '+' or '-') && !decimal.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out _)))
-        {
-            sanitized = "'" + sanitized;
-        }
+        var sanitized = CsvSanitizer.SanitizeFormula(value);
 
         if (sanitized.Contains(',') || sanitized.Contains('"') || sanitized.Contains('\n') || sanitized.Contains('\r'))
         {

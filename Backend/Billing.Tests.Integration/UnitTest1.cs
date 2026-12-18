@@ -67,14 +67,14 @@ public class UnitTest1
             InvoiceNumber = "INV-0500",
             CustomerId = 10,
             InvoiceDate = DateTime.UtcNow.AddDays(-3),
-            Status = "Issued",
+            Status = "Partially Paid",
             Subtotal = 1800m,
             DiscountAmount = 200m,
             TaxAmount = 324m,
             TotalAmount = 2124m,
-            PaidAmount = 0m,
+            PaidAmount = 1062m,
             CreditedAmount = 0m,
-            BalanceAmount = 2124m,
+            BalanceAmount = 1062m,
             Items = new List<InvoiceItem>
             {
                 new()
@@ -160,7 +160,7 @@ public class UnitTest1
         var issueEnvelope = Assert.IsType<ApiResponse<CreditNoteDetailDto>>(issueOk.Value);
         Assert.Equal("Issued", issueEnvelope.Data!.Status);
         Assert.Equal(1062m, issueEnvelope.Data.RemainingRefundableAmount);
-        Assert.Equal(1062m, issueEnvelope.Data.InvoiceBalanceAmount);
+        Assert.Equal(0m, issueEnvelope.Data.InvoiceBalanceAmount);
         Assert.Equal(1062m, issueEnvelope.Data.InvoiceRemainingCreditableAmount);
 
         // 5. Partial Refund (400) followed by Full Remaining Refund (662)

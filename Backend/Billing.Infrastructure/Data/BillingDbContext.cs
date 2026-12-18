@@ -63,6 +63,11 @@ public class BillingDbContext : DbContext
 
     public DbSet<InvoiceTemplate> InvoiceTemplates { get; set; }
 
+    public DbSet<SoftwareSubscription> SoftwareSubscriptions { get; set; }
+    public DbSet<SubscriptionHistory> SubscriptionHistories { get; set; }
+    public DbSet<SubscriptionReminderSetting> SubscriptionReminderSettings { get; set; }
+    public DbSet<SubscriptionTriggerEvent> SubscriptionTriggerEvents { get; set; }
+
     public DbSet<TemplateVersion> TemplateVersions { get; set; }
 
     public DbSet<InvoiceSnapshot> InvoiceSnapshots { get; set; }
@@ -394,7 +399,8 @@ public class BillingDbContext : DbContext
             entity.HasOne(e => e.Tenant)
                   .WithMany()
                   .HasForeignKey(e => e.TenantId)
-                  .OnDelete(DeleteBehavior.Restrict);
+                  .IsRequired(false)
+                  .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasIndex(e => new { e.TenantId, e.CustomerId })
                   .HasDatabaseName("IX_AuditLogs_TenantId_CustomerId");
@@ -1376,6 +1382,100 @@ public class BillingDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(ci => ci.CustomerId)
                   .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<SoftwareSubscription>(entity =>
+        {
+            entity.ToTable("software_subscriptions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.SubscriptionCode).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.SubscriptionStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.PaymentStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.BillingCycle).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.Notes).HasMaxLength(1000);
+            entity.HasIndex(e => new { e.TenantId, e.SubscriptionCode }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.SubscriptionStatus, e.ExpiryDateUtc });
+            entity.HasIndex(e => new { e.TenantId, e.InvoiceId });
+            entity.HasIndex(e => new { e.TenantId, e.LatestInvoiceId });
+
+            entity.HasOne(e => e.Tenant)
+                  .WithMany()
+                  .HasForeignKey(e => e.TenantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Customer)
+                  .WithMany()
+                  .HasForeignKey(e => e.CustomerId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Product)
+                  .WithMany()
+                  .HasForeignKey(e => e.ProductId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Invoice)
+                  .WithMany()
+                  .HasForeignKey(e => e.InvoiceId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(e => e.LatestInvoice)
+                  .WithMany()
+                  .HasForeignKey(e => e.LatestInvoiceId)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<SubscriptionHistory>(entity =>
+        {
+            entity.ToTable("subscription_histories");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Action).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.PreviousStatus).HasMaxLength(40);
+            entity.Property(e => e.NewStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.Notes).HasMaxLength(1000);
+            entity.Property(e => e.PerformedBy).HasMaxLength(200);
+            entity.HasIndex(e => new { e.TenantId, e.SubscriptionId, e.CreatedAtUtc });
+
+            entity.HasOne(e => e.Subscription)
+                  .WithMany(s => s.History)
+                  .HasForeignKey(e => e.SubscriptionId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SubscriptionReminderSetting>(entity =>
+        {
+            entity.ToTable("subscription_reminder_settings");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ReminderDaysCsv).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.ContactEmail).HasMaxLength(255);
+            entity.Property(e => e.ContactPhone).HasMaxLength(50);
+            entity.Property(e => e.RenewalInstructions).HasMaxLength(2000);
+            entity.Property(e => e.UpdatedBy).HasMaxLength(200);
+            entity.HasIndex(e => e.TenantId).IsUnique();
+        });
+
+        modelBuilder.Entity<SubscriptionTriggerEvent>(entity =>
+        {
+            entity.ToTable("subscription_trigger_events");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EventId).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.EventType).HasMaxLength(80).IsRequired();
+            entity.Property(e => e.SoftwareProductName).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.SubscriptionStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.PaymentStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.DeliveryStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.EmailDeliveryStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.LockedByInstance).HasMaxLength(128);
+            entity.Property(e => e.LastError).HasMaxLength(1000);
+            entity.Property(e => e.PayloadJson).HasColumnType("longtext").IsRequired();
+            entity.HasIndex(e => new { e.TenantId, e.IdempotencyKey }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.SubscriptionId, e.EventDateUtc });
+            entity.HasIndex(e => new { e.DeliveryStatus, e.NextRetryAtUtc, e.LockedUntilUtc });
+
+            entity.HasOne(e => e.Subscription)
+                  .WithMany(s => s.TriggerEvents)
+                  .HasForeignKey(e => e.SubscriptionId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
 

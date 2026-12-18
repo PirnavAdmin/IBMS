@@ -77,6 +77,9 @@ builder.Services.AddScoped<IIntegrationApplicationService, IntegrationApplicatio
 
 // Module 16 Background Job Services
 builder.Services.AddScoped<IOverdueInvoiceJobService, OverdueInvoiceJobService>();
+builder.Services.AddScoped<ISubscriptionTriggerService, SubscriptionTriggerService>();
+builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
+builder.Services.AddScoped<ISubscriptionLifecycleJobService, SubscriptionLifecycleJobService>();
 builder.Services.AddSingleton(PartialPaymentReminderOptions.Create(
     builder.Configuration.GetValue<double?>("PaymentReminders:PartialPaymentIntervalDays"),
     builder.Configuration.GetValue<double?>("PaymentReminders:PartialPaymentIntervalHours"),
@@ -95,6 +98,7 @@ builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 builder.Services.AddScoped<ITenantRepository, TenantRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
+builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IDiscountRuleRepository, DiscountRuleRepository>();

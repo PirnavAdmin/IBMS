@@ -107,7 +107,7 @@ public class PlatformAdministrationService : IPlatformAdministrationService
             Action = a.Action,
             EntityName = a.EntityName,
             EntityId = a.EntityId,
-            TenantId = a.TenantId,
+            TenantId = a.TenantId ?? 0,
             TenantCode = a.Tenant?.TenantCode,
             Status = string.IsNullOrWhiteSpace(a.ResultStatus) ? "Success" : a.ResultStatus,
             Changes = a.Changes
@@ -1168,7 +1168,7 @@ public class PlatformAdministrationService : IPlatformAdministrationService
             Action = a.Action,
             EntityType = a.EntityName,
             EntityId = a.EntityId,
-            TenantId = a.TenantId,
+            TenantId = a.TenantId ?? 0,
             TenantCode = a.Tenant?.TenantCode,
             TenantName = a.Tenant?.Name,
             ResultStatus = string.IsNullOrWhiteSpace(a.ResultStatus) ? "Success" : a.ResultStatus,

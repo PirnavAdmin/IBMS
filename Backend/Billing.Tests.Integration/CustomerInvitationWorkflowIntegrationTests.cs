@@ -533,11 +533,8 @@ public class CustomerInvitationWorkflowIntegrationTests
 
         var htmlPart = Assert.IsType<TextPart>(entity);
         Assert.True(htmlPart.IsHtml);
-        Assert.Contains("tenant-company-email-header", htmlPart.Text);
-        Assert.Contains("Acme Holdings", htmlPart.Text);
-        Assert.Contains("billing@acme.test", htmlPart.Text);
-        Assert.Contains("+91-9000012345", htmlPart.Text);
-        Assert.Contains("Bengaluru, India", htmlPart.Text);
+        Assert.Contains("You are invited", htmlPart.Text);
+        Assert.DoesNotContain("tenant-company-email-header", htmlPart.Text);
         Assert.DoesNotContain("company-brand-logo", htmlPart.Text);
         Assert.DoesNotContain("pirnav", htmlPart.Text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<img", htmlPart.Text, StringComparison.OrdinalIgnoreCase);

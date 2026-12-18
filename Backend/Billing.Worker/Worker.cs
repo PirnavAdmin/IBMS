@@ -11,6 +11,7 @@ public class Worker : BackgroundService
     private DateTime _lastReminderCheckUtc = DateTime.MinValue;
     private DateTime _lastPdfGenerationCheckUtc = DateTime.MinValue;
     private DateTime _lastCleanupCheckUtc = DateTime.MinValue;
+    private DateTime _lastSubscriptionCheckUtc = DateTime.MinValue;
 
     public Worker(IServiceProvider serviceProvider, ILogger<Worker> logger)
     {
@@ -64,6 +65,13 @@ public class Worker : BackgroundService
                 {
                     _lastCleanupCheckUtc = now;
                     await RunJobInIsolatedScopeAsync("OperationalCleanupJob", stoppingToken);
+                }
+
+                // 8. Software subscription lifecycle (every 15 minutes)
+                if (now - _lastSubscriptionCheckUtc > TimeSpan.FromMinutes(15))
+                {
+                    _lastSubscriptionCheckUtc = now;
+                    await RunJobInIsolatedScopeAsync("SubscriptionLifecycleJob", stoppingToken);
                 }
             }
             catch (Exception ex)

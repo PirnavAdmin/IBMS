@@ -4,7 +4,7 @@ public class AuditLog
 {
     public long Id { get; set; }
 
-    public int TenantId { get; set; } = 1;
+    public int? TenantId { get; set; }
     public Tenant? Tenant { get; set; }
 
     public int? CustomerId { get; set; }

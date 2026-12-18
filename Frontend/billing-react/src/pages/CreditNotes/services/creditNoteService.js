@@ -241,12 +241,26 @@ export const creditNoteService = {
         params: { page, pageSize, ...(search ? { searchTerm: search } : {}) },
       }));
 
-      const candidates = invoices.filter((invoice) => !/^(draft|cancelled|canceled|void|voided)$/i.test(invoice.status || ''));
+      const candidates = invoices.filter(
+        (invoice) =>
+          !/^(draft|cancelled|canceled|void|voided)$/i.test(invoice.status || '') &&
+          Number(invoice.paidAmount ?? invoice.PaidAmount ?? 0) > 0,
+      );
       const eligibleInvoices = [];
-      for (let offset = 0; offset < candidates.length; offset += 8) {
-        const batch = candidates.slice(offset, offset + 8);
-        const summaries = await Promise.all(batch.map((invoice) => this.getInvoiceCreditableSummary(invoice.id)));
-        summaries.forEach((summary, index) => {
+      let succeededCount = 0;
+      let lastFailure = null;
+      for (let offset = 0; offset < candidates.length; offset += 4) {
+        const batch = candidates.slice(offset, offset + 4);
+        const settled = await Promise.allSettled(
+          batch.map((invoice) => this.getInvoiceCreditableSummary(invoice.id)),
+        );
+        settled.forEach((outcome, index) => {
+          if (outcome.status !== 'fulfilled') {
+            lastFailure = outcome.reason;
+            return;
+          }
+          succeededCount += 1;
+          const summary = outcome.value;
           if (!summary?.eligible || summary.remainingAmount <= 0 || summary.paid <= 0) return;
           const invoice = batch[index];
           eligibleInvoices.push({
@@ -255,6 +269,9 @@ export const creditNoteService = {
             email: invoice.customer?.email || invoice.customer?.Email || summary.email,
           });
         });
+      }
+      if (candidates.length > 0 && succeededCount === 0 && lastFailure) {
+        throw lastFailure;
       }
       return eligibleInvoices;
     });

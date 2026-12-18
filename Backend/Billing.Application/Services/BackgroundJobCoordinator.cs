@@ -15,6 +15,7 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
     private readonly IWebhookDeliveryJobService _webhookDeliveryJobService;
     private readonly IExportJobService _exportJobService;
     private readonly IOperationalCleanupJobService _cleanupJobService;
+    private readonly ISubscriptionLifecycleJobService? _subscriptionLifecycleJobService;
     private readonly ILogger<BackgroundJobCoordinator> _logger;
 
     private static readonly ConcurrentDictionary<string, BackgroundJobStatusDto> _jobStatuses = new(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +31,8 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
         IWebhookDeliveryJobService webhookDeliveryJobService,
         IExportJobService exportJobService,
         IOperationalCleanupJobService cleanupJobService,
-        ILogger<BackgroundJobCoordinator> logger)
+        ILogger<BackgroundJobCoordinator> logger,
+        ISubscriptionLifecycleJobService? subscriptionLifecycleJobService = null)
     {
         _overdueInvoiceJobService = overdueInvoiceJobService;
         _reminderJobService = reminderJobService;
@@ -40,6 +42,7 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
         _exportJobService = exportJobService;
         _cleanupJobService = cleanupJobService;
         _logger = logger;
+        _subscriptionLifecycleJobService = subscriptionLifecycleJobService;
 
         InitializeJobDefinitions();
     }
@@ -54,7 +57,8 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
             ("EmailNotificationJob", "Processes queued and failed email notifications with exponential retry backoff."),
             ("WebhookDeliveryJob", "Dispatches outbox event messages and processes failed webhook delivery retries."),
             ("ExportJob", "Generates asynchronous CSV/JSON export files for large datasets (invoices, payments, etc.)."),
-            ("OperationalCleanupJob", "Purges expired user sessions, old outbox events, webhook deliveries, and temporary files.")
+            ("OperationalCleanupJob", "Purges expired user sessions, old outbox events, webhook deliveries, and temporary files."),
+            ("SubscriptionLifecycleJob", "Processes software subscription expiry reminders, UTC expiry transitions, and trigger retries.")
         };
 
         foreach (var def in definitions)
@@ -92,7 +96,8 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
             "overdueinvoicejob" or "overdue" or
             "reminderjob" or "reminder" or "reminders" or
             "pdfgenerationjob" or "pdf" or "pdfgeneration" or
-            "emailnotificationjob" or "email" or "notifications";
+            "emailnotificationjob" or "email" or "notifications" or
+            "subscriptionlifecyclejob" or "subscription" or "subscriptions";
 
     private static TimeSpan GetJobInterval(string jobName)
     {
@@ -102,6 +107,7 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
             "reminderjob" or "reminder" or "reminders" => TimeSpan.FromMinutes(5),
             "pdfgenerationjob" or "pdf" or "pdfgeneration" => TimeSpan.FromMinutes(5),
             "operationalcleanupjob" or "cleanup" => TimeSpan.FromHours(6),
+            "subscriptionlifecyclejob" or "subscription" or "subscriptions" => TimeSpan.FromMinutes(15),
             _ => TimeSpan.FromSeconds(5)
         };
     }
@@ -231,6 +237,19 @@ public class BackgroundJobCoordinator : IBackgroundJobCoordinator
                         Message = cleanup.Message,
                         ExecutedAtUtc = cleanup.ExecutedAtUtc
                     };
+                    break;
+
+                case "subscriptionlifecyclejob":
+                case "subscription":
+                case "subscriptions":
+                    result = _subscriptionLifecycleJobService != null
+                        ? await _subscriptionLifecycleJobService.ProcessSubscriptionLifecycleAsync(tenantId, cancellationToken)
+                        : new JobExecutionResultDto
+                        {
+                            JobName = "SubscriptionLifecycleJob",
+                            Success = false,
+                            Message = "SubscriptionLifecycleJobService is not registered."
+                        };
                     break;
 
                 default:

@@ -248,6 +248,164 @@ public class BackgroundAndExportJobBugFixTests
     }
 
     [Fact]
+    public async Task OverdueInvoiceJob_DoesNotFlipInvoiceWithPartialPaymentEvenIfStatusIsIssuedOrPartiallyPaidVariant()
+    {
+        var invoiceRepo = new Mock<IInvoiceRepository>();
+        var tenantRepo = new Mock<ITenantRepository>();
+        var auditRepo = new Mock<IAuditLogRepository>();
+        var outbox = new Mock<IOutboxService>();
+        var notification = new Mock<INotificationService>();
+        var logger = new Mock<ILogger<OverdueInvoiceJobService>>();
+
+        var issuedWithPartialPayment = new Invoice
+        {
+            Id = 101,
+            TenantId = TenantId,
+            InvoiceNumber = "INV-PART-101",
+            Status = "Issued",
+            TotalAmount = 500m,
+            PaidAmount = 100m,
+            BalanceAmount = 400m,
+            DueDate = DateTime.UtcNow.AddDays(-5)
+        };
+
+        var noSpacePartiallyPaid = new Invoice
+        {
+            Id = 102,
+            TenantId = TenantId,
+            InvoiceNumber = "INV-PART-102",
+            Status = "PartiallyPaid",
+            TotalAmount = 500m,
+            CreditedAmount = 150m,
+            BalanceAmount = 350m,
+            DueDate = DateTime.UtcNow.AddDays(-5)
+        };
+
+        invoiceRepo.Setup(r => r.GetAllAsync(TenantId))
+            .ReturnsAsync(new List<Invoice> { issuedWithPartialPayment, noSpacePartiallyPaid });
+
+        var job = new OverdueInvoiceJobService(
+            invoiceRepo.Object,
+            tenantRepo.Object,
+            auditRepo.Object,
+            logger.Object,
+            outbox.Object,
+            notification.Object);
+
+        var result = await job.ProcessOverdueInvoicesAsync(TenantId);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.ProcessedCount);
+        invoiceRepo.Verify(r => r.UpdateAsync(It.IsAny<Invoice>(), It.IsAny<CancellationToken>()), Times.Never);
+        outbox.Verify(o => o.PublishEventAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<object>()), Times.Never);
+        notification.Verify(n => n.SendInvoiceNotificationAsync(
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string?>(),
+            It.IsAny<byte[]?>(), It.IsAny<string?>()), Times.Never);
+        notification.Verify(n => n.SendInvoiceNotificationAsync(
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string?>(),
+            It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OverdueInvoiceJob_DoesNotSendDuplicateOverdueNotification_WhenAlreadyLoggedAsSent()
+    {
+        var invoiceRepo = new Mock<IInvoiceRepository>();
+        var tenantRepo = new Mock<ITenantRepository>();
+        var auditRepo = new Mock<IAuditLogRepository>();
+        var outbox = new Mock<IOutboxService>();
+        var notification = new Mock<INotificationService>();
+        var notificationLogRepo = new Mock<INotificationLogRepository>();
+        var logger = new Mock<ILogger<OverdueInvoiceJobService>>();
+
+        var overdueCandidate = new Invoice
+        {
+            Id = 103,
+            TenantId = TenantId,
+            InvoiceNumber = "INV-OVD-103",
+            Status = "Issued",
+            TotalAmount = 500m,
+            PaidAmount = 0m,
+            CreditedAmount = 0m,
+            BalanceAmount = 500m,
+            DueDate = DateTime.UtcNow.AddDays(-5)
+        };
+
+        invoiceRepo.Setup(r => r.GetAllAsync(TenantId))
+            .ReturnsAsync(new List<Invoice> { overdueCandidate });
+
+        notificationLogRepo.Setup(r => r.QueryLogsAsync(TenantId, It.Is<NotificationLogQueryParameters>(q =>
+                q.EntityType == "Invoice" &&
+                q.EntityId == 103 &&
+                q.EventType == "InvoiceOverdue" &&
+                q.Status == "Sent")))
+            .ReturnsAsync(new PagedResult<NotificationLog>
+            {
+                Items = new List<NotificationLog>
+                {
+                    new() { Id = 1, TenantId = TenantId, EntityType = "Invoice", EntityId = 103, EventType = "InvoiceOverdue", Status = "Sent" }
+                },
+                TotalCount = 1,
+                PageNumber = 1,
+                PageSize = 1
+            });
+
+        var job = new OverdueInvoiceJobService(
+            invoiceRepo.Object,
+            tenantRepo.Object,
+            auditRepo.Object,
+            logger.Object,
+            outbox.Object,
+            notification.Object,
+            notificationLogRepo.Object);
+
+        var result = await job.ProcessOverdueInvoicesAsync(TenantId);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.ProcessedCount);
+        Assert.Equal("Overdue", overdueCandidate.Status);
+        invoiceRepo.Verify(r => r.UpdateAsync(overdueCandidate, It.IsAny<CancellationToken>()), Times.Once);
+        outbox.Verify(o => o.PublishEventAsync(It.IsAny<int>(), "invoice.overdue", It.IsAny<object>()), Times.Never);
+        notification.Verify(n => n.SendInvoiceNotificationAsync(
+            It.IsAny<int>(), It.IsAny<int>(), "InvoiceOverdue", It.IsAny<string?>(),
+            It.IsAny<byte[]?>(), It.IsAny<string?>()), Times.Never);
+        notification.Verify(n => n.SendInvoiceNotificationAsync(
+            It.IsAny<int>(), It.IsAny<int>(), "InvoiceOverdue", It.IsAny<string?>(),
+            It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OperationalCleanupJob_LogsSystemAuditWithNullTenantId_WithoutPollutingTenantOne()
+    {
+        var cleanupRepo = new Mock<IOperationalCleanupRepository>();
+        var exportRepo = new Mock<IExportJobRepository>();
+        var storage = new Mock<IDocumentStorageService>();
+        var auditRepo = new Mock<IAuditLogRepository>();
+        var logger = new Mock<ILogger<OperationalCleanupJobService>>();
+
+        exportRepo.Setup(r => r.GetOldCompletedJobsAsync(It.IsAny<DateTime>(), 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ExportJob>());
+
+        AuditLog? capturedLog = null;
+        auditRepo.Setup(a => a.AddAsync(It.IsAny<AuditLog>(), It.IsAny<CancellationToken>()))
+            .Callback<AuditLog, CancellationToken>((log, _) => capturedLog = log)
+            .Returns(Task.CompletedTask);
+
+        var job = new OperationalCleanupJobService(
+            cleanupRepo.Object,
+            exportRepo.Object,
+            storage.Object,
+            auditRepo.Object,
+            logger.Object);
+
+        var result = await job.RunOperationalCleanupAsync();
+
+        Assert.True(result.Success);
+        Assert.NotNull(capturedLog);
+        Assert.Equal("Operational Cleanup", capturedLog!.Action);
+        Assert.Null(capturedLog.TenantId);
+    }
+
+    [Fact]
     public async Task ExportJobService_AppliesFilters_AndSanitizesCsvFormulas()
     {
         var exportRepo = new Mock<IExportJobRepository>();
@@ -396,5 +554,76 @@ public class BackgroundAndExportJobBugFixTests
         Assert.Equal("Failed", queuedLog.Status);
         Assert.Equal(1, queuedLog.RetryCount);
         Assert.NotNull(queuedLog.NextRetryAtUtc);
+    }
+
+    [Theory]
+    [InlineData("=1+1", "'=1+1")]
+    [InlineData("=\"cmd|'/C calc'!A0\"", "'=\"cmd|'/C calc'!A0\"")]
+    [InlineData("+cmd|'/C calc'!A0", "'+cmd|'/C calc'!A0")]
+    [InlineData("-cmd|'/C calc'!A0", "'-cmd|'/C calc'!A0")]
+    [InlineData("@SUM(1,2)", "'@SUM(1,2)")]
+    [InlineData(" =HYPERLINK(\"http://evil.test\",\"Click\")", "' =HYPERLINK(\"http://evil.test\",\"Click\")")]
+    [InlineData("\t=1+1", "'\t=1+1")]
+    [InlineData("-123.45", "-123.45")]
+    [InlineData("Acme Corp", "Acme Corp")]
+    public void CsvSanitizer_SanitizesFormulaInjectionPayloads_IncludingQuotedEqualsBypass(string input, string expected)
+    {
+        var actual = Billing.Application.Common.CsvSanitizer.SanitizeFormula(input);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task ExportJobService_SanitizesQuotedEqualsFormulaBypass_InInvoiceCustomerName()
+    {
+        var exportRepo = new Mock<IExportJobRepository>();
+        var invoiceRepo = new Mock<IInvoiceRepository>();
+        var storage = new Mock<IDocumentStorageService>();
+        var logger = new Mock<ILogger<ExportJobService>>();
+
+        var job = new ExportJob
+        {
+            Id = 88,
+            TenantId = TenantId,
+            JobType = "Invoice",
+            ExportFormat = "CSV",
+            Status = "Pending"
+        };
+
+        exportRepo.Setup(r => r.GetPendingJobsAsync(10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ExportJob> { job });
+
+        invoiceRepo.Setup(r => r.GetAllAsync(TenantId))
+            .ReturnsAsync(new List<Invoice>
+            {
+                new()
+                {
+                    Id = 501,
+                    TenantId = TenantId,
+                    InvoiceNumber = "INV-SEC-501",
+                    InvoiceDate = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+                    Status = "Issued",
+                    Customer = new Customer { Name = "=\"cmd|'/C calc'!A0\"", Email = "@evil.test" }
+                }
+            });
+
+        byte[]? capturedBytes = null;
+        storage.Setup(s => s.SaveDocumentAsync(It.IsAny<byte[]>(), It.IsAny<string>(), "text/csv", TenantId, It.IsAny<CancellationToken>()))
+            .Callback<byte[], string, string, int, CancellationToken>((bytes, _, _, _, _) => capturedBytes = bytes)
+            .ReturnsAsync("exports/sec.csv");
+
+        var service = new ExportJobService(
+            exportRepo.Object,
+            invoiceRepo.Object,
+            Mock.Of<IPaymentRepository>(),
+            Mock.Of<ICustomerRepository>(),
+            Mock.Of<IAuditLogRepository>(),
+            storage.Object,
+            logger.Object);
+        await service.ProcessPendingExportJobsAsync();
+
+        Assert.NotNull(capturedBytes);
+        var csv = Encoding.UTF8.GetString(capturedBytes!);
+        Assert.Contains("\"'=\"\"cmd|'/C calc'!A0\"\"\"", csv);
+        Assert.Contains("'@evil.test", csv);
     }
 }

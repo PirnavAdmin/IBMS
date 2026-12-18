@@ -108,7 +108,10 @@ public class InvoicesController : ControllerBase
         sb.AppendLine("InvoiceNumber,Date,DueDate,Customer,Status,Currency,Subtotal,DiscountAmount,TaxAmount,ChargesAmount,TotalAmount,PaidAmount,BalanceAmount");
         foreach (var inv in paged.Items)
         {
-            var custName = inv.Customer?.Name?.Replace("\"", "\"\"") ?? "";
+            var invNumber = Billing.Application.Common.CsvSanitizer.EscapeQuotedContent(inv.InvoiceNumber);
+            var custName = Billing.Application.Common.CsvSanitizer.EscapeQuotedContent(inv.Customer?.Name);
+            var status = Billing.Application.Common.CsvSanitizer.EscapeQuotedContent(inv.Status);
+            var currency = Billing.Application.Common.CsvSanitizer.EscapeQuotedContent(inv.Currency);
             var dateStr = inv.InvoiceDate.ToString(pattern, System.Globalization.CultureInfo.InvariantCulture);
             var dueDateStr = inv.DueDate.HasValue
                 ? inv.DueDate.Value.ToString(pattern, System.Globalization.CultureInfo.InvariantCulture)
@@ -117,7 +120,7 @@ public class InvoicesController : ControllerBase
             var formattedDate = $"=\"{dateStr}\"";
             var formattedDueDate = string.IsNullOrEmpty(dueDateStr) ? "\"\"" : $"=\"{dueDateStr}\"";
 
-            sb.AppendLine($"\"{inv.InvoiceNumber}\",{formattedDate},{formattedDueDate},\"{custName}\",\"{inv.Status}\",\"{inv.Currency}\",{inv.Subtotal},{inv.DiscountAmount},{inv.TaxAmount},{inv.ChargesAmount},{inv.TotalAmount},{inv.PaidAmount},{inv.BalanceAmount}");
+            sb.AppendLine($"\"{invNumber}\",{formattedDate},{formattedDueDate},\"{custName}\",\"{status}\",\"{currency}\",{inv.Subtotal},{inv.DiscountAmount},{inv.TaxAmount},{inv.ChargesAmount},{inv.TotalAmount},{inv.PaidAmount},{inv.BalanceAmount}");
         }
 
         var csvBytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());

@@ -29,6 +29,7 @@ const ForgotPassword = lazyPage(() => import('../pages/ForgotPassword/ForgotPass
 const VerifyOtp = lazyPage(() => import('../pages/VerifyOtp/VerifyOtp'), 'VerifyOtp');
 const ResetPassword = lazyPage(() => import('../pages/ResetPassword/ResetPassword'), 'ResetPassword');
 const Dashboard = lazyPage(() => import('../pages/Dashboard/Dashboard'), 'Dashboard');
+const SubscriptionsPage = lazyPage(() => import('../pages/Subscriptions/SubscriptionsPage'), 'SubscriptionsPage');
 const ModulePlaceholder = lazyPage(() => import('../pages/ModulePlaceholder/ModulePlaceholder'), 'ModulePlaceholder');
 const AuditActivity = lazyPage(() => import('../pages/AuditActivity/AuditActivity'), 'AuditActivity');
 const SettingsWorkspace = lazyPage(() => import('../pages/Settings/SettingsWorkspace'), 'SettingsWorkspace');
@@ -125,6 +126,9 @@ export const AppRoutes = () => (
 
       {/* Quotation Management */}
       <Route path="/quotations" element={<PermissionRoute permission="quotations.view"><QuotationManagement /></PermissionRoute>} />
+
+      {/* Software Subscriptions */}
+      <Route path="/subscriptions" element={<PermissionRoute permission="invoices.view" denyCustomer><SubscriptionsPage /></PermissionRoute>} />
 
       {/* Payments */}
       <Route path="/payments" element={<PermissionRoute permission="payments.view"><Payments /></PermissionRoute>} />

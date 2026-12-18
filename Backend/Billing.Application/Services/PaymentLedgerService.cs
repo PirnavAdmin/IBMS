@@ -192,8 +192,7 @@ public class PaymentLedgerService : IPaymentLedgerService
 
     private static string EscapeCsv(string? value)
     {
-        if (string.IsNullOrEmpty(value)) return string.Empty;
-        return value.Replace("\"", "\"\"");
+        return Billing.Application.Common.CsvSanitizer.EscapeQuotedContent(value);
     }
 
     private static List<string> ParseCsvLine(string line)
