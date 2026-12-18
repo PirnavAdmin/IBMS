@@ -946,6 +946,11 @@ public class BillingDbContext : DbContext
         {
             entity.HasKey(c => c.Id);
             entity.Property(c => c.CreditNoteNumber).HasMaxLength(64).IsRequired();
+            entity.Property(c => c.IsCustomerRequest).HasDefaultValue(false);
+            entity.Property(c => c.CustomerRequestIdempotencyKey).HasMaxLength(128);
+            entity.Property(c => c.ApprovalRemarks).HasMaxLength(1000);
+            entity.Property(c => c.CustomerAdditionalComments).HasMaxLength(1000);
+            entity.Property(c => c.RejectionAdditionalRemarks).HasMaxLength(500);
             entity.Property(c => c.Type).HasMaxLength(32).HasDefaultValue("Full").IsRequired();
             entity.Property(c => c.Status).HasMaxLength(32).HasDefaultValue("Draft").IsRequired();
             entity.Property(c => c.Reason).HasMaxLength(250).IsRequired();
@@ -992,6 +997,7 @@ public class BillingDbContext : DbContext
             entity.HasIndex(c => new { c.TenantId, c.CreditNoteNumber }).IsUnique();
             entity.HasIndex(c => new { c.TenantId, c.InvoiceId });
             entity.HasIndex(c => new { c.TenantId, c.CustomerId });
+            entity.HasIndex(c => new { c.TenantId, c.CustomerId, c.InvoiceId, c.CustomerRequestIdempotencyKey }).IsUnique();
             entity.HasIndex(c => new { c.TenantId, c.Status });
             entity.HasIndex(c => new { c.TenantId, c.CreditDate });
         });

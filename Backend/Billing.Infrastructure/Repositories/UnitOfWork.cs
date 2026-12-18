@@ -1,5 +1,6 @@
 using Billing.Application.Interfaces;
 using Billing.Infrastructure.Data;
+using System.Data;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Billing.Infrastructure.Repositories;
@@ -21,6 +22,15 @@ public class UnitOfWork : IUnitOfWork, IAsyncDisposable
             throw new InvalidOperationException("A transaction is already in progress.");
         }
         _transaction = await _dbContext.Database.BeginTransactionAsync();
+    }
+
+    public async Task BeginTransactionAsync(IsolationLevel isolationLevel)
+    {
+        if (_transaction != null)
+        {
+            throw new InvalidOperationException("A transaction is already in progress.");
+        }
+        _transaction = await _dbContext.Database.BeginTransactionAsync(isolationLevel);
     }
 
     public async Task CommitTransactionAsync()

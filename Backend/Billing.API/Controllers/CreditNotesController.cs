@@ -119,6 +119,16 @@ public class CreditNotesController : ControllerBase
         return -1;
     }
 
+    private bool HasTenantCreditNoteAccess()
+    {
+        var roles = GetUserRoles();
+        if (roles.Count == 0 || roles.All(r => string.Equals(r, "Customer", StringComparison.OrdinalIgnoreCase))) return false;
+        var allowedRoles = new[] { "SuperAdmin", "TenantAdmin", "Admin", "BillingManager", "Finance", "FinanceAdmin", "Accountant", "Staff", "BillingStaff", "User" };
+        var allowedPermissions = new[] { "all", "billing.admin", "creditnote.view", "creditnotes.view", "creditnote.manage", "creditnotes.manage", "creditnote.approve", "creditnotes.approve" };
+        return roles.Any(role => allowedRoles.Contains(role, StringComparer.OrdinalIgnoreCase))
+            || GetUserPermissions().Any(permission => allowedPermissions.Contains(permission, StringComparer.OrdinalIgnoreCase));
+    }
+
     [HttpPost]
     public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> CreateCreditNote([FromBody] CreateCreditNoteRequest request)
     {
@@ -384,4 +394,131 @@ public class CreditNotesController : ControllerBase
 
         return Ok(result);
     }
+
+    [HttpPost("customer-requests")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> CreateCustomerRequest([FromBody] CreateCustomerCreditNoteRequest request, CancellationToken cancellationToken)
+    {
+        if (request == null) return BadRequest(ApiResponse<CreditNoteDetailDto>.Fail("Request payload is required."));
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var customerId = GetRestrictedCustomerId();
+        if (!customerId.HasValue || customerId.Value <= 0) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey) && Request.Headers.TryGetValue("Idempotency-Key", out var key))
+            request.IdempotencyKey = key.ToString().Trim();
+        var result = await _creditNoteService.CreateCustomerCreditNoteRequestAsync(
+            tenantId.Value, request, customerId.Value, GetUserDisplayName(), GetUserRoles(), GetUserPermissions(), cancellationToken);
+        if (!result.Success) return BadRequest(result);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
+    [HttpGet("customer-requests/my")]
+    public async Task<ActionResult<ApiResponse<PagedResult<CreditNoteListItemDto>>>> GetMyCustomerRequests([FromQuery] CustomerCreditNoteRequestQuery query, CancellationToken cancellationToken)
+    {
+        var tenantId = GetTenantId();
+        var customerId = GetRestrictedCustomerId();
+        if (!tenantId.HasValue || !customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var filter = MapRequestQuery(query);
+        filter.CustomerId = customerId.Value;
+        filter.IsCustomerRequest = true;
+        var result = await _creditNoteService.GetPagedCreditNotesAsync(tenantId.Value, filter, GetUserRoles(), customerId.Value, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("customer-requests/my/{id:int}")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> GetMyCustomerRequest(int id, CancellationToken cancellationToken)
+    {
+        var tenantId = GetTenantId();
+        var customerId = GetRestrictedCustomerId();
+        if (!tenantId.HasValue || !customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var result = await _creditNoteService.GetCustomerCreditNoteRequestAsync(tenantId.Value, id, GetUserRoles(), customerId.Value, cancellationToken);
+        if (!result.Success) return NotFound(result);
+        return Ok(result);
+    }
+
+    [HttpPost("customer-requests/my/{id:int}/cancel")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> CancelMyCustomerRequest(int id, [FromBody] CustomerCreditNoteRequestCancelRequest request, CancellationToken cancellationToken)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length < 3)
+            return BadRequest(ApiResponse<CreditNoteDetailDto>.Fail("Cancellation reason must contain at least 3 characters."));
+        var tenantId = GetTenantId();
+        var customerId = GetRestrictedCustomerId();
+        if (!tenantId.HasValue || !customerId.HasValue || customerId.Value <= 0) return Forbid();
+        var result = await _creditNoteService.CancelCreditNoteAsync(tenantId.Value, id,
+            new CancelCreditNoteRequest { Reason = request.Reason.Trim() }, GetUserDisplayName(), GetUserRoles(), GetUserPermissions(),
+            cancellationToken, customerId.Value, customerRequestOnly: true);
+        if (!result.Success) return BadRequest(result);
+        return Ok(result);
+    }
+
+    [HttpGet("customer-requests/summary")]
+    public async Task<ActionResult<ApiResponse<CustomerCreditNoteRequestSummaryDto>>> GetCustomerRequestSummary(CancellationToken cancellationToken)
+    {
+        if (!HasTenantCreditNoteAccess()) return Forbid();
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        return Ok(await _creditNoteService.GetCustomerCreditNoteRequestSummaryAsync(tenantId.Value, cancellationToken: cancellationToken));
+    }
+
+    [HttpGet("customer-requests")]
+    public async Task<ActionResult<ApiResponse<PagedResult<CreditNoteListItemDto>>>> GetTenantCustomerRequests([FromQuery] CustomerCreditNoteRequestQuery query, CancellationToken cancellationToken)
+    {
+        if (!HasTenantCreditNoteAccess()) return Forbid();
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var filter = MapRequestQuery(query);
+        filter.IsCustomerRequest = true;
+        return Ok(await _creditNoteService.GetPagedCreditNotesAsync(tenantId.Value, filter, GetUserRoles(), cancellationToken: cancellationToken));
+    }
+
+    [HttpGet("customer-requests/{id:int}")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> GetTenantCustomerRequest(int id, CancellationToken cancellationToken)
+    {
+        if (!HasTenantCreditNoteAccess()) return Forbid();
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var result = await _creditNoteService.GetCustomerCreditNoteRequestAsync(tenantId.Value, id, GetUserRoles(), cancellationToken: cancellationToken);
+        if (!result.Success) return NotFound(result);
+        return Ok(result);
+    }
+
+    [HttpPost("customer-requests/{id:int}/approve")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> ApproveCustomerRequest(int id, [FromBody] CustomerCreditNoteRequestApprovalRequest? request, CancellationToken cancellationToken)
+    {
+        if (!HasTenantCreditNoteAccess()) return Forbid();
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var result = await _creditNoteService.ApproveCreditNoteAsync(tenantId.Value, id, GetUserDisplayName(), GetUserRoles(), GetUserPermissions(), cancellationToken, request?.ApprovalRemarks, customerRequestOnly: true);
+        if (!result.Success) return BadRequest(result);
+        return Ok(result);
+    }
+
+    [HttpPost("customer-requests/{id:int}/reject")]
+    public async Task<ActionResult<ApiResponse<CreditNoteDetailDto>>> RejectCustomerRequest(int id, [FromBody] CustomerCreditNoteRequestRejectionRequest request, CancellationToken cancellationToken)
+    {
+        var reason = request?.RejectionReason?.Trim();
+        if (!HasTenantCreditNoteAccess()) return Forbid();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length < 5 || reason.Length > 500 || !reason.Any(char.IsLetterOrDigit))
+            return BadRequest(ApiResponse<CreditNoteDetailDto>.Fail("Rejection reason is required and must contain at least 5 meaningful characters."));
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+        var result = await _creditNoteService.RejectCreditNoteAsync(tenantId.Value, id,
+            new RejectCreditNoteRequest { Reason = reason, AdditionalRemarks = request?.AdditionalRemarks },
+            GetUserDisplayName(), GetUserRoles(), GetUserPermissions(), cancellationToken, customerRequestOnly: true);
+        if (!result.Success) return BadRequest(result);
+        return Ok(result);
+    }
+
+    private static CreditNoteFilterRequest MapRequestQuery(CustomerCreditNoteRequestQuery query) => new()
+    {
+        Page = Math.Max(1, query.PageNumber),
+        PageSize = Math.Clamp(query.PageSize, 1, 100),
+        Search = query.Search,
+        Status = query.Status,
+        CustomerId = query.CustomerId,
+        InvoiceNumber = query.InvoiceNumber,
+        FromDate = query.StartDate,
+        ToDate = query.EndDate,
+        SortBy = query.SortBy,
+        SortDescending = !string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase)
+    };
 }

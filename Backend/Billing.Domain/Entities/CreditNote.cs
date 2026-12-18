@@ -11,6 +11,19 @@ public class CreditNote
 
     public string CreditNoteNumber { get; set; } = string.Empty;
 
+    /// <summary>True when this credit note was submitted by a customer for tenant review.</summary>
+    public bool IsCustomerRequest { get; set; }
+    public string? CustomerRequestIdempotencyKey { get; set; }
+
+    /// <summary>Tenant remarks recorded when approving a customer request.</summary>
+    public string? ApprovalRemarks { get; set; }
+
+    /// <summary>Optional customer comments kept separately from the mandatory explanation.</summary>
+    public string? CustomerAdditionalComments { get; set; }
+
+    /// <summary>Optional tenant remarks accompanying a customer-request rejection.</summary>
+    public string? RejectionAdditionalRemarks { get; set; }
+
     public int InvoiceId { get; set; }
     public Invoice? Invoice { get; set; }
 

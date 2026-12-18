@@ -251,6 +251,27 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("ApprovalRemarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("CustomerAdditionalComments")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("CustomerRequestIdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("RejectionAdditionalRemarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<bool>("IsCustomerRequest")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
@@ -341,6 +362,9 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId", "CustomerId");
+
+                    b.HasIndex("TenantId", "CustomerId", "InvoiceId", "CustomerRequestIdempotencyKey")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "InvoiceId");
 

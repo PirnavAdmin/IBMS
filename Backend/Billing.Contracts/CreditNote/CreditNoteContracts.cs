@@ -85,6 +85,9 @@ public class RejectCreditNoteRequest
     [Required(ErrorMessage = "Rejection reason is required.")]
     [StringLength(500, MinimumLength = 3, ErrorMessage = "Rejection reason must be between 3 and 500 characters.")]
     public string Reason { get; set; } = string.Empty;
+
+    [StringLength(500)]
+    public string? AdditionalRemarks { get; set; }
 }
 
 public class CancelCreditNoteRequest
@@ -124,12 +127,109 @@ public class CreditNoteFilterRequest
     public string? Type { get; set; }
     public int? CustomerId { get; set; }
     public int? InvoiceId { get; set; }
+    public string? InvoiceNumber { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
+    public bool? IsCustomerRequest { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 10;
     public string? SortBy { get; set; } = "CreditDate";
     public bool SortDescending { get; set; } = true;
+}
+
+public class CreateCustomerCreditNoteRequest
+{
+    [Required]
+    [Range(1, int.MaxValue)]
+    public int InvoiceId { get; set; }
+
+    [Required]
+    [RegularExpression("^(Full|Partial)$", ErrorMessage = "Credit type must be Full or Partial.")]
+    public string CreditType { get; set; } = "Partial";
+
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string ReasonCategory { get; set; } = string.Empty;
+
+    [Required]
+    [StringLength(1000, MinimumLength = 1)]
+    public string DetailedExplanation { get; set; } = string.Empty;
+
+    [StringLength(1000)]
+    public string? AdditionalComments { get; set; }
+
+    [StringLength(128)]
+    public string? IdempotencyKey { get; set; }
+
+    public List<CustomerCreditNoteRequestItem> Items { get; set; } = new();
+}
+
+public class CustomerCreditNoteRequestItem
+{
+    [Required]
+    [Range(1, int.MaxValue)]
+    public int InvoiceItemId { get; set; }
+
+    [Range(typeof(decimal), "0.0001", "1000000")]
+    public decimal RequestedQuantity { get; set; }
+}
+
+public class CustomerCreditNoteRequestQuery
+{
+    [Range(1, int.MaxValue)]
+    public int PageNumber { get; set; } = 1;
+
+    [Range(1, 100)]
+    public int PageSize { get; set; } = 10;
+
+    public string? Search { get; set; }
+    public string? Status { get; set; }
+    public int? CustomerId { get; set; }
+    public string? InvoiceNumber { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public string? SortBy { get; set; } = "CreatedAt";
+    public string? SortOrder { get; set; } = "desc";
+}
+
+public class CustomerCreditNoteRequestCancelRequest
+{
+    [Required]
+    [StringLength(500, MinimumLength = 3)]
+    public string Reason { get; set; } = string.Empty;
+}
+
+public class CustomerCreditNoteRequestApprovalRequest
+{
+    [StringLength(1000)]
+    public string? ApprovalRemarks { get; set; }
+}
+
+public class CustomerCreditNoteRequestRejectionRequest
+{
+    [Required]
+    [StringLength(500, MinimumLength = 5)]
+    public string RejectionReason { get; set; } = string.Empty;
+
+    [StringLength(500)]
+    public string? AdditionalRemarks { get; set; }
+}
+
+public class CustomerCreditNoteRequestSummaryDto
+{
+    public int TotalRequests { get; set; }
+    public int PendingApproval { get; set; }
+    public int Approved { get; set; }
+    public int Rejected { get; set; }
+    public decimal TotalRequestedAmount { get; set; }
+}
+
+public class CustomerCreditNoteRequestTimelineItemDto
+{
+    public string Status { get; set; } = string.Empty;
+    public DateTime TimestampUtc { get; set; }
+    public string? Actor { get; set; }
+    public string? Remarks { get; set; }
 }
 
 public class CreditNoteListItemDto
@@ -156,6 +256,11 @@ public class CreditNoteListItemDto
     public string Reason { get; set; } = string.Empty;
     public string Currency { get; set; } = "INR";
     public DateTime CreatedAtUtc { get; set; }
+    public bool IsCustomerRequest { get; set; }
+    public string RequestNumber { get; set; } = string.Empty;
+    public int ItemCount { get; set; }
+    public string? ApprovalRemarks { get; set; }
+    public string? RejectionAdditionalRemarks { get; set; }
 }
 
 public class CreditNoteDetailDto
@@ -163,8 +268,17 @@ public class CreditNoteDetailDto
     public int Id { get; set; }
     public int TenantId { get; set; }
     public string CreditNoteNumber { get; set; } = string.Empty;
+    public bool IsCustomerRequest { get; set; }
+    public string RequestNumber { get; set; } = string.Empty;
+    public string? ApprovalRemarks { get; set; }
+    public string? CustomerAdditionalComments { get; set; }
+    public string? RejectionAdditionalRemarks { get; set; }
+    public string CustomerCode { get; set; } = string.Empty;
+    public string CustomerEmail { get; set; } = string.Empty;
+    public string? CustomerPhone { get; set; }
     public int InvoiceId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;
+    public DateTime InvoiceDate { get; set; }
     public int CustomerId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public DateTime CreditDate { get; set; }
@@ -209,6 +323,7 @@ public class CreditNoteDetailDto
 
     public List<CreditNoteItemDto> Items { get; set; } = new();
     public List<CreditNoteRefundDto> Refunds { get; set; } = new();
+    public List<CustomerCreditNoteRequestTimelineItemDto> RequestTimeline { get; set; } = new();
 }
 
 public class CreditNoteItemDto
@@ -216,6 +331,10 @@ public class CreditNoteItemDto
     public int Id { get; set; }
     public int? InvoiceItemId { get; set; }
     public int? ProductId { get; set; }
+    public string? ProductCode { get; set; }
+    public string ItemType { get; set; } = "Product";
+    public string? BillingCycle { get; set; }
+    public int? ServiceDurationDays { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
@@ -275,6 +394,10 @@ public class InvoiceCreditableLineItemDto
 {
     public int InvoiceItemId { get; set; }
     public int? ProductId { get; set; }
+    public string? ProductCode { get; set; }
+    public string ItemType { get; set; } = "Product";
+    public string? BillingCycle { get; set; }
+    public int? ServiceDurationDays { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal OriginalQuantity { get; set; }
     public decimal PreviouslyCreditedQuantity { get; set; }
