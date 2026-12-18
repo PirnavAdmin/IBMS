@@ -89,7 +89,7 @@ export const DashboardHeader = ({ searchQuery, onSearch, onSignOut, onMenu, sear
         {canViewSettings && <MenuItem onClick={() => goTo(isPlatformAdmin(user) ? '/platform/settings' : '/settings')}><ListItemIcon><SettingsOutlined fontSize="small" /></ListItemIcon>{isPlatformAdmin(user) ? 'Platform Settings' : 'Workspace Settings'}</MenuItem>}
         {canViewSettings && !isPlatformAdmin(user) && <MenuItem onClick={() => goTo('/settings/notifications')}><ListItemIcon><NotificationsOutlined fontSize="small" /></ListItemIcon>Notification Settings</MenuItem>}
         <Divider />
-        <MenuItem onClick={requestSignOut}><ListItemIcon><Logout fontSize="small" /></ListItemIcon>Sign out</MenuItem>
+        <MenuItem className="bd-sign-out-menu-item" onClick={requestSignOut}><ListItemIcon><Logout fontSize="small" /></ListItemIcon>Sign out</MenuItem>
       </ProfileMenu>
     </div>
   </header>

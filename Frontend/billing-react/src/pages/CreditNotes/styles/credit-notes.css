@@ -103,6 +103,7 @@ button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20
 .cn-list-page .cn-filter-bar { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, .95fr) minmax(0, .95fr) 42px 42px; align-items: center; margin: 12px 16px 20px; padding: 12px; border: 1px solid #e4d6c7; border-radius: 10px; background: #fcfaf8; }
 .cn-list-page .cn-filter-bar > .cn-search { grid-column: auto; width: 100%; min-width: 0; max-width: none; }
 .cn-list-page .cn-filter-bar > .cn-status-filter { width: 100%; min-width: 0; }
+.cn-list-page .cn-filter-bar > .cn-status-filter .MuiSelect-select { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-list-page .cn-filter-bar > .date-range-control { width: 42px; min-width: 42px; }
 .cn-list-page .cn-filter-bar .date-range-filter.ant-btn { box-sizing: border-box; width: 42px; min-width: 42px; }
 .cn-list-page .cn-filter-bar .date-range-filter.ant-btn > .date-range-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -178,10 +179,13 @@ button.cn-summary-card:hover { transform: translateY(-2px); box-shadow: 0 9px 20
 .cn-status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid transparent; border-radius: 999px; font-size: .68rem; font-weight: 750; white-space: nowrap; }
 .cn-status i { display: block; flex: 0 0 6px; width: 6px; height: 6px; margin: 0; border-radius: 50%; background: currentColor; }
 .cn-list-page .cn-table-wrap .MuiTableCell-body:nth-child(7) .cn-status { gap: 5px; padding-inline: 8px; }
+.cn-status-label { min-width: 0; }
 .cn-status-draft { border-color: #e5ddd4; background: #f4f1ed; color: #75695f; }
 .cn-status-pending { border-color: #f0d6ae; background: #fff4e2; color: #946021; }
 .cn-status-pending, .cn-status-partial { gap: 4px; padding: 4px 7px; font-size: .62rem; }
 .cn-list-page .cn-table-wrap .MuiTableCell-body:nth-child(7) .cn-status { box-sizing: border-box; max-width: 100%; flex-wrap: nowrap; justify-content: center; overflow: hidden; overflow-wrap: normal; text-align: left; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+.cn-list-page .cn-table-wrap .MuiTableCell-body:nth-child(7) .cn-status-pending { gap: 4px; padding: 3px 6px; font-size: .6rem; }
+.cn-list-page .cn-table-wrap .MuiTableCell-body:nth-child(7) .cn-status-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-status-approved { border-color: #c8d8e6; background: #edf4fa; color: #466883; }
 .cn-status-issued { border-color: #d7c8b7; background: #f5eee5; color: #744a29; }
 .cn-status-partial { border-color: #ecd0ad; background: #fff3e5; color: #a3632b; }

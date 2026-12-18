@@ -180,7 +180,7 @@ export function InvoiceList() {
       page: 1,
     }));
   const sortHeading = (label, field) => (
-    <button className="invoice-sort" onClick={() => sort(field)}>
+    <button type="button" className="invoice-sort" onClick={() => sort(field)}>
       {label}
       {filters.sortBy === field
         ? filters.sortOrder === "asc"

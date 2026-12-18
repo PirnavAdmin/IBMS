@@ -96,6 +96,8 @@ export const DashboardFilters = ({ values, onChange, onRefresh, isRefreshing, cu
           MenuProps={{
             autoFocus: false,
             disableAutoFocusItem: true,
+            anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+            transformOrigin: { vertical: 'top', horizontal: 'left' },
             PaperProps: { className: 'premium-currency-menu' },
             MenuListProps: { 'aria-label': 'Billing Currency options' },
             marginThreshold: 8,

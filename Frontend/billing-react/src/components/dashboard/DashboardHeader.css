@@ -15,6 +15,12 @@
 .bd-account-menu .MuiDivider-root { margin-block: 4px; }
 .bd-account-menu .MuiMenuItem-root:last-child { min-height: 42px; padding-block: 6px; }
 .bd-account-menu .MuiListItemIcon-root { color: inherit; }
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item { color: #b42318; font-weight: 600; }
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item .MuiListItemIcon-root { color: #b42318; }
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item:hover,
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item.Mui-focusVisible { background: #fff0ee; color: #8f1d14; }
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item:hover .MuiListItemIcon-root,
+.bd-account-menu .MuiMenuItem-root.bd-sign-out-menu-item.Mui-focusVisible .MuiListItemIcon-root { color: #8f1d14; }
 .bd-account-details { display: grid; gap: 16px; margin: 0; }
 .bd-account-details dt { font-size: 13px; color: #756354; margin-bottom: 4px; }
 .bd-account-details dd { margin: 0; overflow-wrap: anywhere; }
