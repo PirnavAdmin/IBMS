@@ -393,7 +393,7 @@ export function QuotationDetails({ quotation, tenantProfile = {}, onBack, onActi
   </div>;
 
   return <main className={`quotation-page quotation-details-page${preview ? ' is-preview' : ''}`}>
-    <button className="quote-back workspace-back-button" onClick={onBack}><ArrowBack /> Back to quotations</button>
+    <button className="quote-back workspace-back-button" onClick={onBack}><ArrowBack /> Back to Quotations</button>
     <header className="quotation-header">
       <div><span className="quote-eyebrow">QUOTATION</span><h1>{quotation.quoteNumber} <QuotationStatusBadge status={quotation.status} /></h1></div>
       {actions}
