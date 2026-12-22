@@ -57,6 +57,19 @@ public static class DbInitializer
 
             var allPermCodes = await context.Permissions.Select(p => p.Code).ToListAsync();
 
+            try
+            {
+                if (context.Database.IsMySql())
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE `Users` MODIFY COLUMN `Permissions` varchar(4000) NOT NULL DEFAULT 'billing.view,billing.create';");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Could not alter Users.Permissions column length.");
+            }
+
             var seedSection = configuration.GetSection("SuperAdminSeed");
             var adminEmail = seedSection["Email"] ?? "superadmin@ibms.com";
             var adminPassword = seedSection["Password"] ?? "SuperAdmin@123!";
@@ -89,10 +102,16 @@ public static class DbInitializer
             }
             else
             {
-                existingSuperAdmin.Roles = new List<string> { "SuperAdmin" };
-                existingSuperAdmin.Permissions = allPermCodes;
-                await context.SaveChangesAsync();
-                logger?.LogInformation("Updated existing Super Admin {Email} with SuperAdmin role and full permissions", normalizedEmail);
+                var rolesMatch = existingSuperAdmin.Roles.Count == 1 && existingSuperAdmin.Roles[0] == "SuperAdmin";
+                var permsMatch = existingSuperAdmin.Permissions.Count == allPermCodes.Count
+                    && !allPermCodes.Except(existingSuperAdmin.Permissions).Any();
+                if (!rolesMatch || !permsMatch)
+                {
+                    existingSuperAdmin.Roles = new List<string> { "SuperAdmin" };
+                    existingSuperAdmin.Permissions = allPermCodes;
+                    await context.SaveChangesAsync();
+                    logger?.LogInformation("Updated existing Super Admin {Email} with SuperAdmin role and full permissions", normalizedEmail);
+                }
             }
 
             // Sync all SuperAdmin, TenantAdmin and Admin users with full permission set

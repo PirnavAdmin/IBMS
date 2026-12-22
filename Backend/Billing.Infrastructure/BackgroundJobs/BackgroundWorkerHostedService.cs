@@ -27,6 +27,16 @@ public class BackgroundWorkerHostedService : BackgroundService
     {
         _logger.LogInformation("Billing Background Worker Service started.");
 
+        try
+        {
+            // Let Kestrel finish binding and serving requests before running heavy background jobs.
+            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             var now = DateTime.UtcNow;

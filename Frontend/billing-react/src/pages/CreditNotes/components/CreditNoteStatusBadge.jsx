@@ -10,5 +10,6 @@ const statusClasses = {
 };
 
 export function CreditNoteStatusBadge({ status }) {
-  return <span className={`cn-status cn-status-${statusClasses[status] || 'draft'}`}><i />{status || 'Draft'}</span>;
+  const label = status || 'Draft';
+  return <span className={`cn-status cn-status-${statusClasses[status] || 'draft'}`} title={label}><i /><span className="cn-status-label">{label}</span></span>;
 }
