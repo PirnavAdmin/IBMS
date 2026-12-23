@@ -1,0 +1,303 @@
+.pr-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 2.5vw, 28px) 40px;
+  color: var(--text-primary, #231914);
+}
+
+.pr-back-row {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+}
+
+.pr-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e7dbcd;
+}
+
+.pr-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.pr-eyebrow {
+  display: block;
+  color: #8a7362;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pr-title {
+  margin: 4px 0 0;
+  color: #231914;
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pr-subtitle {
+  margin: 4px 0 0;
+  color: #6f5848;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.pr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid #efe6db;
+  background: #ffffff;
+}
+
+.pr-toolbar-search {
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+
+.pr-toolbar-select {
+  flex: 0 0 175px;
+  min-width: 155px;
+}
+
+.pr-toolbar-icon-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.pr-toolbar .MuiOutlinedInput-root {
+  min-height: 40px;
+  border-radius: 9px;
+}
+
+.pr-toolbar .date-range-filter.ant-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 9px;
+  border-color: #d5c6b5;
+  color: #65442e;
+  margin-right: 0;
+}
+
+.pr-filter-reset-btn.MuiIconButton-root {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #d5c6b5;
+  border-radius: 9px;
+  background: #fffdf9;
+  color: #65442e;
+}
+
+.pr-filter-reset-btn.MuiIconButton-root:hover {
+  background: #f5ede3;
+  border-color: #b79c82;
+}
+
+.pr-table-card {
+  border-radius: 14px;
+  border: 1px solid #e2d5c5;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(53, 35, 28, 0.05);
+}
+
+.pr-table-wrap.ibms-table-frame {
+  width: 100%;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.pr-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.pr-table thead .MuiTableCell-head {
+  padding: 12px 14px;
+  background: #f8f1e7;
+  border-bottom: 1px solid #e2d5c5;
+  border-right: 0;
+  border-left: 0;
+  color: #65442e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.pr-table tbody .MuiTableCell-body {
+  padding: 12px 14px;
+  border-bottom: 1px solid #f0e6da;
+  border-right: 0;
+  border-left: 0;
+  color: #2c2019;
+  font-size: 13px;
+  line-height: 1.38;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.pr-table tbody .MuiTableRow-root {
+  border-left: 0;
+  box-shadow: none;
+}
+
+.pr-table tbody .MuiTableRow-root:last-child .MuiTableCell-body {
+  border-bottom: 0;
+}
+
+.pr-table tbody .MuiTableRow-root:hover .MuiTableCell-body {
+  background: #faf5ee;
+}
+
+.pr-col-actions {
+  width: 78px;
+  white-space: nowrap;
+}
+
+.pr-icon-actions-menu .MuiList-root {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  min-width: 0;
+}
+
+.pr-icon-actions-menu .MuiMenuItem-root {
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+  border-radius: 6px;
+  color: #65442e;
+}
+
+.pr-cell-primary {
+  display: block;
+  color: #231914;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-cell-secondary {
+  display: block;
+  margin-top: 2px;
+  color: #7c6758;
+  font-size: 11.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-col-request {
+  width: 15%;
+}
+
+.pr-col-customer {
+  width: 22%;
+}
+
+.pr-col-product {
+  width: 18%;
+}
+
+.pr-col-qty {
+  width: 66px;
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-col-plan {
+  width: 105px;
+  white-space: nowrap;
+}
+
+.pr-col-date {
+  width: 112px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-col-status {
+  width: 106px;
+  white-space: nowrap;
+}
+
+.pr-status-chip.MuiChip-root {
+  height: 24px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.pr-empty-state {
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.pr-loading-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 52px 24px;
+}
+
+.pr-pagination-footer {
+  border-top: 1px solid #f0e6da;
+  padding: 8px 16px;
+  background: #fffdf9;
+}
+
+.pr-pagination-footer > * {
+  margin-top: 0 !important;
+}
+
+@media (max-width: 1100px) {
+  .pr-toolbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pr-toolbar-search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 680px) {
+  .pr-page {
+    padding: 16px 12px 28px;
+  }
+  .pr-toolbar {
+    grid-template-columns: 1fr;
+  }
+}

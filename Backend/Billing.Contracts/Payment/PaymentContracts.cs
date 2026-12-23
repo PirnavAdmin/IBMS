@@ -49,7 +49,7 @@ public class CreatePaymentRequest
     [StringLength(64, ErrorMessage = "CustomMethodName cannot exceed 64 characters.")]
     public string? CustomMethodName { get; set; }
 
-    [StringLength(128, ErrorMessage = "Transaction Reference ID cannot exceed 128 characters.")]
+    [StringLength(36, ErrorMessage = "Transaction Reference ID cannot exceed 36 characters.")]
     public string? Reference { get; set; }
 
     [StringLength(128, ErrorMessage = "BankName cannot exceed 128 characters.")]

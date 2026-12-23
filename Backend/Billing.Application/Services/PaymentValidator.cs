@@ -439,6 +439,11 @@ public static class PaymentValidator
                 break;
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Reference) && request.Reference.Trim().Length > 36)
+        {
+            return (false, "Transaction Reference ID cannot exceed 36 characters.", "REFERENCE_TOO_LONG");
+        }
+
         if (!string.IsNullOrWhiteSpace(request.BankName))
         {
             var trimmedBankName = request.BankName.Trim();

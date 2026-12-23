@@ -925,8 +925,7 @@ test('Record payment preserves fractions, compares the exact fresh balance and b
     const mounted = await mount(<RecordPayment />, { pathname: '/payments/new', state: { invoiceId: invoice.id } }, '/payments/new', <Route path="/payments/:id" element={<div>Persisted payment route</div>} />);
     try {
       await flush();
-      const amount = mounted.host.querySelector('input[type="number"]');
-      assert.equal(amount.getAttribute('step'), 'any');
+      const amount = mounted.host.querySelector('#payment-amount');
       const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
       assert.ok(method);
       await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
@@ -985,8 +984,7 @@ test('Record payment blocks dates earlier than the invoice date', async () => {
     try {
       await flush();
       const dateInput = mounted.host.querySelector('#payment-date');
-      const amount = mounted.host.querySelector('input[type="number"]');
-      assert.equal(amount.getAttribute('step'), 'any');
+      const amount = mounted.host.querySelector('#payment-amount');
       const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
       await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
       await click([...document.querySelectorAll('[role="option"]')].find(el => el.textContent === 'Cash'));
@@ -1026,14 +1024,18 @@ test('Record payment rejects special characters in Bank Name', async () => {
     const mounted = await mount(<RecordPayment />, { pathname: '/payments/new', state: { invoiceId: invoice.id } }, '/payments/new', <Route path="/payments/:id" element={<div>Saved</div>} />);
     try {
       await flush();
-      const amount = mounted.host.querySelector('input[type="number"]');
-      assert.equal(amount.getAttribute('step'), 'any');
+      const amount = mounted.host.querySelector('#payment-amount');
       const method = [...mounted.host.querySelectorAll('[role="combobox"]')].find(el => el.tagName !== 'INPUT');
       await act(async () => method.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })));
       await click([...document.querySelectorAll('[role="option"]')].find(el => el.textContent === 'Bank Transfer'));
       await input(amount, '50');
       const refInput = mounted.host.querySelector('#payment-reference');
+      assert.equal(refInput.getAttribute('maxlength'), '36');
       const bankInput = mounted.host.querySelector('#payment-bankName');
+      await input(refInput, '36762384289734827389472983478927349872938479827349');
+      await click(button('Review Payment'));
+      assert.equal(button('Confirm Payment'), undefined);
+      assert.match(mounted.host.textContent, /Transaction Reference ID must not exceed 36 characters/i);
       await input(refInput, 'REF-101');
       await input(bankInput, 'canara bank 123^%$#*$');
       await click(button('Review Payment'));

@@ -231,7 +231,7 @@ export function RecordPayment() {
     const value = options ? (options.includes(form[key]) ? form[key] : '') : form[key];
     return (
       <PaymentField key={key} id={`payment-${key}`} label={labels[key]} required={required}>
-        <TextField id={`payment-${key}`} required={required} select={Boolean(options)} type={key.endsWith('Date')?'date':'text'} placeholder={labels[key]} inputProps={{ "aria-label": labels[key] }} value={value} onChange={change(key)} SelectProps={options ? { displayEmpty: true, MenuProps: { PaperProps: { style: { maxHeight: 280 } } } } : undefined} InputLabelProps={key.endsWith('Date')?{shrink:true}:undefined} error={Boolean(errors[key])} helperText={errors[key]}>
+        <TextField id={`payment-${key}`} required={required} select={Boolean(options)} type={key.endsWith('Date')?'date':'text'} placeholder={labels[key]} inputProps={{ "aria-label": labels[key], ...(key === 'reference' ? { maxLength: 36 } : key === 'chequeNumber' ? { maxLength: 64 } : {}) }} value={value} onChange={change(key)} SelectProps={options ? { displayEmpty: true, MenuProps: { PaperProps: { style: { maxHeight: 280 } } } } : undefined} InputLabelProps={key.endsWith('Date')?{shrink:true}:undefined} error={Boolean(errors[key])} helperText={errors[key]}>
           {options && [<MenuItem key="none" value="">{emptyOptionLabel}</MenuItem>,...options.map(option=><MenuItem key={option} value={option}>{option}</MenuItem>)]}
         </TextField>
       </PaymentField>

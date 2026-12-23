@@ -8,25 +8,37 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import BlockOutlined from '@mui/icons-material/BlockOutlined';
 import HourglassTopOutlined from '@mui/icons-material/HourglassTopOutlined';
-import OpenInNewOutlined from '@mui/icons-material/OpenInNewOutlined';
+import MoreVert from '@mui/icons-material/MoreVert';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
+import RestartAlt from '@mui/icons-material/RestartAlt';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import MuiCircularProgress from '@mui/material/CircularProgress';
 import { purchaseRequestApi } from 'billing-api-client';
 import { formatCurrencyValue } from '../../../services/currencyService';
 import { displayDate } from '../../../utils/localDate';
+import { DateRangeFilter } from '../../../components/DateRangeFilter';
 import { WorkspacePagination } from '../../../components/WorkspacePagination';
 import { useNavbarSearch } from '../../../hooks/useNavbarSearch';
 import { hasPermission } from '../../../utils/permissionUtils';
 import '../styles/product-list.css';
+import '../styles/purchase-requests.css';
 
 const STATUS_STYLE = {
   Pending: { bg: '#FEF3C7', color: '#92400E' },
@@ -59,6 +71,7 @@ export function ProductPurchaseRequests() {
   const [notice, setNotice] = useState('');
 
   const [selected, setSelected] = useState(null);
+  const [actionsMenu, setActionsMenu] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -158,8 +171,8 @@ export function ProductPurchaseRequests() {
     !row.quotationId;
 
   return (
-    <Box className="product-list-page" sx={{ p: { xs: 2, md: 3 }, maxWidth: 1380, mx: 'auto' }}>
-      <Box sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box className="product-list-page pr-page">
+      <Box className="pr-back-row">
         <Button
           component={RouterLink}
           to="/products"
@@ -172,7 +185,7 @@ export function ProductPurchaseRequests() {
       </Box>
 
       {/* Sub-navigation Tabs inside Products & Services */}
-      <Box sx={{ display: 'flex', gap: 1, mb: 2.5, borderBottom: '1px solid #E7DBCD', pb: 1.5, flexWrap: 'wrap' }}>
+      <Box className="pr-tabs">
         <Button
           component={RouterLink}
           to="/products"
@@ -204,29 +217,13 @@ export function ProductPurchaseRequests() {
         </Button>
       </Box>
 
-      <Box
-        sx={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 2,
-          mb: 3,
-        }}
-      >
+      <Box className="pr-header">
         <Box>
-          <Typography
-            variant="caption"
-            sx={{ color: '#8A7362', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}
-          >
-            PRODUCTS &amp; SERVICES
-          </Typography>
-          <Typography variant="h4" sx={{ fontWeight: 700, color: '#231914', mt: 0.25 }}>
-            Product Purchase Requests
-          </Typography>
-          <Typography variant="body2" sx={{ color: '#6F5848', mt: 0.5 }}>
+          <span className="pr-eyebrow">PRODUCTS &amp; SERVICES</span>
+          <h1 className="pr-title">Product Purchase Requests</h1>
+          <p className="pr-subtitle">
             Review customer product requests and convert them directly into quotations.
-          </Typography>
+          </p>
         </Box>
         {pendingCount > 0 && (
           <Chip
@@ -248,90 +245,84 @@ export function ProductPurchaseRequests() {
         </Alert>
       )}
 
-      {/* Filter Toolbar */}
-      <Paper
-        elevation={0}
-        sx={{
-          p: 2,
-          mb: 3,
-          borderRadius: '14px',
-          border: '1px solid #E7DBCD',
-          backgroundColor: '#FFFFFF',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 2,
-          alignItems: 'center',
-        }}
-      >
-        <TextField
-          size="small"
-          placeholder="Search request #, customer, or product..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{ flex: '1 1 240px' }}
-          InputProps={{
-            startAdornment: <SearchOutlined fontSize="small" sx={{ color: '#8A7362', mr: 1 }} />,
-          }}
-        />
-        <TextField
-          select
-          size="small"
-          label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          sx={{ minWidth: 160 }}
-        >
-          {['All', 'Pending', 'Under Review', 'Accepted', 'Quoted', 'Rejected', 'Cancelled'].map((s) => (
-            <MenuItem key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          type="date"
-          size="small"
-          label="From"
-          InputLabelProps={{ shrink: true }}
-          value={fromDate}
-          onChange={(e) => setFromDate(e.target.value)}
-        />
-        <TextField
-          type="date"
-          size="small"
-          label="To"
-          InputLabelProps={{ shrink: true }}
-          value={toDate}
-          onChange={(e) => setToDate(e.target.value)}
-        />
-        <TextField
-          select
-          size="small"
-          label="Sort"
-          value={`${sortBy}:${sortOrder}`}
-          onChange={(e) => {
-            const [field, dir] = e.target.value.split(':');
-            setSortBy(field);
-            setSortOrder(dir);
-          }}
-          sx={{ minWidth: 170 }}
-        >
-          <MenuItem value="createdAt:desc">Newest First</MenuItem>
-          <MenuItem value="createdAt:asc">Oldest First</MenuItem>
-          <MenuItem value="customer:asc">Customer (A-Z)</MenuItem>
-          <MenuItem value="status:asc">Status</MenuItem>
-          <MenuItem value="quantity:desc">Quantity (High-Low)</MenuItem>
-        </TextField>
-      </Paper>
-
-      <Paper
-        elevation={0}
-        className="ibms-table-frame"
-        sx={{ borderRadius: '14px', border: '1px solid #E7DBCD', overflow: 'hidden', backgroundColor: '#FFFFFF' }}
-      >
+      {/* Single Card: Filter Toolbar + Table + Pagination */}
+      <Paper elevation={0} className="pr-table-card">
+        <Box className="pr-toolbar">
+          <TextField
+            className="pr-toolbar-search"
+            size="small"
+            placeholder="Search request #, customer, or product..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            InputProps={{
+              startAdornment: <SearchOutlined fontSize="small" sx={{ color: '#8A7362', mr: 1 }} />,
+            }}
+          />
+          <TextField
+            select
+            size="small"
+            label="Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="pr-toolbar-select"
+          >
+            {['All', 'Pending', 'Under Review', 'Accepted', 'Quoted', 'Rejected', 'Cancelled'].map((s) => (
+              <MenuItem key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label="Sort"
+            value={`${sortBy}:${sortOrder}`}
+            onChange={(e) => {
+              const [field, dir] = e.target.value.split(':');
+              setSortBy(field);
+              setSortOrder(dir);
+            }}
+            className="pr-toolbar-select"
+          >
+            <MenuItem value="createdAt:desc">Newest First</MenuItem>
+            <MenuItem value="createdAt:asc">Oldest First</MenuItem>
+            <MenuItem value="customer:asc">Customer (A-Z)</MenuItem>
+            <MenuItem value="status:asc">Status</MenuItem>
+            <MenuItem value="quantity:desc">Quantity (High-Low)</MenuItem>
+          </TextField>
+          <Box className="pr-toolbar-icon-actions">
+            <DateRangeFilter
+              iconOnly
+              startDate={fromDate}
+              endDate={toDate}
+              onApply={({ startDate, endDate }) => {
+                setFromDate(startDate || '');
+                setToDate(endDate || '');
+              }}
+            />
+            <Tooltip title="Clear filters">
+              <IconButton
+                size="small"
+                className="pr-filter-reset-btn"
+                aria-label="Clear purchase request filters"
+                onClick={() => {
+                  setSearch('');
+                  setStatus('All');
+                  setFromDate('');
+                  setToDate('');
+                  setSortBy('createdAt');
+                  setSortOrder('desc');
+                }}
+              >
+                <RestartAlt fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
         {loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <Box className="pr-loading-state">
             <MuiCircularProgress sx={{ color: '#65442E' }} />
           </Box>
         ) : rows.length === 0 ? (
-          <Box sx={{ p: 5, textAlign: 'center' }}>
+          <Box className="pr-empty-state">
             <Typography variant="h6" sx={{ color: '#231914', fontWeight: 600 }}>
               No product purchase requests found
             </Typography>
@@ -340,112 +331,122 @@ export function ProductPurchaseRequests() {
             </Typography>
           </Box>
         ) : (
-          <Box sx={{ overflowX: 'auto' }}>
-            <table className="quote-list-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th>Request Number</th>
-                  <th>Customer Name</th>
-                  <th>Product / Service</th>
-                  <th>Quantity</th>
-                  <th>Service Billing Plan</th>
-                  <th>Request Date</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+          <TableContainer className="ibms-table-frame product-table pr-table-wrap" tabIndex={0} aria-label="Scrollable product purchase requests">
+            <Table className="pr-table" aria-label="Product purchase requests" size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell align="left" className="pr-col-request">Request #</TableCell>
+                  <TableCell align="left" className="pr-col-customer">Customer</TableCell>
+                  <TableCell align="left" className="pr-col-product">Product / Service</TableCell>
+                  <TableCell align="center" className="pr-col-qty">Qty</TableCell>
+                  <TableCell align="left" className="pr-col-plan">Billing Plan</TableCell>
+                  <TableCell align="left" className="pr-col-date">Request Date</TableCell>
+                  <TableCell align="center" className="pr-col-status">Status</TableCell>
+                  <TableCell align="center" className="pr-col-actions">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
                 {rows.map((row) => {
                   const badge = STATUS_STYLE[row.status] || { bg: '#F3F4F6', color: '#374151' };
+                  const isOpen = actionsMenu?.row?.id === row.id;
                   return (
-                    <tr key={row.id}>
-                      <td style={{ fontWeight: 700, color: '#231914' }}>
-                        {row.requestNumber}
+                    <TableRow hover key={row.id}>
+                      <TableCell align="left" className="pr-col-request">
+                        <span className="pr-cell-primary">{row.requestNumber}</span>
                         {row.quotationNumber && (
-                          <Typography variant="caption" display="block" sx={{ color: '#65442E' }}>
+                          <span className="pr-cell-secondary" style={{ color: '#65442E' }}>
                             Quote: {row.quotationNumber}
-                          </Typography>
+                          </span>
                         )}
-                      </td>
-                      <td>
-                        <Typography variant="body2" fontWeight={600}>{row.customerName}</Typography>
-                        <Typography variant="caption" color="text.secondary">
+                      </TableCell>
+                      <TableCell align="left" className="pr-col-customer">
+                        <span className="pr-cell-primary">{row.customerName}</span>
+                        <span className="pr-cell-secondary" title={`${row.customerCode ? `${row.customerCode} • ` : ''}${row.customerEmail || ''}`}>
                           {row.customerCode ? `${row.customerCode} • ` : ''}{row.customerEmail}
-                        </Typography>
-                      </td>
-                      <td>
-                        <Typography variant="body2" fontWeight={600}>{row.primaryItemName}</Typography>
-                        <Typography variant="caption" color="text.secondary">{row.primaryItemType}</Typography>
-                      </td>
-                      <td>{row.primaryQuantity}</td>
-                      <td>{formatPlan(row.primaryBillingPlan)}</td>
-                      <td>{displayDate(row.createdAtUtc)}</td>
-                      <td>
+                        </span>
+                      </TableCell>
+                      <TableCell align="left" className="pr-col-product">
+                        <span className="pr-cell-primary">{row.primaryItemName}</span>
+                        <span className="pr-cell-secondary">{row.primaryItemType}</span>
+                      </TableCell>
+                      <TableCell align="center" className="pr-col-qty">{row.primaryQuantity}</TableCell>
+                      <TableCell align="left" className="pr-col-plan">{formatPlan(row.primaryBillingPlan)}</TableCell>
+                      <TableCell align="left" className="pr-col-date">{displayDate(row.createdAtUtc)}</TableCell>
+                      <TableCell align="center" className="pr-col-status">
                         <Chip
+                          className="pr-status-chip"
                           size="small"
                           label={row.status}
-                          sx={{ backgroundColor: badge.bg, color: badge.color, fontWeight: 700 }}
+                          sx={{ backgroundColor: badge.bg, color: badge.color }}
                         />
-                      </td>
-                      <td>
-                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<VisibilityOutlined />}
-                            onClick={() => handleOpenDetails(row)}
-                            sx={{ textTransform: 'none', borderColor: '#D6C5B3', color: '#65442E' }}
-                          >
-                            View
-                          </Button>
-                          {isEligibleForQuote(row) && (
-                            <Button
-                              size="small"
-                              variant="contained"
-                              startIcon={<RequestQuoteOutlined />}
-                              onClick={() => handleCreateQuotation(row)}
-                              sx={{
-                                textTransform: 'none',
-                                backgroundColor: '#65442E',
-                                '&:hover': { backgroundColor: '#523624' },
-                              }}
-                            >
-                              Create Quotation
-                            </Button>
-                          )}
-                          {row.quotationId && (
-                            <Button
-                              size="small"
-                              variant="text"
-                              component={RouterLink}
-                              to="/quotations"
-                              endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
-                              sx={{ textTransform: 'none', color: '#65442E' }}
-                            >
-                              {row.quotationNumber || 'View Quote'}
-                            </Button>
-                          )}
-                        </Box>
-                      </td>
-                    </tr>
+                      </TableCell>
+                      <TableCell align="center" className="pr-col-actions">
+                        <IconButton
+                          size="small"
+                          className="product-action-overflow ibms-row-actions-trigger"
+                          aria-label={`Actions for ${row.requestNumber}`}
+                          aria-haspopup="menu"
+                          aria-expanded={isOpen}
+                          onClick={(event) => setActionsMenu({ anchor: event.currentTarget, row })}
+                        >
+                          <MoreVert fontSize="small" />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </Box>
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
+        <Menu
+          anchorEl={actionsMenu?.anchor}
+          open={Boolean(actionsMenu)}
+          onClose={() => setActionsMenu(null)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          PaperProps={{ className: 'product-actions-menu ibms-row-actions-menu pr-icon-actions-menu' }}
+        >
+          {actionsMenu && (
+            <MenuItem
+              aria-label="View"
+              onClick={() => {
+                const target = actionsMenu.row;
+                setActionsMenu(null);
+                handleOpenDetails(target);
+              }}
+            >
+              <Tooltip title="View" placement="left">
+                <VisibilityOutlined fontSize="small" />
+              </Tooltip>
+            </MenuItem>
+          )}
+          {actionsMenu && isEligibleForQuote(actionsMenu.row) && (
+            <MenuItem
+              aria-label="Create Quotation"
+              onClick={() => {
+                const target = actionsMenu.row;
+                setActionsMenu(null);
+                handleCreateQuotation(target);
+              }}
+            >
+              <Tooltip title="Create Quotation" placement="left">
+                <RequestQuoteOutlined fontSize="small" />
+              </Tooltip>
+            </MenuItem>
+          )}
+        </Menu>
+        <Box className="pr-pagination-footer">
+          <WorkspacePagination
+            page={pageNumber}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            onPageChange={setPageNumber}
+            onPageSizeChange={setPageSize}
+            itemLabel="purchase requests"
+          />
+        </Box>
       </Paper>
-
-      <Box sx={{ mt: 2.5 }}>
-        <WorkspacePagination
-          page={pageNumber}
-          pageSize={pageSize}
-          totalCount={totalCount}
-          onPageChange={setPageNumber}
-          onPageSizeChange={setPageSize}
-          itemLabel="purchase requests"
-        />
-      </Box>
 
       {/* Request Details Modal */}
       <Dialog open={Boolean(selected)} onClose={() => setSelected(null)} maxWidth="md" fullWidth>
