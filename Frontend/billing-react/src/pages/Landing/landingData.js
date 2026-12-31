@@ -1,3 +1,10 @@
+import tataBanner from '../../assets/invoices/tata_banner.jpg';
+import amazonBanner from '../../assets/invoices/amazon_banner.jpg';
+import ltiBanner from '../../assets/invoices/lti_banner.jpg';
+import jioBanner from '../../assets/invoices/jio_banner.jpg';
+import zomatoBanner from '../../assets/invoices/zomato_banner.jpg';
+import infosysBanner from '../../assets/invoices/infosys_banner.jpg';
+
 export const INVOICE_TEMPLATES = [
   {
     id: 'tata',
@@ -7,6 +14,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'tata',
     logoText: 'TATA',
     badge: 'IRN Ready',
+    layout: 'classic-grid',
+    docTitle: 'TAX INVOICE',
+    banner: tataBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['Item / VIN', 'HSN / SAC', 'GST', 'Total'],
+    theme: {
+      primary: '#0A549E',
+      secondary: '#063464',
+      tint: '#EDF4FC',
+      border: '#B8D0EB',
+      shade: 'rgba(6, 36, 74, 0.78)',
+    },
     features: ['HSN Tax Grid', 'Dynamic UPI QR', 'IRN & e-Way Ready', 'Digital Seal'],
   },
   {
@@ -17,6 +36,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'amazon',
     logoText: 'amazon',
     badge: 'Automated SAC',
+    layout: 'marketplace-slip',
+    docTitle: 'MARKETPLACE BILL',
+    banner: amazonBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['SKU / Product', 'HSN', 'Tax', 'Amount'],
+    theme: {
+      primary: '#E47911',
+      secondary: '#232F3E',
+      tint: '#FFF5EA',
+      border: '#F3CFA4',
+      shade: 'rgba(35, 47, 62, 0.80)',
+    },
     features: ['E-Commerce SAC', 'Instant Checkout QR', 'GST Audit Trail', 'Digital Seal'],
   },
   {
@@ -27,6 +58,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'lti',
     logoText: 'LTIMindtree',
     badge: 'TDS Compliant',
+    layout: 'left-accent',
+    docTitle: 'CLOUD INVOICE',
+    banner: ltiBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['Service', 'SAC', 'FX / Tax', 'Total'],
+    theme: {
+      primary: '#0052CC',
+      secondary: '#092B66',
+      tint: '#EDF3FF',
+      border: '#B8CCF4',
+      shade: 'rgba(9, 43, 102, 0.80)',
+    },
     features: ['Service Accounting SAC', 'Dual-Currency Support', 'TDS & TCS Compliant', 'Digital Seal'],
   },
   {
@@ -37,6 +80,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'jio',
     logoText: 'Jio',
     badge: 'Recurring e-Bill',
+    layout: 'telecom-bill',
+    docTitle: 'E-STATEMENT',
+    banner: jioBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['Circle / Plan', 'SAC', 'Split', 'Amount'],
+    theme: {
+      primary: '#0A2885',
+      secondary: '#E31837',
+      tint: '#EEF1FB',
+      border: '#BEC8EC',
+      shade: 'rgba(10, 40, 133, 0.82)',
+    },
     features: ['Circle GST Split', 'Auto-Debit Direct UPI', 'Bulk Invoicing API', 'Digital Seal'],
   },
   {
@@ -47,6 +102,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'zomato',
     logoText: 'zomato',
     badge: 'Multi-Slab GST',
+    layout: 'receipt-card',
+    docTitle: 'ORDER RECEIPT',
+    banner: zomatoBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['Kitchen Item', 'Slab', 'Qty', 'Total'],
+    theme: {
+      primary: '#E23744',
+      secondary: '#8E1621',
+      tint: '#FFF1F2',
+      border: '#F5C2C7',
+      shade: 'rgba(108, 18, 28, 0.78)',
+    },
     features: ['5% & 18% Mixed Slabs', 'Merchant QR Settlement', 'GSTR-1 Auto-Sync', 'Digital Seal'],
   },
   {
@@ -57,6 +124,18 @@ export const INVOICE_TEMPLATES = [
     logoType: 'infosys',
     logoText: 'Infosys',
     badge: 'SEZ / Domestic',
+    layout: 'corporate-modern',
+    docTitle: 'TAX INVOICE',
+    banner: infosysBanner,
+    bannerPosition: 'center center',
+    tableHeaders: ['Engagement', 'SAC', 'SEZ', 'Total'],
+    theme: {
+      primary: '#007CC3',
+      secondary: '#004A75',
+      tint: '#EAF5FC',
+      border: '#B3DAEF',
+      shade: 'rgba(0, 62, 102, 0.78)',
+    },
     features: ['SEZ / Domestic Slabs', 'Cryptographic IRN', 'Multi-GSTIN Filing', 'Digital Seal'],
   },
 ];

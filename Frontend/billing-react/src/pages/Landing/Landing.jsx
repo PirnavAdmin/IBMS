@@ -23,6 +23,10 @@ import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
 import { HeroMockup } from './HeroMockup';
 import { TaxInvoiceSheet } from './TaxInvoiceSheet';
 import invoiceWorkspaceImage from '../../assets/login_office_bg.jpg';
+import gstInvoiceCreationImg from '../../assets/features/gst_invoice_creation.jpg';
+import paymentRecordingImg from '../../assets/features/payment_recording.jpg';
+import invoiceEmailPdfImg from '../../assets/features/invoice_email_pdf.jpg';
+import invoiceRecordsImg from '../../assets/features/invoice_records.jpg';
 import {
   INVOICE_TEMPLATES,
   PAYMENT_MODES,
@@ -45,25 +49,49 @@ const LANDING_FEATURE_CARDS = [
     icon: <ReceiptLong />,
     title: 'GST invoice creation',
     description: 'Prepare invoices with customer, item, and tax details.',
-    imagePosition: 'left 70%',
+    image: gstInvoiceCreationImg,
+    imagePosition: 'center center',
+    accent: '#9A4F2F',
+    titleColor: '#5E2B16',
+    bg: '#FDF3ED',
+    border: '#E9CBB9',
+    iconBg: '#FAF0EA',
   },
   {
     icon: <Payments />,
     title: 'Payment recording',
     description: 'Record received payments against their invoices.',
-    imagePosition: 'center 72%',
+    image: paymentRecordingImg,
+    imagePosition: 'center center',
+    accent: '#A96B16',
+    titleColor: '#643E0C',
+    bg: '#FEF8EC',
+    border: '#EED7A8',
+    iconBg: '#FDF3DF',
   },
   {
     icon: <Email />,
     title: 'Invoice PDFs by email',
     description: 'Send invoice PDFs and optionally include a payment link.',
-    imagePosition: 'center 86%',
+    image: invoiceEmailPdfImg,
+    imagePosition: 'center center',
+    accent: '#276749',
+    titleColor: '#1A4732',
+    bg: '#EEF7F1',
+    border: '#BFE0CB',
+    iconBg: '#E6F4EB',
   },
   {
     icon: <AccountBalanceWallet />,
     title: 'Invoice and payment records',
     description: 'Review saved records, details, and payment status.',
-    imagePosition: 'right 76%',
+    image: invoiceRecordsImg,
+    imagePosition: 'center center',
+    accent: '#3B4D7A',
+    titleColor: '#243050',
+    bg: '#F1F4FA',
+    border: '#C8D3E8',
+    iconBg: '#E7ECF7',
   },
 ];
 
@@ -280,38 +308,117 @@ export const Landing = () => {
                 number: '01',
                 title: 'Create an invoice',
                 desc: 'Add customer and item details, then prepare a GST invoice.',
-                icon: <CreditCard sx={{ fontSize: 20, color: '#9A4F2F' }} />,
+                icon: <ReceiptLong sx={{ fontSize: 20 }} />,
+                meta: 'HSN/SAC & GST Ready',
                 accent: '#9A4F2F',
+                tint: '#FAF0EA',
+                border: '#EAD3C5',
+                preview: (
+                  <div className="wf-mini-ui wf-mini-invoice" aria-hidden="true">
+                    <div className="wf-mini-row wf-mini-head">
+                      <span className="wf-mini-code">INV-2026-0412</span>
+                      <span className="wf-mini-chip wf-chip-sage">GST 18%</span>
+                    </div>
+                    <div className="wf-mini-line">
+                      <span>Cloud Hosting Plan</span>
+                      <strong>₹42,000</strong>
+                    </div>
+                    <div className="wf-mini-line wf-mini-muted">
+                      <span>CGST + SGST</span>
+                      <span>₹7,560</span>
+                    </div>
+                    <div className="wf-mini-total">
+                      <span>Total Due</span>
+                      <strong>₹49,560</strong>
+                    </div>
+                  </div>
+                ),
               },
               {
                 number: '02',
                 title: 'Record the payment',
                 desc: 'Choose a supported method and save the payment against the invoice.',
-                icon: <Payments sx={{ fontSize: 20, color: '#DFA24B' }} />,
-                accent: '#DFA24B',
+                icon: <Payments sx={{ fontSize: 20 }} />,
+                meta: 'UPI, Bank, Card & Cash',
+                accent: '#B7791F',
+                tint: '#FDF5E7',
+                border: '#EEDCB8',
+                preview: (
+                  <div className="wf-mini-ui wf-mini-payment" aria-hidden="true">
+                    <div className="wf-mini-row wf-mini-head">
+                      <span className="wf-mini-method">UPI · GPay</span>
+                      <span className="wf-mini-chip wf-chip-amber">Paid</span>
+                    </div>
+                    <div className="wf-mini-amount-row">
+                      <span className="wf-mini-check"><CheckCircle sx={{ fontSize: 18 }} /></span>
+                      <div>
+                        <strong>₹49,560.00</strong>
+                        <small>Ref: UTR43298104</small>
+                      </div>
+                    </div>
+                    <div className="wf-mini-total">
+                      <span>Invoice Balance</span>
+                      <strong className="wf-text-sage">₹0.00</strong>
+                    </div>
+                  </div>
+                ),
               },
               {
                 number: '03',
                 title: 'Send the invoice',
                 desc: 'Email the invoice PDF, with an online payment link when needed.',
-                icon: <Email sx={{ fontSize: 20, color: '#74371F' }} />,
-                accent: '#74371F',
-              },
-            ].map((step, index) => (
-              <article className="workflow-step-card" data-scroll-reveal="fade-up" key={step.number}>
-                <div className="workflow-step-head">
-                  <span className="workflow-step-number">{step.number}</span>
-                  <div className="workflow-step-icon" style={{ background: `${step.accent}1a`, color: step.accent }}>
-                    {step.icon}
+                icon: <Email sx={{ fontSize: 20 }} />,
+                meta: 'PDF + Online Pay Link',
+                accent: '#2D6A4F',
+                tint: '#EDF6F0',
+                border: '#C9E1D2',
+                preview: (
+                  <div className="wf-mini-ui wf-mini-email" aria-hidden="true">
+                    <div className="wf-mini-row wf-mini-head">
+                      <span className="wf-mini-code">To: accounts@client.in</span>
+                      <span className="wf-mini-chip wf-chip-sage">Delivered</span>
+                    </div>
+                    <div className="wf-mini-attachment">
+                      <span className="wf-pdf-tag">PDF</span>
+                      <div>
+                        <strong>INV-2026-0412.pdf</strong>
+                        <small>Tax Invoice · 128 KB</small>
+                      </div>
+                    </div>
+                    <div className="wf-mini-total">
+                      <span>Payment link included</span>
+                      <span className="wf-mini-link-pill">Pay online →</span>
+                    </div>
                   </div>
+                ),
+              },
+            ].map((step) => (
+              <article
+                className="workflow-step-card wf-card-v2"
+                style={{
+                  '--wf-accent': step.accent,
+                  '--wf-tint': step.tint,
+                  '--wf-border': step.border,
+                }}
+                data-scroll-reveal="fade-up"
+                key={step.number}
+              >
+                <div className="wf-card-header">
+                  <div className="wf-step-badge-wrap">
+                    <span className="wf-step-label">STEP</span>
+                    <span className="wf-step-num">{step.number}</span>
+                  </div>
+                  <div className="wf-card-icon">{step.icon}</div>
                 </div>
-                <div className={`workflow-step-preview workflow-step-preview-${step.number}`} aria-hidden="true">
-                  <span className="workflow-preview-symbol">{step.icon}</span>
-                  <span className="workflow-preview-lines"><i /><i /><i /></span>
-                  <span className="workflow-preview-status">{['GST READY', 'PAYMENT SAVED', 'PDF SHARED'][index]}</span>
+                {step.preview}
+                <div className="wf-card-body">
+                  <h3>{step.title}</h3>
+                  <p>{step.desc}</p>
                 </div>
-                <h3>{step.title}</h3>
-                <p>{step.desc}</p>
+                <div className="wf-card-footer">
+                  <span className="wf-meta-dot" aria-hidden="true" />
+                  <span>{step.meta}</span>
+                </div>
               </article>
             ))}
           </div>
@@ -350,22 +457,37 @@ export const Landing = () => {
         </Container>
 
         {/* Continuous Moving Invoices Marquee Track */}
-        {selectedTemplate ? (
-          <Container maxWidth="sm" id="invoice-preview" className="selected-invoice-preview" aria-live="polite">
-            <TaxInvoiceSheet inv={INVOICE_TEMPLATES.find((inv) => inv.id === selectedTemplate)} isSelected />
-            <Button onClick={() => setSelectedTemplate(null)} className="hero-secondary-btn">
-              Show all invoices
-            </Button>
-          </Container>
-        ) : (
+        {selectedTemplate ? (() => {
+          const activeInv = INVOICE_TEMPLATES.find((inv) => inv.id === selectedTemplate);
+          return (
+            <Container maxWidth="sm" id="invoice-preview" className="selected-invoice-preview" aria-live="polite">
+              <div className="selected-invoice-showcase" style={{ '--inv-primary': activeInv.theme?.primary, '--inv-shade': activeInv.theme?.shade, '--inv-border': activeInv.theme?.border }}>
+                <div className="invoice-showcase-art" style={{ '--invoice-image-position': activeInv.bannerPosition || 'center center' }}>
+                  <img src={activeInv.banner} alt="" aria-hidden="true" />
+                  <span className="invoice-showcase-shade" />
+                  <span className="invoice-showcase-label"><ReceiptLong sx={{ fontSize: 16 }} /> {activeInv.docTitle}</span>
+                  <span className="invoice-showcase-company">{activeInv.company}</span>
+                </div>
+                <TaxInvoiceSheet inv={activeInv} isSelected />
+              </div>
+              <Button onClick={() => setSelectedTemplate(null)} className="hero-secondary-btn">
+                Show all invoices
+              </Button>
+            </Container>
+          );
+        })() : (
         <div id="invoice-preview" className="invoices-marquee-container" data-scroll-reveal="fade-up-left" data-scroll-duration="1500">
           <div className="invoices-marquee-track">
             {INVOICE_TEMPLATES.concat(INVOICE_TEMPLATES).map((inv, idx) => (
-              <div key={`${inv.id}-${idx}`} className="invoice-carousel-item">
-                <div className="invoice-showcase-art" style={{ '--invoice-image-position': ['left 68%', 'center 72%', 'center 84%', 'right 70%', 'right 84%', 'center 62%'][idx % INVOICE_TEMPLATES.length] }}>
-                  <img src={invoiceWorkspaceImage} alt="" aria-hidden="true" />
+              <div
+                key={`${inv.id}-${idx}`}
+                className={`invoice-carousel-item is-brand-${inv.id}`}
+                style={{ '--inv-primary': inv.theme?.primary, '--inv-secondary': inv.theme?.secondary, '--inv-tint': inv.theme?.tint, '--inv-border': inv.theme?.border, '--inv-shade': inv.theme?.shade }}
+              >
+                <div className="invoice-showcase-art" style={{ '--invoice-image-position': inv.bannerPosition || 'center center' }}>
+                  <img src={inv.banner} alt="" aria-hidden="true" />
                   <span className="invoice-showcase-shade" />
-                  <span className="invoice-showcase-label"><ReceiptLong sx={{ fontSize: 16 }} /> Invoice preview</span>
+                  <span className="invoice-showcase-label"><ReceiptLong sx={{ fontSize: 16 }} /> {inv.docTitle}</span>
                   <span className="invoice-showcase-company">{inv.company}</span>
                 </div>
                 <TaxInvoiceSheet
@@ -394,9 +516,16 @@ export const Landing = () => {
                 className="feature-ribbon-card"
                 key={`${feature.title}-${index}`}
                 aria-hidden={index >= LANDING_FEATURE_CARDS.length}
+                style={{
+                  '--feat-accent': feature.accent,
+                  '--feat-title': feature.titleColor,
+                  '--feat-bg': feature.bg,
+                  '--feat-border': feature.border,
+                  '--feat-icon-bg': feature.iconBg,
+                }}
               >
                 <span className="feature-ribbon-art" style={{ '--feature-image-position': feature.imagePosition }}>
-                  <img src={invoiceWorkspaceImage} alt="" aria-hidden="true" />
+                  <img src={feature.image || invoiceWorkspaceImage} alt="" aria-hidden="true" />
                   <span className="feature-ribbon-icon" aria-hidden="true">{feature.icon}</span>
                 </span>
                 <div className="feature-ribbon-content">

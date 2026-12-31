@@ -1318,3 +1318,802 @@ html:has(.landing-root) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   .landing-root .landing-trust-item { animation: none; }
 }
+
+/* ============================================================================
+   Distinct Brand-Themed Invoice Preview Cards (Unique Photo, Colors & Format)
+   ============================================================================ */
+.selected-invoice-showcase {
+  overflow: hidden;
+  border: 1.5px solid var(--inv-border, #E7D8CB);
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 20px 44px -22px rgba(15, 23, 42, 0.28);
+  margin-bottom: 18px;
+}
+
+.landing-root .invoice-carousel-item {
+  border-color: var(--inv-border, #E7D8CB);
+  transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.landing-root .invoice-carousel-item:hover {
+  transform: translateY(-5px);
+  border-color: var(--inv-primary, #9A4F2F);
+  box-shadow: 0 22px 44px -22px rgba(15, 23, 42, 0.34);
+}
+
+.landing-root .invoice-showcase-shade {
+  background:
+    linear-gradient(100deg, var(--inv-shade, rgba(45, 33, 28, .78)) 0%, rgba(15, 23, 42, .22) 65%, transparent 100%),
+    linear-gradient(0deg, rgba(15, 23, 42, .48), transparent 65%);
+}
+
+.landing-root .invoice-showcase-label {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+}
+
+.landing-root .invoice-carousel-item .tax-invoice-sheet {
+  border-top: 3px solid var(--inv-primary, #9A4F2F);
+  height: 418px;
+  padding: 16px;
+}
+
+.landing-root .tax-invoice-sheet .invoice-sheet-top {
+  border-bottom: 1.5px solid var(--inv-primary, #2D211C);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.landing-root .tax-invoice-sheet .sheet-company-name {
+  color: var(--inv-secondary, #2D211C) !important;
+}
+
+.landing-root .tax-invoice-sheet .tax-inv-label {
+  color: var(--inv-primary, #2D211C);
+}
+
+.landing-root .tax-invoice-sheet .template-format-chip {
+  color: var(--inv-primary, #9A4F2F);
+  background: var(--inv-tint, #F5ECE3);
+  border-color: var(--inv-border, #E7D8CB);
+}
+
+.landing-root .tax-invoice-sheet .template-format-chip.is-solid {
+  color: #fff;
+  background: var(--inv-primary);
+  border-color: var(--inv-primary);
+}
+
+.landing-root .tax-invoice-sheet .template-format-chip.is-pill {
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-top: 6px;
+}
+
+.landing-root .tax-invoice-sheet .sheet-abstract-meta {
+  background: var(--inv-tint, #FDFAF6);
+  border-color: var(--inv-border, #E7D8CB);
+}
+
+.landing-root .tax-invoice-sheet .sheet-abstract-meta.is-clean {
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--inv-primary);
+  border-radius: 0;
+  padding: 2px 0 2px 10px;
+}
+
+.landing-root .tax-invoice-sheet .abstract-bar,
+.landing-root .tax-invoice-sheet .abstract-table-bar {
+  background: var(--inv-border, #E7D8CB);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper {
+  border-color: var(--inv-border, #E7D8CB);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table th {
+  background: var(--inv-tint, #F5ECE3);
+  color: var(--inv-secondary, #574840);
+  border-bottom-color: var(--inv-border, #E7D8CB);
+  white-space: nowrap;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-grid .sheet-table td,
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-grid .sheet-table th {
+  border-right: 1px solid var(--inv-border);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-grid .sheet-table td:last-child,
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-grid .sheet-table th:last-child {
+  border-right: 0;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-minimal {
+  border: 0;
+  border-radius: 0;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-minimal .sheet-table td {
+  border-bottom: 1px solid var(--inv-tint);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-underline {
+  border: 0;
+  border-top: 2px solid var(--inv-primary);
+  border-radius: 0;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-underline .sheet-table th {
+  background: transparent;
+  color: var(--inv-primary);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-underline .sheet-table td {
+  border-bottom: 1px solid var(--inv-border);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-striped .sheet-table tbody tr:nth-child(odd) td {
+  background: var(--inv-tint);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-receipt {
+  border: 0;
+  border-radius: 0;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-receipt .sheet-table th {
+  background: transparent;
+  border-bottom: 1px dashed var(--inv-primary);
+  color: var(--inv-primary);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-receipt .sheet-table td {
+  border-bottom: 1px dashed var(--inv-border);
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-clean {
+  border: 0;
+  border-radius: 0;
+}
+
+.landing-root .tax-invoice-sheet .sheet-table-wrapper.is-clean .sheet-table th {
+  background: var(--inv-tint);
+  color: var(--inv-primary);
+  border-bottom: 1.5px solid var(--inv-primary);
+}
+
+.landing-root .tax-invoice-sheet .sheet-feat-pill {
+  background: var(--inv-tint, #F5ECE3);
+  border-color: var(--inv-border, #E7D8CB);
+  color: var(--inv-secondary, #2D211C);
+  font-size: 0.65rem;
+  padding: 2px 7px;
+}
+
+.landing-root .tax-invoice-sheet .sheet-feat-icon,
+.landing-root .tax-invoice-sheet .sheet-verified-icon {
+  color: var(--inv-primary, #9A4F2F) !important;
+}
+
+.landing-root .tax-invoice-sheet .sheet-qr-icon {
+  color: var(--inv-secondary, #2D211C) !important;
+}
+
+.landing-root .tax-invoice-sheet .sheet-footer-clean {
+  border-top-color: var(--inv-border, #E7D8CB);
+}
+
+.landing-root .tax-invoice-sheet .qr-box {
+  border-color: var(--inv-border, #E7D8CB);
+  background: var(--inv-tint, #fff);
+}
+
+.landing-root .tax-invoice-sheet .digital-stamp {
+  border-color: var(--inv-border, #E7D8CB);
+  background: var(--inv-tint, #F5ECE3);
+  color: var(--inv-secondary, #74371F);
+}
+
+.landing-root .tax-invoice-sheet .stamp-main {
+  color: var(--inv-primary, #74371F);
+}
+
+/* Specific Format Helpers */
+.sheet-mini-label {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--inv-primary);
+  margin-bottom: 4px;
+}
+
+/* Amazon: Marketplace Slip */
+.sheet-strip-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--inv-secondary);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.sheet-strip-bar .company-logo-badge.is-inline {
+  margin-bottom: 0;
+  color: #FF9900;
+}
+
+.sheet-strip-chip {
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #232F3E;
+  background: #FF9900;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.sheet-dual-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sheet-mini-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--inv-tint);
+  border: 1px solid var(--inv-border);
+}
+
+.sheet-company-tagline.is-compact {
+  margin-bottom: 8px !important;
+}
+
+/* LTIMindtree: Thick Left Accent Stripe */
+.landing-root .tax-invoice-sheet.sheet-layout-left-accent {
+  border-left: 5px solid var(--inv-primary);
+}
+
+.sheet-exec-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px;
+  background: var(--inv-tint);
+  border-radius: 8px;
+}
+
+.sheet-exec-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Jio: Telecom e-Bill */
+.sheet-telecom-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.sheet-jio-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--inv-secondary);
+  color: #fff;
+  font-weight: 900;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sheet-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.sheet-kpi-pill {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--inv-border);
+  background: var(--inv-tint);
+}
+
+.sheet-kpi-pill.is-accent {
+  border-color: var(--inv-secondary);
+  background: #FFF1F2;
+}
+
+.sheet-kpi-pill.is-accent .sheet-mini-label {
+  color: var(--inv-secondary);
+}
+
+/* Zomato: Centered Modern Receipt */
+.sheet-receipt-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.sheet-dashed-divider {
+  border-top: 1.5px dashed var(--inv-border);
+  margin: 4px 0 10px;
+}
+
+.sheet-receipt-total-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--inv-tint);
+  border: 1px solid var(--inv-border);
+  border-radius: 7px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.sheet-receipt-total-bar .sheet-mini-label {
+  margin-bottom: 0;
+}
+
+/* Infosys: Mirrored Swiss Corporate */
+.invoice-sheet-top.is-mirrored {
+  align-items: center;
+}
+
+.sheet-title-badge.is-left {
+  text-align: left;
+}
+
+.sheet-company-block.is-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.landing-root .tax-invoice-sheet.sheet-layout-corporate-modern {
+  background: linear-gradient(180deg, var(--inv-tint) 0%, #FFFFFF 18%);
+}
+
+/* ============================================================================
+   Redesigned Workflow Section Cards (Moody Photo BG + Sleek Progress Rail)
+   ============================================================================ */
+.landing-root .how-it-works-section {
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(154, 79, 47, 0.30) 0%, transparent 50%),
+    radial-gradient(ellipse at 82% 100%, rgba(223, 162, 75, 0.18) 0%, transparent 50%),
+    linear-gradient(145deg, rgba(32, 22, 17, 0.86) 0%, rgba(48, 33, 25, 0.80) 52%, rgba(28, 19, 15, 0.88) 100%),
+    url('../assets/backgrounds/workflow_dark_bg.jpg') center/cover no-repeat;
+  padding: 96px 0 100px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.landing-root .how-it-works-section::before,
+.landing-root .how-it-works-section::after {
+  display: none;
+}
+
+.landing-root .how-it-works-section .section-pill-tag {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(232, 185, 130, 0.4);
+  color: #F3D7B3;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.landing-root .how-it-works-section .section-main-heading {
+  color: #FFFFFF !important;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+}
+
+.landing-root .how-it-works-section .section-main-sub {
+  color: rgba(245, 236, 227, 0.85) !important;
+}
+
+.landing-root .workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  align-items: stretch;
+  position: relative;
+  z-index: 1;
+}
+
+/* Sleek horizontal connector rail running cleanly behind the cards */
+.landing-root .workflow-steps::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(232, 185, 130, 0.18) 0%,
+    rgba(232, 185, 130, 0.72) 25%,
+    rgba(223, 162, 75, 0.85) 50%,
+    rgba(116, 198, 157, 0.75) 75%,
+    rgba(116, 198, 157, 0.18) 100%
+  );
+  z-index: 0;
+  pointer-events: none;
+}
+
+.landing-root .workflow-step-card.wf-card-v2 {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 24px 24px 22px;
+  overflow: visible;
+  position: relative;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 100% 0%, var(--wf-tint, #FAF3EB) 0%, rgba(255, 255, 255, 0) 50%),
+    #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: 22px;
+  box-shadow: 0 26px 52px -20px rgba(8, 5, 3, 0.6), 0 4px 12px rgba(8, 5, 3, 0.2);
+  transition: transform 240ms cubic-bezier(.2, .7, .25, 1), border-color 240ms ease, box-shadow 240ms ease;
+}
+
+.landing-root .workflow-step-card.wf-card-v2::before,
+.landing-root .workflow-step-card.wf-card-v2:not(:last-child)::after {
+  display: none !important;
+  content: none !important;
+}
+
+.landing-root .workflow-step-card.wf-card-v2:hover {
+  transform: translateY(-6px);
+  border-color: var(--wf-border, #EEDCB8);
+  box-shadow: 0 32px 60px -20px rgba(8, 5, 3, 0.72), 0 10px 22px rgba(8, 5, 3, 0.28);
+}
+
+/* Landing Page Atmospheric Section Backgrounds */
+.landing-root .feature-interactive-section#payments {
+  background:
+    linear-gradient(135deg, rgba(253, 250, 246, 0.88) 0%, rgba(253, 250, 246, 0.78) 55%, rgba(245, 236, 227, 0.86) 100%),
+    url('../assets/backgrounds/payments_studio_bg.jpg') center/cover no-repeat;
+}
+
+.landing-root .feature-interactive-section#share {
+  background:
+    linear-gradient(180deg, rgba(250, 244, 236, 0.86) 0%, rgba(253, 250, 246, 0.92) 100%),
+    url('../assets/backgrounds/payments_studio_bg.jpg') right center/cover no-repeat;
+}
+
+.landing-root .feature-interactive-section#inventory {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(253, 250, 246, 0.88) 100%),
+    url('../assets/features/invoice_records.jpg') center/cover no-repeat;
+}
+
+.landing-root .landing-benefits-section {
+  background:
+    linear-gradient(180deg, rgba(245, 236, 227, 0.82) 0%, rgba(253, 250, 246, 0.90) 100%),
+    url('../assets/backgrounds/payments_studio_bg.jpg') center bottom/cover no-repeat;
+}
+
+@media (max-width: 900px) {
+  .landing-root .workflow-steps::before {
+    display: none;
+  }
+}
+
+/* Distinct Per-Card Color Themes for Billing Tools Ribbon */
+.landing-root .feature-ribbon-card {
+  background: linear-gradient(135deg, var(--feat-bg, #FFFFFF) 0%, #FFFFFF 82%);
+  border: 1.5px solid var(--feat-border, #E7D8CB);
+  box-shadow: 0 12px 26px -18px rgba(45, 33, 28, 0.25), 0 2px 6px rgba(45, 33, 28, 0.03);
+}
+
+.landing-root .feature-ribbon-card:hover {
+  border-color: var(--feat-accent, #9A4F2F);
+  box-shadow: 0 18px 34px -18px rgba(45, 33, 28, 0.34), 0 4px 10px rgba(45, 33, 28, 0.05);
+}
+
+.landing-root .feature-ribbon-card .feature-ribbon-art {
+  border-color: var(--feat-border, rgba(231, 216, 203, 0.8));
+}
+
+.landing-root .feature-ribbon-card .feature-ribbon-icon {
+  background: var(--feat-icon-bg, #FFFFFF);
+  border: 1px solid var(--feat-border, #E7D8CB);
+  color: var(--feat-accent, #9A4F2F);
+  box-shadow: 0 4px 12px rgba(45, 33, 28, 0.14);
+}
+
+.landing-root .feature-ribbon-card .feature-ribbon-content h3 {
+  color: var(--feat-title, #2D211C);
+}
+
+.landing-root .feature-ribbon-card .feature-ribbon-content p {
+  color: #5E524B;
+}
+
+.wf-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.wf-step-badge-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--wf-tint, #FAF3EB);
+  border: 1px solid var(--wf-border, #EADFD2);
+}
+
+.wf-step-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--wf-accent, #9A4F2F);
+  opacity: 0.85;
+}
+
+.wf-step-num {
+  font-size: 0.86rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--wf-accent, #9A4F2F);
+  letter-spacing: -0.01em;
+}
+
+.wf-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--wf-border, #EADFD2);
+  color: var(--wf-accent, #9A4F2F);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -8px rgba(45, 33, 28, 0.22);
+}
+
+/* Mini Realistic UI Previews */
+.wf-mini-ui {
+  background: #FAF7F3;
+  border: 1px solid #ECE2D8;
+  border-radius: 16px;
+  padding: 14px 15px;
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 122px;
+  justify-content: space-between;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.wf-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wf-mini-head {
+  padding-bottom: 7px;
+  border-bottom: 1px dashed #E6DACD;
+}
+
+.wf-mini-code {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #4A3B34;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wf-mini-method {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #7C5214;
+}
+
+.wf-mini-chip {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.wf-chip-sage {
+  background: #E8F5ED;
+  color: #216244;
+  border: 1px solid #CBE7D6;
+}
+
+.wf-chip-amber {
+  background: #FEF3DC;
+  color: #9A6416;
+  border: 1px solid #F2D79B;
+}
+
+.wf-mini-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #3D2E28;
+}
+
+.wf-mini-line.wf-mini-muted {
+  color: #84746C;
+  font-size: 0.68rem;
+}
+
+.wf-mini-amount-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.wf-mini-check {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #E8F5ED;
+  color: #236C39;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.wf-mini-amount-row strong {
+  display: block;
+  font-size: 0.92rem;
+  color: #2D211C;
+  line-height: 1.2;
+}
+
+.wf-mini-amount-row small {
+  display: block;
+  font-size: 0.63rem;
+  color: #84746C;
+}
+
+.wf-mini-attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  background: #FFFFFF;
+  border: 1px solid #E8DDD2;
+  border-radius: 10px;
+}
+
+.wf-pdf-tag {
+  font-size: 0.6rem;
+  font-weight: 900;
+  color: #9A4F2F;
+  background: #FAF0EA;
+  border: 1px solid #EAD3C5;
+  padding: 5px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.wf-mini-attachment strong {
+  display: block;
+  font-size: 0.7rem;
+  color: #2D211C;
+  line-height: 1.2;
+}
+
+.wf-mini-attachment small {
+  display: block;
+  font-size: 0.61rem;
+  color: #84746C;
+}
+
+.wf-mini-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 7px;
+  border-top: 1px solid #ECE2D7;
+  font-size: 0.68rem;
+  color: #7D6E66;
+}
+
+.wf-mini-total strong {
+  font-size: 0.82rem;
+  color: #2D211C;
+}
+
+.wf-text-sage {
+  color: #216244 !important;
+}
+
+.wf-mini-link-pill {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #2D6A4F;
+  background: #E8F5ED;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.wf-card-body {
+  flex: 1;
+}
+
+.landing-root .workflow-step-card.wf-card-v2 h3 {
+  margin: 0 0 7px;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #2D211C;
+  letter-spacing: -0.015em;
+}
+
+.landing-root .workflow-step-card.wf-card-v2 p {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.6;
+  color: #6F615A;
+}
+
+.wf-card-footer {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #F1E8DF;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--wf-accent, #9A4F2F);
+}
+
+.wf-meta-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wf-accent, #9A4F2F);
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .landing-root .workflow-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .landing-root .workflow-step-card.wf-card-v2:not(:last-child)::after {
+    display: none;
+  }
+}
