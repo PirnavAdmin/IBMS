@@ -30,6 +30,7 @@ const VerifyOtp = lazyPage(() => import('../pages/VerifyOtp/VerifyOtp'), 'Verify
 const ResetPassword = lazyPage(() => import('../pages/ResetPassword/ResetPassword'), 'ResetPassword');
 const Dashboard = lazyPage(() => import('../pages/Dashboard/Dashboard'), 'Dashboard');
 const SubscriptionsPage = lazyPage(() => import('../pages/Subscriptions/SubscriptionsPage'), 'SubscriptionsPage');
+const RenewSubscription = lazyPage(() => import('../pages/Subscriptions/RenewSubscription'), 'RenewSubscription');
 const ModulePlaceholder = lazyPage(() => import('../pages/ModulePlaceholder/ModulePlaceholder'), 'ModulePlaceholder');
 const AuditActivity = lazyPage(() => import('../pages/AuditActivity/AuditActivity'), 'AuditActivity');
 const SettingsWorkspace = lazyPage(() => import('../pages/Settings/SettingsWorkspace'), 'SettingsWorkspace');
@@ -106,6 +107,7 @@ export const AppRoutes = () => (
     <Route path="/verify-otp" element={<VerifyOtp />} />
     <Route path="/reset-password" element={<ResetPassword />} />
     <Route path="/pay/:id" element={<PublicInvoicePayment />} />
+    <Route path="/renew-subscription/:token" element={<RenewSubscription />} />
 
     {/* Application Routes */}
     <Route element={<ProtectedRoute><FormDraftProvider><AppLayout /></FormDraftProvider></ProtectedRoute>}>

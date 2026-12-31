@@ -271,7 +271,7 @@ public class CreateTemplateRequest
 
     // Direct section toggles from Screen 2
     public string? TemplateDesign { get => Layout.TemplateDesign; set => Layout.TemplateDesign = value; }
-    public string? TemplateName { get => Name; set => Name = value; }
+    public string? TemplateName { get => Name; set => Name = value ?? string.Empty; }
     public Dictionary<string, bool>? Sections { get => Layout.Sections; set { if (value != null) Layout.Sections = value; } }
 }
 
@@ -300,7 +300,7 @@ public class UpdateTemplateRequest
     public TermsConfigDto Terms { get; set; } = new();
 
     public string? TemplateDesign { get => Layout.TemplateDesign; set => Layout.TemplateDesign = value; }
-    public string? TemplateName { get => Name; set => Name = value; }
+    public string? TemplateName { get => Name; set => Name = value ?? string.Empty; }
     public Dictionary<string, bool>? Sections { get => Layout.Sections; set { if (value != null) Layout.Sections = value; } }
 }
 

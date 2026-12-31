@@ -86,6 +86,10 @@ public class UpdateProductRequest
 
     public bool IsVisibleToCustomers { get; set; } = true;
 
+    public bool IsSubscriptionEnabled { get; set; } = false;
+
+    public int? ExternalApplicationId { get; set; }
+
     public string? RowVersion { get; set; }
 
     public List<ServicePricingPlanRequest>? PricingPlans { get; set; }

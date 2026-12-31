@@ -201,6 +201,15 @@ export const productValidationSchema = yup.object({
   isVisibleToCustomers: yup
     .boolean()
     .default(true),
+
+  isSubscriptionEnabled: yup
+    .boolean()
+    .default(false),
+
+  externalApplicationId: yup
+    .string()
+    .nullable()
+    .optional(),
 });
 
 export const DEFAULT_PRODUCT_VALUES = {
@@ -225,6 +234,8 @@ export const DEFAULT_PRODUCT_VALUES = {
   status: 'Active',
   imageUrl: '',
   isVisibleToCustomers: true,
+  isSubscriptionEnabled: false,
+  externalApplicationId: '',
 };
 
 export function resolveProductUnit({ unit, customUnit }) {

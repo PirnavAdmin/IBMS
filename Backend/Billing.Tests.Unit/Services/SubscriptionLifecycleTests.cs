@@ -701,4 +701,280 @@ public class SubscriptionLifecycleTests
         // 4. Tenant 2 subscription remains completely untouched
         Assert.Equal("ReadyForActivation", t2Sub.SubscriptionStatus);
     }
+
+    [Fact]
+    public async Task ConfirmAccessActivationAndDeactivation_UpdatesAccessStatusAndEmitsEvents()
+    {
+        var h = BuildHarness();
+        var sub = new SoftwareSubscription
+        {
+            Id = 901,
+            TenantId = TenantId,
+            SubscriptionCode = "SUB-2026-0901",
+            CustomerId = 10,
+            ProductId = 20,
+            SubscriptionStatus = "ReadyForActivation",
+            PaymentStatus = "Paid",
+            AccessStatus = "ActivationPending",
+            BillingCycle = "Monthly",
+            StartDateUtc = DateTime.UtcNow,
+            ExpiryDateUtc = DateTime.UtcNow.AddMonths(1)
+        };
+        h.Subscriptions.Add(sub);
+
+        var actRes = await h.SubSvc.ConfirmAccessActivationAsync(
+            901, TenantId, externalApplicationId: 7, "IntegrationApp:EMS",
+            new ExternalAccessConfirmationRequest { Success = true, ExternalReference = "EMS-TENANT-99" });
+
+        Assert.True(actRes.Success);
+        Assert.Equal("Active", sub.SubscriptionStatus);
+        Assert.Equal("Active", sub.AccessStatus);
+        Assert.Equal("EMS-TENANT-99", sub.ExternalReference);
+        Assert.NotNull(sub.AccessConfirmedAtUtc);
+        Assert.Contains(h.Triggers, t => t.EventType == "SubscriptionActivated");
+
+        var deactRes = await h.SubSvc.ConfirmAccessDeactivationAsync(
+            901, TenantId, externalApplicationId: 7, "IntegrationApp:EMS",
+            new ExternalAccessConfirmationRequest { Success = true, Notes = "Access revoked in EMS" });
+
+        Assert.True(deactRes.Success);
+        Assert.Equal("Deactivated", sub.AccessStatus);
+        Assert.NotNull(sub.DeactivatedAtUtc);
+        Assert.Contains(h.Triggers, t => t.EventType == "SubscriptionDeactivated");
+    }
+
+    [Fact]
+    public async Task ConfirmAccessActivation_WhenExternalReportsFailure_SetsActivationFailed()
+    {
+        var h = BuildHarness();
+        var sub = new SoftwareSubscription
+        {
+            Id = 902,
+            TenantId = TenantId,
+            SubscriptionCode = "SUB-2026-0902",
+            CustomerId = 10,
+            ProductId = 20,
+            SubscriptionStatus = "ReadyForActivation",
+            PaymentStatus = "Paid",
+            AccessStatus = "ActivationPending",
+            BillingCycle = "Monthly"
+        };
+        h.Subscriptions.Add(sub);
+
+        var res = await h.SubSvc.ConfirmAccessActivationAsync(
+            902, TenantId, 7, "IntegrationApp:EMS",
+            new ExternalAccessConfirmationRequest { Success = false, Notes = "Provisioning timeout" });
+
+        Assert.True(res.Success);
+        Assert.Equal("ActivationFailed", sub.AccessStatus);
+        Assert.Equal("ReadyForActivation", sub.SubscriptionStatus);
+    }
+
+    [Fact]
+    public async Task RenewalToken_ValidatesAndRejectsTamperedOrExpiredTokens()
+    {
+        var h = BuildHarness();
+        var sub = new SoftwareSubscription
+        {
+            Id = 903,
+            TenantId = TenantId,
+            SubscriptionCode = "SUB-2026-0903",
+            CustomerId = 10,
+            ProductId = 20,
+            Customer = new Customer { Id = 10, TenantId = TenantId, Name = "Acme", Currency = "INR" },
+            Product = new Product { Id = 20, TenantId = TenantId, Name = "EMS Suite", Price = 1999m, Currency = "INR" },
+            SubscriptionStatus = "Expired",
+            PaymentStatus = "Paid",
+            AccessStatus = "DeactivationPending",
+            BillingCycle = "Monthly",
+            ExpiryDateUtc = DateTime.UtcNow.AddDays(-1)
+        };
+        h.Subscriptions.Add(sub);
+
+        var validToken = h.SubSvc.GenerateRenewalToken(903, TenantId, 10);
+        var details = await h.SubSvc.GetRenewalDetailsByTokenAsync(validToken);
+        Assert.True(details.Success);
+        Assert.Equal("EMS Suite", details.Data!.SoftwareProductName);
+
+        var tampered = validToken[..^1] + (validToken.EndsWith("A") ? "B" : "A");
+        var tamperedRes = await h.SubSvc.GetRenewalDetailsByTokenAsync(tampered);
+        Assert.False(tamperedRes.Success);
+
+        var expiredToken = h.SubSvc.GenerateRenewalToken(903, TenantId, 10, DateTime.UtcNow.AddMinutes(-5));
+        var expiredRes = await h.SubSvc.GetRenewalDetailsByTokenAsync(expiredToken);
+        Assert.False(expiredRes.Success);
+    }
+
+    [Fact]
+    public async Task ExternalSubscriptionsController_EnforcesClientCredentialsAndTenantIsolation()
+    {
+        var h = BuildHarness();
+        var t2Sub = new SoftwareSubscription
+        {
+            Id = 904,
+            TenantId = 2,
+            SubscriptionCode = "SUB-2026-0904",
+            CustomerId = 90,
+            ProductId = 91,
+            SubscriptionStatus = "ReadyForActivation",
+            PaymentStatus = "Paid",
+            AccessStatus = "ActivationPending"
+        };
+        h.Subscriptions.Add(t2Sub);
+
+        var appRepo = new Mock<IIntegrationApplicationRepository>();
+        var secSvc = new Mock<IWebhookSecurityService>();
+        appRepo.Setup(r => r.GetByClientIdAsync("app_t1")).ReturnsAsync(new IntegrationApplication
+        {
+            Id = 5,
+            TenantId = 1,
+            Name = "EMS",
+            ClientId = "app_t1",
+            ClientSecretHash = "hashed",
+            Status = "Active"
+        });
+        secSvc.Setup(s => s.VerifyHashedSecret("secret_ok", "hashed")).Returns(true);
+        secSvc.Setup(s => s.VerifyHashedSecret("secret_bad", "hashed")).Returns(false);
+
+        var controller = new ExternalSubscriptionsController(h.SubSvc, appRepo.Object, secSvc.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        // Missing credentials -> 401
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetSubscriptions(new SubscriptionQueryParameters(), CancellationToken.None));
+
+        // Wrong secret -> 401
+        controller.Request.Headers["X-Client-Id"] = "app_t1";
+        controller.Request.Headers["X-Client-Secret"] = "secret_bad";
+        Assert.IsType<UnauthorizedObjectResult>(await controller.GetSubscriptions(new SubscriptionQueryParameters(), CancellationToken.None));
+
+        // Valid Tenant 1 app cannot access Tenant 2 subscription -> 404
+        controller.Request.Headers["X-Client-Secret"] = "secret_ok";
+        Assert.IsType<NotFoundObjectResult>(await controller.GetById(904, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ExternalSubscriptionsController_IsolatesDifferentAppsWithinSameTenant()
+    {
+        var h = BuildHarness();
+        var emsSub = new SoftwareSubscription
+        {
+            Id = 905,
+            TenantId = 1,
+            ExternalApplicationId = 5,
+            SubscriptionCode = "SUB-2026-0905",
+            CustomerId = 10,
+            ProductId = 20,
+            SubscriptionStatus = "ReadyForActivation",
+            PaymentStatus = "Paid",
+            AccessStatus = "ActivationPending"
+        };
+        h.Subscriptions.Add(emsSub);
+
+        var appRepo = new Mock<IIntegrationApplicationRepository>();
+        var secSvc = new Mock<IWebhookSecurityService>();
+        appRepo.Setup(r => r.GetByClientIdAsync("app_crm")).ReturnsAsync(new IntegrationApplication
+        {
+            Id = 8,
+            TenantId = 1,
+            Name = "CRM",
+            ClientId = "app_crm",
+            ClientSecretHash = "hashed_crm",
+            Status = "Active"
+        });
+        secSvc.Setup(s => s.VerifyHashedSecret("crm_secret", "hashed_crm")).Returns(true);
+
+        var controller = new ExternalSubscriptionsController(h.SubSvc, appRepo.Object, secSvc.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        controller.Request.Headers["X-Client-Id"] = "app_crm";
+        controller.Request.Headers["X-Client-Secret"] = "crm_secret";
+
+        // CRM (AppId=8) in same tenant cannot view or confirm EMS (AppId=5) subscription
+        Assert.IsType<NotFoundObjectResult>(await controller.GetById(905, CancellationToken.None));
+        Assert.IsType<NotFoundObjectResult>(await controller.ConfirmActivation(905, new ExternalAccessConfirmationRequest { Success = true }, CancellationToken.None));
+        Assert.Equal("ActivationPending", emsSub.AccessStatus);
+    }
+
+    [Fact]
+    public async Task CreateSubscription_WithDraftInvoice_DoesNotEmitPrematureCreatedEvent()
+    {
+        var h = BuildHarness();
+        h.CustRepo.Setup(r => r.GetByIdAsync(10, TenantId)).ReturnsAsync(new Customer { Id = 10, TenantId = TenantId, Name = "Acme" });
+        h.ProdRepo.Setup(r => r.GetByIdAsync(20, TenantId)).ReturnsAsync(new Product { Id = 20, TenantId = TenantId, Name = "EMS", ExternalApplicationId = 5 });
+        h.InvRepo.Setup(r => r.GetByIdAsync(300, TenantId)).ReturnsAsync(new Invoice { Id = 300, TenantId = TenantId, Status = "Draft", TotalAmount = 1000m, BalanceAmount = 1000m });
+
+        var res = await h.SubSvc.CreateSubscriptionAsync(TenantId, new CreateSubscriptionRequest
+        {
+            CustomerId = 10,
+            ProductId = 20,
+            BillingCycle = "Monthly",
+            InvoiceId = 300,
+            CreateInvoice = false
+        }, "Admin", Array.Empty<string>(), Array.Empty<string>());
+
+        Assert.True(res.Success);
+        Assert.Equal(5, res.Data!.ExternalApplicationId);
+        Assert.Equal("Inactive", res.Data.AccessStatus);
+        Assert.DoesNotContain(h.Triggers, t => t.EventType == "SubscriptionCreated");
+    }
+
+    [Fact]
+    public async Task SelfServiceRenewal_RejectsCustomPlanAndReusesPendingRenewalInvoice()
+    {
+        var h = BuildHarness();
+        var sub = new SoftwareSubscription
+        {
+            Id = 906,
+            TenantId = TenantId,
+            SubscriptionCode = "SUB-2026-0906",
+            CustomerId = 10,
+            ProductId = 20,
+            InvoiceId = 100,
+            LatestInvoiceId = 200,
+            Customer = new Customer { Id = 10, TenantId = TenantId, Name = "Acme", Currency = "INR" },
+            Product = new Product
+            {
+                Id = 20,
+                TenantId = TenantId,
+                Name = "EMS",
+                Price = 1000m,
+                Currency = "INR",
+                PricingPlans = new List<ServicePricingPlan>
+                {
+                    new() { Id = 1, ServiceId = 20, BillingCycle = "Monthly", Price = 1000m, CurrencyCode = "INR", Status = "Active" }
+                }
+            },
+            SubscriptionStatus = "RenewalPending",
+            PaymentStatus = "Pending",
+            AccessStatus = "DeactivationPending",
+            BillingCycle = "Monthly",
+            ExpiryDateUtc = DateTime.UtcNow.AddDays(-1)
+        };
+        h.Subscriptions.Add(sub);
+        h.InvRepo.Setup(r => r.GetByIdAsync(200, TenantId)).ReturnsAsync(new Invoice
+        {
+            Id = 200,
+            TenantId = TenantId,
+            InvoiceNumber = "INV-REN-200",
+            Status = "Issued",
+            TotalAmount = 1180m,
+            BalanceAmount = 1180m,
+            Currency = "INR"
+        });
+
+        var token = h.SubSvc.GenerateRenewalToken(906, TenantId, 10);
+        var replayRes = await h.SubSvc.CreateRenewalInvoiceByTokenAsync(token, new SelfServiceRenewSubscriptionRequest { BillingCycle = "Monthly" });
+
+        Assert.True(replayRes.Success);
+        Assert.Equal(200, replayRes.Data!.InvoiceId);
+        Assert.Equal("/pay/200", replayRes.Data.PaymentPath);
+
+        // When no pending renewal invoice exists, Custom cycle is rejected
+        sub.SubscriptionStatus = "Expired";
+        var customRes = await h.SubSvc.CreateRenewalInvoiceByTokenAsync(token, new SelfServiceRenewSubscriptionRequest { BillingCycle = "Custom", DurationDays = 999 });
+        Assert.False(customRes.Success);
+    }
 }

@@ -130,6 +130,7 @@ public class OutboxService : IOutboxService
     private async Task DispatchSingleMessageAsync(OutboxMessage message, string instanceId, CancellationToken cancellationToken)
     {
         var webhooks = await _webhookRepository.GetActiveByEventAsync(message.TenantId, message.EventType);
+        var targetApplicationId = ExtractTargetApplicationId(message.PayloadJson);
         var nowUtc = DateTime.UtcNow;
 
         var eligibleWebhooks = new Dictionary<int, Webhook>();
@@ -137,6 +138,13 @@ public class OutboxService : IOutboxService
 
         foreach (var webhook in webhooks)
         {
+            if (targetApplicationId.HasValue &&
+                webhook.ApplicationId.HasValue &&
+                webhook.ApplicationId.Value != targetApplicationId.Value)
+            {
+                continue;
+            }
+
             if (!IntegrationApplicationPolicy.IsWebhookExecutionAllowed(webhook.Application, out var blockReason))
             {
                 _logger.LogInformation("Skipping Webhook {WebhookId} for Event {EventId}: {Reason}", webhook.Id, message.EventId, blockReason);
@@ -183,6 +191,29 @@ public class OutboxService : IOutboxService
                 _logger.LogError(ex, "HTTP dispatch error after atomic fan-out for WebhookDelivery {DeliveryId}", delivery.Id);
             }
         }
+    }
+
+    private static int? ExtractTargetApplicationId(string payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            if ((root.TryGetProperty("ExternalApplicationId", out var prop) ||
+                 root.TryGetProperty("externalApplicationId", out prop)) &&
+                prop.ValueKind == JsonValueKind.Number &&
+                prop.TryGetInt32(out var appId) &&
+                appId > 0)
+            {
+                return appId;
+            }
+        }
+        catch
+        {
+        }
+        return null;
     }
 
     private static string CreateInstanceClaimId()

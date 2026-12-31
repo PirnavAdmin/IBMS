@@ -40,6 +40,11 @@ public class Product
 
     public bool IsVisibleToCustomers { get; set; } = true;
 
+    public bool IsSubscriptionEnabled { get; set; } = false;
+
+    public int? ExternalApplicationId { get; set; }
+    public IntegrationApplication? ExternalApplication { get; set; }
+
     [NotMapped]
     public bool IsActive
     {

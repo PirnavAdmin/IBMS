@@ -351,8 +351,8 @@ public class InvoiceTemplateService : IInvoiceTemplateService
 
         // Direct editing of the default template is allowed; only validate unique name.
 
-        if (await _templateRepository.ExistsByNameAsync(request.Name, tenantId, excludeId: id))
-            throw new InvalidOperationException($"An invoice template with the name '{request.Name}' already exists.");
+        if (await _templateRepository.ExistsByNameAsync(validName, tenantId, excludeId: id))
+            throw new InvalidOperationException($"An invoice template with the name '{validName}' already exists.");
 
         template.Name = validName;
         template.Description = request.Description;
@@ -951,7 +951,7 @@ public class InvoiceTemplateService : IInvoiceTemplateService
             {
                 TenantId = tenantId,
                 InvoiceId = invoice.Id,
-                InvoiceSnapshotId = snapshot.Id,
+                InvoiceSnapshotId = snapshot?.Id,
                 DocumentType = "Invoice",
                 StorageProvider = Billing.Domain.Enums.DocumentStorageProvider.Local,
                 StoragePath = storagePath,

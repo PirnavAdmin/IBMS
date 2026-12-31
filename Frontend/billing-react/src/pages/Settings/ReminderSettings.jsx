@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import NotificationsActiveOutlined from '@mui/icons-material/NotificationsActiveOutlined';
 import EventRepeatOutlined from '@mui/icons-material/EventRepeatOutlined';
 import SaveOutlined from '@mui/icons-material/SaveOutlined';
+import SubscriptionsOutlined from '@mui/icons-material/SubscriptionsOutlined';
 import { apiClient, getUserFriendlyError } from 'billing-api-client';
 import { SettingsPageHeader } from './SettingsPageHeader';
 import { DashboardErrorState } from '../../components/dashboard/DashboardStates';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
+import { SubscriptionReminderSettingsPanel } from '../Subscriptions/SubscriptionReminderSettingsPanel';
 import { errorPresentation } from '../../utils/errorPresentation';
 import './settings.css';
 
@@ -81,6 +86,7 @@ export const reminderService = {
 };
 
 export function ReminderSettings() {
+  const [reminderTab, setReminderTab] = useState('payment');
   const [form, setForm] = useState(DEFAULT_REMINDER_SETTINGS);
   const [saved, setSaved] = useState(DEFAULT_REMINDER_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -157,20 +163,50 @@ export function ReminderSettings() {
   return (
     <main className="settings-page">
       <SettingsPageHeader
-        title="Payment Reminders"
-        description="Configure automated reminder schedules for partial-payment invoices and overdue balances."
+        title="Reminders & Expiry Notifications"
+        description="Configure automated reminder schedules for invoice payments and software subscription expiries."
       >
-        <Button
-          variant="contained"
-          startIcon={<SaveOutlined />}
-          disabled={!loaded || loading || saving || hasValidationErrors || !dirty}
-          onClick={handleSave}
-        >
-          {saving ? 'Saving...' : 'Save Changes'}
-        </Button>
+        {reminderTab === 'payment' && (
+          <Button
+            variant="contained"
+            startIcon={<SaveOutlined />}
+            disabled={!loaded || loading || saving || hasValidationErrors || !dirty}
+            onClick={handleSave}
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        )}
       </SettingsPageHeader>
 
-      {loadError ? (
+      <Box sx={{ maxWidth: 1360, mx: 'auto', mb: 2.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs
+          value={reminderTab}
+          onChange={(_, value) => setReminderTab(value)}
+          aria-label="Reminder configuration sections"
+        >
+          <Tab
+            value="payment"
+            icon={<NotificationsActiveOutlined fontSize="small" />}
+            iconPosition="start"
+            label="Invoice & Payment Reminders"
+          />
+          <Tab
+            value="subscription"
+            icon={<SubscriptionsOutlined fontSize="small" />}
+            iconPosition="start"
+            label="Subscription Expiry Reminders"
+          />
+        </Tabs>
+      </Box>
+
+      {reminderTab === 'subscription' ? (
+        <Box sx={{ maxWidth: 1360, mx: 'auto' }}>
+          <SubscriptionReminderSettingsPanel
+            showHeader
+            onSaved={(msg) => setToast(msg)}
+          />
+        </Box>
+      ) : loadError ? (
         <DashboardErrorState title="Unable to load reminder settings" message={loadError} onRetry={load} />
       ) : loading ? (
         <section className="settings-panel settings-full">

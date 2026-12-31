@@ -28,6 +28,7 @@ import { useRegionalSettings } from '../../services/regionalSettingsService';
 import { getBillingCurrencyPreference, setBillingCurrencyPreference } from '../../utils/billingCurrencyPreference';
 import { InvoiceActions } from "./components/InvoiceActions";
 import { WorkspacePagination } from "../../components/WorkspacePagination";
+import { isCustomerPortalRole } from "../../utils/permissionUtils";
 import { InvoiceDateRangeFilter } from "./components/InvoiceDateRangeFilter";
 import {
   InvoiceShell,
@@ -87,6 +88,7 @@ export function InvoiceList() {
   const [statusMenuMaxHeight, setStatusMenuMaxHeight] = useState(320);
   const [paymentMenuMaxHeight, setPaymentMenuMaxHeight] = useState(320);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const isCustomer = isCustomerPortalRole();
   const user = useInvoiceUser();
   const { selectedCountries = [] } = useRegionalSettings();
 
@@ -195,8 +197,8 @@ export function InvoiceList() {
   }, [canLoadList, list.isSuccess, list.data, filters.page, filters.pageSize]);
   return (
     <InvoiceShell
-      title="Invoices"
-      subtitle="Create, issue and manage customer invoices."
+      title={isCustomer ? "My Invoices" : "Invoices"}
+      subtitle={isCustomer ? "View your invoices, download PDFs, and pay outstanding balances." : "Create, issue and manage customer invoices."}
       actions={
         <>
           <div className="invoice-currency-control">
@@ -617,7 +619,9 @@ export function InvoiceList() {
                           <p className="invoice-table-empty-desc">
                             {querySearch
                               ? `No invoices match "${querySearch}". Check for typos or try clearing your filters.`
-                              : "No invoices found. Create an invoice or adjust your filters."}
+                              : isCustomer
+                                ? "No invoices found for your account."
+                                : "No invoices found. Create an invoice or adjust your filters."}
                           </p>
                           {(Boolean(querySearch) || Boolean(filters.status) || Boolean(filters.paymentState) || Boolean(filters.startDate) || Boolean(filters.endDate)) && (
                             <Button

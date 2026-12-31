@@ -33,6 +33,22 @@ export const subscriptionService = {
     return apiClient.post(`/api/v1/subscriptions/${id}/cancel`, { reason });
   },
 
+  async confirmActivation(id, payload = { success: true }) {
+    return apiClient.post(`/api/v1/subscriptions/${id}/confirm-activation`, payload);
+  },
+
+  async confirmDeactivation(id, payload = { success: true }) {
+    return apiClient.post(`/api/v1/subscriptions/${id}/confirm-deactivation`, payload);
+  },
+
+  async getRenewalDetailsByToken(token) {
+    return apiClient.get(`/api/v1/subscriptions/renew-token/${encodeURIComponent(token)}`);
+  },
+
+  async createRenewalInvoiceByToken(token, payload) {
+    return apiClient.post(`/api/v1/subscriptions/renew-token/${encodeURIComponent(token)}`, payload);
+  },
+
   async getReminderSettings() {
     return apiClient.get('/api/v1/subscriptions/reminder-settings');
   },
@@ -58,6 +74,6 @@ export const subscriptionService = {
   },
 
   async getProducts() {
-    return apiClient.get('/api/v1/products', { params: { pageNumber: 1, pageSize: 100 } });
+    return apiClient.get('/api/v1/products', { params: { type: 'Service', status: 'Active', pageNumber: 1, pageSize: 100 } });
   },
 };

@@ -25,6 +25,8 @@ public class InvoiceService : IInvoiceService
     private readonly IQuotationRepository? _quotationRepository;
     private readonly ICurrencyService? _currencyService;
     private readonly ICustomerRepository? _customerRepository;
+    private readonly ISubscriptionRepository? _subscriptionRepository;
+    private readonly ISubscriptionTriggerService? _subscriptionTriggerService;
 
     public InvoiceService(
         IInvoiceRepository invoiceRepository,
@@ -40,7 +42,9 @@ public class InvoiceService : IInvoiceService
         INotificationService? notificationService = null,
         IQuotationRepository? quotationRepository = null,
         ICurrencyService? currencyService = null,
-        ICustomerRepository? customerRepository = null)
+        ICustomerRepository? customerRepository = null,
+        ISubscriptionRepository? subscriptionRepository = null,
+        ISubscriptionTriggerService? subscriptionTriggerService = null)
     {
         _invoiceRepository = invoiceRepository;
         _numberGenerationService = numberGenerationService;
@@ -56,6 +60,8 @@ public class InvoiceService : IInvoiceService
         _quotationRepository = quotationRepository;
         _currencyService = currencyService;
         _customerRepository = customerRepository;
+        _subscriptionRepository = subscriptionRepository;
+        _subscriptionTriggerService = subscriptionTriggerService;
     }
 
     public async Task<ApiResponse<DocumentCurrencyDetailsDto>> GetCurrencyDetailsAsync(int id, int tenantId)
@@ -537,6 +543,28 @@ public class InvoiceService : IInvoiceService
             
             await _unitOfWork.CommitTransactionAsync();
 
+            if (_subscriptionRepository != null && _subscriptionTriggerService != null)
+            {
+                try
+                {
+                    var linkedSub = await _subscriptionRepository.GetByInvoiceIdAsync(invoice.Id, tenantId);
+                    if (linkedSub != null && string.Equals(linkedSub.SubscriptionStatus, "PendingPayment", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await _subscriptionTriggerService.EmitEventAsync(
+                            linkedSub,
+                            "SubscriptionCreated",
+                            $"sub:{linkedSub.Id}:created",
+                            invoice.Id,
+                            sendCustomerEmail: false,
+                            publishWebhook: true);
+                    }
+                }
+                catch
+                {
+                    // Non-blocking: invoice issuance already committed
+                }
+            }
+
             // Customer emails are sent explicitly via SendInvoiceAsync rather than during issuance.
             return ApiResponse<Invoice>.Ok(invoice, "Invoice issued successfully.");
         }
@@ -752,7 +780,7 @@ public class InvoiceService : IInvoiceService
                             EntityType = "Invoice",
                             EntityId = invoice.Id,
                             Channel = "Email",
-                            Recipient = invoice.Customer.Email,
+                            Recipient = invoice.Customer?.Email ?? string.Empty,
                             Subject = subject,
                             Message = body,
                             Status = "Sent",
@@ -780,7 +808,7 @@ public class InvoiceService : IInvoiceService
                             EntityType = "Invoice",
                             EntityId = invoice.Id,
                             Channel = "Email",
-                            Recipient = invoice.Customer.Email,
+                            Recipient = invoice.Customer?.Email ?? string.Empty,
                             Subject = subject,
                             Message = body,
                             Status = "Failed",
@@ -806,7 +834,7 @@ public class InvoiceService : IInvoiceService
             TenantId = tenantId,
             InvoiceId = invoice.Id,
             CommunicationType = "Email",
-            Recipient = invoice.Customer.Email,
+            Recipient = invoice.Customer?.Email ?? string.Empty,
             Subject = subject,
             Message = body,
             Status = "Sent",
@@ -816,7 +844,7 @@ public class InvoiceService : IInvoiceService
         await _communicationRepository.AddAsync(communication);
 
         // Update Audit
-        await _auditLogRepository.AddAsync(new Billing.Domain.Entities.AuditLog { TenantId = tenantId, EntityName = "Invoice", EntityId = invoice.Id.ToString(), Action = "Delivered", UserName = userName ?? "System", Changes = $"Invoice {invoice.InvoiceNumber} delivered to {invoice.Customer.Email}.", Timestamp = DateTime.UtcNow });
+        await _auditLogRepository.AddAsync(new Billing.Domain.Entities.AuditLog { TenantId = tenantId, EntityName = "Invoice", EntityId = invoice.Id.ToString(), Action = "Delivered", UserName = userName ?? "System", Changes = $"Invoice {invoice.InvoiceNumber} delivered to {invoice.Customer?.Email}.", Timestamp = DateTime.UtcNow });
 
         if (invoice.Status == "Issued")
         {
@@ -837,7 +865,7 @@ public class InvoiceService : IInvoiceService
                 Currency = invoice.GetCurrency(),
                 Status = invoice.Status,
                 PaymentStatus = DeriveInvoicePaymentStatus(invoice),
-                Recipient = invoice.Customer.Email,
+                Recipient = invoice.Customer?.Email,
                 SentAtUtc = DateTime.UtcNow
             });
         }

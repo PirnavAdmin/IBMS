@@ -71,6 +71,13 @@ public class SubscriptionRepository : ISubscriptionRepository
             query = query.Where(s => s.SubscriptionStatus == status);
         }
 
+        if (!string.IsNullOrWhiteSpace(parameters.AccessStatus) &&
+            !string.Equals(parameters.AccessStatus, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            var accessStatus = parameters.AccessStatus.Trim();
+            query = query.Where(s => s.AccessStatus == accessStatus);
+        }
+
         if (parameters.ExpiringSoonOnly)
         {
             var now = DateTime.UtcNow;
@@ -83,6 +90,9 @@ public class SubscriptionRepository : ISubscriptionRepository
 
         if (parameters.ProductId.HasValue)
             query = query.Where(s => s.ProductId == parameters.ProductId.Value);
+
+        if (parameters.ExternalApplicationId.HasValue)
+            query = query.Where(s => s.ExternalApplicationId == parameters.ExternalApplicationId.Value);
 
         var page = Math.Max(1, parameters.PageNumber);
         var pageSize = Math.Clamp(parameters.PageSize, 1, 100);
@@ -120,6 +130,7 @@ public class SubscriptionRepository : ISubscriptionRepository
                             s.ExpiryDateUtc <= expiredAtUtc)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.SubscriptionStatus, "Expired")
+                    .SetProperty(s => s.AccessStatus, "DeactivationPending")
                     .SetProperty(s => s.ExpiredAtUtc, expiredAtUtc)
                     .SetProperty(s => s.UpdatedAtUtc, expiredAtUtc)
                     .SetProperty(s => s.RowVersion, expiredAtUtc),
@@ -131,6 +142,7 @@ public class SubscriptionRepository : ISubscriptionRepository
                 if (tracked != null)
                 {
                     tracked.SubscriptionStatus = "Expired";
+                    tracked.AccessStatus = "DeactivationPending";
                     tracked.ExpiredAtUtc = expiredAtUtc;
                     tracked.UpdatedAtUtc = expiredAtUtc;
                     tracked.RowVersion = expiredAtUtc;
@@ -148,6 +160,7 @@ public class SubscriptionRepository : ISubscriptionRepository
         if (sub == null) return false;
 
         sub.SubscriptionStatus = "Expired";
+        sub.AccessStatus = "DeactivationPending";
         sub.ExpiredAtUtc = expiredAtUtc;
         sub.UpdatedAtUtc = expiredAtUtc;
         sub.RowVersion = expiredAtUtc;
@@ -162,7 +175,7 @@ public class SubscriptionRepository : ISubscriptionRepository
         var rows = await _context.SoftwareSubscriptions
             .AsNoTracking()
             .Where(s => s.TenantId == tenantId)
-            .Select(s => new { s.SubscriptionStatus, s.ExpiryDateUtc })
+            .Select(s => new { s.SubscriptionStatus, s.AccessStatus, s.ExpiryDateUtc })
             .ToListAsync(ct);
 
         return new SubscriptionSummaryDto
@@ -174,7 +187,9 @@ public class SubscriptionRepository : ISubscriptionRepository
             ExpiringSoonCount = rows.Count(r => r.SubscriptionStatus == "Active" && r.ExpiryDateUtc >= now && r.ExpiryDateUtc <= horizon),
             ExpiredCount = rows.Count(r => r.SubscriptionStatus == "Expired"),
             SuspendedCount = rows.Count(r => r.SubscriptionStatus == "Suspended"),
-            CancelledCount = rows.Count(r => r.SubscriptionStatus == "Cancelled")
+            CancelledCount = rows.Count(r => r.SubscriptionStatus == "Cancelled"),
+            ActivationPendingCount = rows.Count(r => r.AccessStatus == "ActivationPending"),
+            DeactivationPendingCount = rows.Count(r => r.AccessStatus == "DeactivationPending")
         };
     }
 

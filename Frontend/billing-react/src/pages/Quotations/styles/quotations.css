@@ -3,7 +3,8 @@
 
 /* Compact list filters: reveal the filter fields only when the Filters button is selected. */
 .quote-list-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: flex-start; gap: 12px; margin-bottom: 22px; padding-top: 4px; }
-.quote-inline-filters { display: grid; grid-template-columns: minmax(230px, 1.5fr) minmax(160px, 1fr) minmax(150px, .9fr) minmax(150px, .9fr) minmax(145px, .9fr) auto; align-items: center; gap: 10px; margin: 12px 0 20px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
+.quote-inline-filters { display: grid; grid-template-columns: minmax(200px, 1.4fr) minmax(145px, 1fr) minmax(135px, .9fr) minmax(135px, .9fr) minmax(135px, .9fr) auto; align-items: center; gap: 10px; margin: 12px 0 20px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fcfaf8; }
+.quote-inline-filters.quote-inline-filters-customer { grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(140px, 1fr)) auto; }
 .quote-inline-filters .quote-search-group { min-width: 0; }
 .quote-inline-filters .quote-search { width: 100%; max-width: none; }
 .quote-inline-filters.quote-list-toolbar .quote-search { max-width: none; }
@@ -56,7 +57,7 @@
 .quote-filter-dropdown .quote-filter-cancel, .quote-filter-dropdown .quote-filter-back-button { margin-right: auto; }
 @media (max-width: 1100px) { .quote-inline-filters { grid-template-columns: minmax(220px, 1fr) repeat(2, minmax(145px, .7fr)) auto; } .quote-inline-actions { grid-column: 2 / -1; justify-self: end; } }
 @media (max-width: 700px) { .quote-list-toolbar.quote-inline-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; } .quote-inline-filters > .quote-search-group { grid-column: 1 / -1; } .quote-inline-filters > .quote-inline-select { width: 100%; } .quote-inline-actions { grid-column: 1 / -1; justify-self: start; } .quote-inline-filters .quote-audit-menu > .quote-btn { width: auto; } .quote-audit-dropdown { left: auto; right: 0; width: min(300px, 100%); } }
-@container workspace (max-width: 1180px) {
+@container workspace (max-width: 920px) {
   .quote-list-toolbar.quote-inline-filters { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(130px, 1fr)); align-items: center; }
   .quote-inline-actions { grid-column: 1 / -1; justify-self: end; }
 }

@@ -465,7 +465,7 @@ public class EmailService : IEmailService
             await smtp.SendAsync(email, cancellationToken);
             await smtp.DisconnectAsync(true, cancellationToken);
 
-            _logger.LogInformation(
+            _logger.LogDebug(
                 "Successfully dispatched email to {Recipient} via tenant {TenantId} SMTP host {Host}:{Port}",
                 toEmail, setting.TenantId, smtpHost, smtpPort);
         }

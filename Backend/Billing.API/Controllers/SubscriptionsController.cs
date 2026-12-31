@@ -123,6 +123,44 @@ public class SubscriptionsController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPost("{id:int}/confirm-activation")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager")]
+    public async Task<IActionResult> ConfirmActivation(int id, [FromBody] ExternalAccessConfirmationRequest? request, CancellationToken ct)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var result = await _subscriptionService.ConfirmAccessActivationAsync(id, tenantId.Value, null, GetActor(), request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("{id:int}/confirm-deactivation")]
+    [Authorize(Roles = "TenantAdmin,SuperAdmin,Admin,BillingManager")]
+    public async Task<IActionResult> ConfirmDeactivation(int id, [FromBody] ExternalAccessConfirmationRequest? request, CancellationToken ct)
+    {
+        var tenantId = GetTenantId();
+        if (!tenantId.HasValue) return Forbid();
+
+        var result = await _subscriptionService.ConfirmAccessDeactivationAsync(id, tenantId.Value, null, GetActor(), request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("renew-token/{token}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetRenewalDetailsByToken([FromRoute] string token, CancellationToken ct)
+    {
+        var result = await _subscriptionService.GetRenewalDetailsByTokenAsync(token, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpPost("renew-token/{token}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> CreateRenewalInvoiceByToken([FromRoute] string token, [FromBody] SelfServiceRenewSubscriptionRequest request, CancellationToken ct)
+    {
+        var result = await _subscriptionService.CreateRenewalInvoiceByTokenAsync(token, request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpGet("reminder-settings")]
     public async Task<IActionResult> GetReminderSettings(CancellationToken ct)
     {

@@ -452,6 +452,12 @@ public class BillingDbContext : DbContext
             entity.Property(p => p.Status).HasMaxLength(32).HasDefaultValue("Active").IsRequired();
             entity.Property(p => p.ImageUrl).HasMaxLength(1000);
             entity.Property(p => p.IsVisibleToCustomers).HasDefaultValue(true);
+            entity.Property(p => p.IsSubscriptionEnabled).HasDefaultValue(false);
+            entity.HasIndex(p => new { p.TenantId, p.ExternalApplicationId });
+            entity.HasOne(p => p.ExternalApplication)
+                  .WithMany()
+                  .HasForeignKey(p => p.ExternalApplicationId)
+                  .OnDelete(DeleteBehavior.SetNull);
             entity.Ignore(p => p.IsActive);
             entity.Property(p => p.RowVersion).IsRowVersion();
 
@@ -1397,10 +1403,14 @@ public class BillingDbContext : DbContext
             entity.Property(e => e.SubscriptionCode).HasMaxLength(64).IsRequired();
             entity.Property(e => e.SubscriptionStatus).HasMaxLength(40).IsRequired();
             entity.Property(e => e.PaymentStatus).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.AccessStatus).HasMaxLength(40).HasDefaultValue("Inactive").IsRequired();
+            entity.Property(e => e.ExternalReference).HasMaxLength(128);
+            entity.Property(e => e.AccessNotes).HasMaxLength(1000);
             entity.Property(e => e.BillingCycle).HasMaxLength(40).IsRequired();
             entity.Property(e => e.Notes).HasMaxLength(1000);
             entity.HasIndex(e => new { e.TenantId, e.SubscriptionCode }).IsUnique();
             entity.HasIndex(e => new { e.TenantId, e.SubscriptionStatus, e.ExpiryDateUtc });
+            entity.HasIndex(e => new { e.TenantId, e.AccessStatus });
             entity.HasIndex(e => new { e.TenantId, e.InvoiceId });
             entity.HasIndex(e => new { e.TenantId, e.LatestInvoiceId });
 

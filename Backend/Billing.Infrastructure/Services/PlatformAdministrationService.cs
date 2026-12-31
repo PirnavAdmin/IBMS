@@ -1422,13 +1422,13 @@ public class PlatformAdministrationService : IPlatformAdministrationService
             catch (DbUpdateConcurrencyException)
             {
                 if (transaction != null) await transaction.RollbackAsync(cancellationToken);
-                return (false, "A concurrency conflict occurred. Platform settings were modified by another administrator.", null, "CONCURRENCY_CONFLICT");
+                return (false, "A concurrency conflict occurred. Platform settings were modified by another administrator.", (PlatformSettingsDto?)null, "CONCURRENCY_CONFLICT");
             }
             catch (Exception ex)
             {
                 if (transaction != null) await transaction.RollbackAsync(cancellationToken);
                 _logger?.LogError(ex, "Failed to update platform settings: {Message}", ex.Message);
-                return (false, "Failed to update platform settings. Changes were rolled back.", null, "SETTINGS_UPDATE_FAILED");
+                return (false, "Failed to update platform settings. Changes were rolled back.", (PlatformSettingsDto?)null, "SETTINGS_UPDATE_FAILED");
             }
             finally
             {

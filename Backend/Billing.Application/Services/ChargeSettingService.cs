@@ -116,7 +116,7 @@ public class ChargeSettingService : IChargeSettingService
         var charge = new ChargeConfiguration
         {
             TenantId = tenantId,
-            Name = request.Name.Trim(),
+            Name = request.Name?.Trim() ?? string.Empty,
             Code = code,
             Description = request.Description?.Trim(),
             ChargeType = parsedChargeType,
@@ -238,7 +238,7 @@ public class ChargeSettingService : IChargeSettingService
             return ApiResponse<ChargeConfigurationDto>.Fail("Charge percentage cannot exceed 100.", errorCode: "VALIDATION_ERROR");
         }
 
-        charge.Name = request.Name.Trim();
+        charge.Name = request.Name?.Trim() ?? string.Empty;
         charge.Description = request.Description?.Trim();
         charge.ChargeType = parsedChargeType;
         charge.CalculationType = parsedCalcType;

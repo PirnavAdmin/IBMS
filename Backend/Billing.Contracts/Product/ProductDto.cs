@@ -32,6 +32,8 @@ public class ProductDto
     public bool IsActive { get; set; } = true;
     public string? ImageUrl { get; set; }
     public bool IsVisibleToCustomers { get; set; } = true;
+    public bool IsSubscriptionEnabled { get; set; } = false;
+    public int? ExternalApplicationId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? UpdatedAtUtc { get; set; }
     public string? RowVersion { get; set; }

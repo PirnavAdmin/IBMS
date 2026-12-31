@@ -27,6 +27,8 @@ public class QuotationActionService : IQuotationActionService
     private readonly IInAppNotificationService? _inAppNotificationService;
     private readonly IInvoiceTemplateService? _invoiceTemplateService;
     private readonly IPurchaseRequestRepository? _purchaseRequestRepository;
+    private readonly ISubscriptionService? _subscriptionService;
+    private readonly IProductRepository? _productRepository;
 
     public QuotationActionService(
         IQuotationRepository quotationRepository,
@@ -43,7 +45,9 @@ public class QuotationActionService : IQuotationActionService
         INotificationService? notificationService = null,
         IInAppNotificationService? inAppNotificationService = null,
         IInvoiceTemplateService? invoiceTemplateService = null,
-        IPurchaseRequestRepository? purchaseRequestRepository = null)
+        IPurchaseRequestRepository? purchaseRequestRepository = null,
+        ISubscriptionService? subscriptionService = null,
+        IProductRepository? productRepository = null)
     {
         _quotationRepository = quotationRepository;
         _invoiceRepository = invoiceRepository;
@@ -60,6 +64,8 @@ public class QuotationActionService : IQuotationActionService
         _inAppNotificationService = inAppNotificationService;
         _invoiceTemplateService = invoiceTemplateService;
         _purchaseRequestRepository = purchaseRequestRepository;
+        _subscriptionService = subscriptionService;
+        _productRepository = productRepository;
     }
 
     public async Task<ApiResponse<bool>> CalculateAndFreezeSnapshotAsync(int quotationId, int tenantId)
@@ -325,7 +331,7 @@ public class QuotationActionService : IQuotationActionService
                 Message = $"Quotation {quotation.QuoteNumber} sent to {recipient}. Items: {quotation.Items.Count}, Total: {quotation.TotalAmount:0.00} {currency}. PDF attached: {(pdfBytes != null ? "Yes" : "No")}.",
                 Status = "Sent",
                 SentAt = DateTime.UtcNow,
-                SentBy = userId
+                SentBy = userId ?? string.Empty
             });
             await _quotationRepository.UpdateAsync(quotation);
             
@@ -336,7 +342,7 @@ public class QuotationActionService : IQuotationActionService
                 EntityName = "Quotation",
                 EntityId = quotationId.ToString(),
                 Action = "Sent",
-                UserName = userId,
+                UserName = userId ?? string.Empty,
                 Changes = $"Status changed to Sent. Quotation email with PDF sent to {recipient}.",
                 Timestamp = DateTime.UtcNow
             };
@@ -826,6 +832,41 @@ public class QuotationActionService : IQuotationActionService
             }
 
             await _unitOfWork.CommitTransactionAsync();
+
+            if (_subscriptionService != null && _productRepository != null)
+            {
+                try
+                {
+                    foreach (var item in quotation.Items)
+                    {
+                        if (!item.ProductId.HasValue || item.ProductId.Value <= 0) continue;
+                        var prod = await _productRepository.GetByIdAsync(item.ProductId.Value, tenantId);
+                        if (prod == null || !prod.IsSubscriptionEnabled) continue;
+
+                        await _subscriptionService.CreateSubscriptionAsync(
+                            tenantId,
+                            new Billing.Contracts.Subscriptions.CreateSubscriptionRequest
+                            {
+                                CustomerId = quotation.CustomerId,
+                                ProductId = prod.Id,
+                                BillingCycle = string.IsNullOrWhiteSpace(item.BillingCycle) ? "Monthly" : item.BillingCycle,
+                                DurationDays = item.CustomDurationDays,
+                                InvoiceId = savedInvoice.Id,
+                                CreateInvoice = false,
+                                SendInvoice = false,
+                                AutoActivateOnPayment = false,
+                                Notes = $"Auto-created from Quotation {quotation.QuoteNumber} -> Invoice {savedInvoice.InvoiceNumber}."
+                            },
+                            userId,
+                            Array.Empty<string>(),
+                            Array.Empty<string>());
+                    }
+                }
+                catch
+                {
+                    // Non-blocking: invoice conversion already committed
+                }
+            }
 
             return ApiResponse<int>.Ok(savedInvoice.Id, "Converted successfully.");
         }

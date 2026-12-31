@@ -28,6 +28,7 @@ import '../styles/product-form.css';
 import { useCategories } from '../services/categoryService';
 import { productService } from '../services/productService';
 import { taxService, toProductTaxCategoryOptions } from '../../../services/taxService';
+import { apiClient } from 'billing-api-client';
 import { phase5Api } from '../../Settings/services/phase5Api';
 import { ProductSelectField } from './ProductSelect';
 import { ProductEditableSelect } from './ProductEditableSelect';
@@ -75,6 +76,8 @@ export const getProductInitialValues = (values) => {
     status: values.status || 'Active',
     imageUrl: values.imageUrl || '',
     isVisibleToCustomers: values.isVisibleToCustomers !== undefined && values.isVisibleToCustomers !== null ? Boolean(values.isVisibleToCustomers) : true,
+    isSubscriptionEnabled: Boolean(values.isSubscriptionEnabled),
+    externalApplicationId: values.externalApplicationId ? String(values.externalApplicationId) : '',
   };
 };
 
@@ -135,6 +138,22 @@ export function ProductForm({
   });
 
   const draft = useReactHookFormDraft(`product:${initialValues?.id || 'new'}`, { reset, watch }, getProductInitialValues(initialValues));
+
+  const { data: integrationApps = [] } = useQuery({
+    queryKey: ['integrations', 'active-for-product'],
+    queryFn: async () => {
+      try {
+        const res = await apiClient.get('/api/v1/integrations', { params: { status: 'Active', pageNumber: 1, pageSize: 100 } });
+        const list = res?.data?.items ?? res?.items ?? res?.data ?? [];
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    staleTime: 60000,
+  });
+
+  const isSubscriptionEnabled = watch('isSubscriptionEnabled');
 
   // Auto-fetch next sequential product code for create mode
   useEffect(() => {
@@ -730,6 +749,59 @@ export function ProductForm({
                   )}
                 />
               </div>
+
+              {isService && (
+                <>
+                  <div className="product-switch-card" style={{ marginTop: 12 }}>
+                    <div className="product-switch-info">
+                      <label htmlFor="productSubscriptionEnabled" className="product-switch-title">Subscription-Enabled Software Service</label>
+                      <span id="product-subscription-enabled-desc" className="product-switch-desc">
+                        Automatically make this service available in Software Subscriptions and create subscriptions when quotations convert to invoices
+                      </span>
+                    </div>
+                    <Controller
+                      name="isSubscriptionEnabled"
+                      control={control}
+                      render={({ field }) => (
+                        <Switch
+                          id="productSubscriptionEnabled"
+                          name={field.name}
+                          inputRef={field.ref}
+                          disabled={isSubmitting}
+                          inputProps={{ 'aria-describedby': 'product-subscription-enabled-desc' }}
+                          checked={Boolean(field.value)}
+                          onChange={(e) => field.onChange(e.target.checked)}
+                          color="primary"
+                        />
+                      )}
+                    />
+                  </div>
+
+                  {isSubscriptionEnabled && (
+                    <div className="product-form-field" style={{ marginTop: 12 }}>
+                      <label htmlFor="productExternalApp" className="product-field-label">
+                        Linked External Software Integration (Optional)
+                      </label>
+                      <select
+                        id="productExternalApp"
+                        className="product-select"
+                        disabled={isSubmitting}
+                        {...register('externalApplicationId')}
+                      >
+                        <option value="">None (Tenant-wide / Manual)</option>
+                        {integrationApps.map((app) => (
+                          <option key={app.id} value={String(app.id)}>
+                            {app.name} ({app.clientId})
+                          </option>
+                        ))}
+                      </select>
+                      <span className="product-field-hint">
+                        Isolates subscription webhooks and activation/deactivation callbacks to this registered integration application
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Product / Service Image */}

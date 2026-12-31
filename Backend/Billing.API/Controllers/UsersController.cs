@@ -226,7 +226,7 @@ public class UsersController : ControllerBase
             }
         }
 
-        var (success, message, user) = await _userService.AssignUserRolesAsync(id, request.Roles);
+        var (success, message, user) = await _userService.AssignUserRolesAsync(id, request.Roles ?? new List<string>());
         if (!success)
         {
             return BadRequest(new { success = false, message });

@@ -37,6 +37,7 @@ import { PaymentReversal } from './PaymentReversal';
 import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { buildPaymentListReport, buildPaymentReceiptReport, getPaymentReportRows, printPaymentDocument } from './paymentReports';
+import { isCustomerPortalRole } from '../../utils/permissionUtils';
 
 const columns = [['paymentNumber','Payment Number / ID'],['paymentDate','Date'],['','Customer'],['','Invoice'],['method','Method'],['amount','Amount'],['status','Status'],['','Actions']];
 
@@ -108,6 +109,7 @@ export const Payments = () => {
     if (new URLSearchParams(location.search).get('gateway') === 'settings') setGatewayOpen(true);
   }, [location.search]);
   useNavbarSearch(search, setSearch, 'Search payments');
+  const isCustomer = isCustomerPortalRole();
   const user = usePaymentUser();
   const gatewayQuery = useQuery({
     queryKey: ['payments', 'gateway-settings'],
@@ -137,10 +139,10 @@ export const Payments = () => {
     catch (error) { setPrintError(error.message || 'Unable to prepare the payments report.'); }
     finally { setPrinting(false); }
   };
-  return <PaymentShell title="Payment Management" actions={<>{user.permissions.create && <Button component={Link} to="/payments/new" variant="contained" startIcon={<Add />}>Record Payment</Button>}{user.permissions.create && <Button variant="outlined" onClick={() => setGatewayOpen(true)} startIcon={<TuneOutlined />}>{gatewayModeLabel}</Button>}<Button aria-label="Refresh payments" variant="outlined"  onClick={() => query.refetch()} disabled={query.isFetching || dateError} startIcon={<Refresh />}>Refresh</Button><Button aria-label="Print all filtered payments" variant="outlined"  onClick={printList} disabled={printing || query.isFetching || Boolean(query.error) || !items.length || search.trim() !== filters.search} startIcon={<LocalPrintshopOutlined />}>{printing ? 'Preparing Print...' : 'Print'}</Button><Button aria-label="Export payments ledger to Excel" variant="outlined" onClick={() => { const u = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || window.location.origin.replace(':3000', ':5271')) + '/api/v1/payments/gateway/export-excel'; window.open(u, '_blank'); }} startIcon={<DownloadOutlined />}>Export Excel</Button></>}>
+  return <PaymentShell title={isCustomer ? "My Payments" : "Payment Management"} actions={<>{user.permissions.create && <Button component={Link} to="/payments/new" variant="contained" startIcon={<Add />}>Record Payment</Button>}{user.permissions.create && <Button variant="outlined" onClick={() => setGatewayOpen(true)} startIcon={<TuneOutlined />}>{gatewayModeLabel}</Button>}<Button aria-label="Refresh payments" variant="outlined"  onClick={() => query.refetch()} disabled={query.isFetching || dateError} startIcon={<Refresh />}>Refresh</Button><Button aria-label="Print all filtered payments" variant="outlined"  onClick={printList} disabled={printing || query.isFetching || Boolean(query.error) || !items.length || search.trim() !== filters.search} startIcon={<LocalPrintshopOutlined />}>{printing ? 'Preparing Print...' : 'Print'}</Button>{!isCustomer && <Button aria-label="Export payments ledger to Excel" variant="outlined" onClick={() => { const u = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || window.location.origin.replace(':3000', ':5271')) + '/api/v1/payments/gateway/export-excel'; window.open(u, '_blank'); }} startIcon={<DownloadOutlined />}>Export Excel</Button>}</>}>
     <FeedbackSnackbar message={printError || gatewayNotice} onClose={() => { setPrintError(''); setGatewayNotice(''); }} severity={printError ? 'error' : 'success'} />
     <section className="payment-panel payment-table-card" aria-label="Payment list">
-      <header className="payment-card-heading"><div><h2>Payments</h2><p>All recorded customer payments</p></div>{query.data?.totalCount > 0 && <span className="payment-count">{query.data.totalCount} payments{filters.currency ? ` ? ${filters.currency}` : ''}</span>}</header>
+      <header className="payment-card-heading"><div><h2>{isCustomer ? "My Payments" : "Payments"}</h2><p>{isCustomer ? "Your recorded payments and receipts" : "All recorded customer payments"}</p></div>{query.data?.totalCount > 0 && <span className="payment-count">{query.data.totalCount} payments{filters.currency ? ` ? ${filters.currency}` : ''}</span>}</header>
     <div className="payment-filters" role="search" aria-label="Payment filters">
       <SearchField size="small" className="payment-search" InputProps={{ startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> }} inputProps={{ "aria-label": "Search payments by number or customer" }} placeholder="Number or customer" value={search} onChange={event => setSearch(event.target.value)} />
       <FilterSelectField size="small" select inputProps={{ "aria-label": "Filter payments by status" }} value={filters.status} onChange={event => change({ status: event.target.value })}><MenuItem value="">All Statuses</MenuItem>{PAYMENT_STATUSES.map(status => <MenuItem key={status} value={status}>{status}</MenuItem>)}</FilterSelectField>

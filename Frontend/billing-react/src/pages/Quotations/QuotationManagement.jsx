@@ -166,7 +166,20 @@ export function QuotationManagement() {
     }catch(e){setListFailed(true);setError(message(e));}finally{setLoading(false);}
   };
   const handledPrRef = useRef(null);
+  const handledQuoteIdRef = useRef(null);
   useEffect(()=>{load();return()=>{generation.current++;};},[]);
+  useEffect(()=>{
+    if (loading || !quotes.length) return;
+    const params = new URLSearchParams(location.search || '');
+    const rawQuoteId = params.get('quotationId');
+    const qId = Number(rawQuoteId);
+    if (!Number.isInteger(qId) || qId <= 0 || handledQuoteIdRef.current === qId) return;
+    const match = quotes.find(q => Number(q.id) === qId);
+    if (!match) return;
+    handledQuoteIdRef.current = qId;
+    setCurrent(match);
+    setScreen('details');
+  }, [loading, quotes, location.search]);
   useEffect(()=>{
     if (isCustomer || loading) return;
     const params = new URLSearchParams(location.search || '');

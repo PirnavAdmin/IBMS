@@ -46,6 +46,7 @@ const routeModules = {
   '/portal/products': 'portal-products',
   '/portal/purchase-requests': 'portal-purchase-requests',
   '/products': 'products',
+  '/subscriptions': 'subscriptions',
   '/credit-notes': 'credit-notes',
   '/recurring-billing': 'recurring',
   '/expenses': 'expenses',

@@ -217,6 +217,10 @@ namespace Billing.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ApprovalRemarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
                     b.Property<DateTime?>("ApprovedAtUtc")
                         .HasColumnType("datetime(6)");
 
@@ -251,32 +255,24 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
-                    b.Property<string>("ApprovalRemarks")
-                        .HasMaxLength(1000)
-                        .HasColumnType("varchar(1000)");
-
                     b.Property<string>("CustomerAdditionalComments")
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
 
                     b.Property<string>("CustomerRequestIdempotencyKey")
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
-                    b.Property<string>("RejectionAdditionalRemarks")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsCustomerRequest")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(false);
-
-                    b.Property<int>("CustomerId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("InvoiceId")
-                        .HasColumnType("int");
 
                     b.Property<DateTime?>("IssuedAtUtc")
                         .HasColumnType("datetime(6)");
@@ -304,6 +300,10 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("RejectedBy")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
+
+                    b.Property<string>("RejectionAdditionalRemarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
@@ -363,12 +363,12 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "CustomerId");
 
-                    b.HasIndex("TenantId", "CustomerId", "InvoiceId", "CustomerRequestIdempotencyKey")
-                        .IsUnique();
-
                     b.HasIndex("TenantId", "InvoiceId");
 
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "CustomerId", "InvoiceId", "CustomerRequestIdempotencyKey")
+                        .IsUnique();
 
                     b.ToTable("CreditNotes");
                 });
@@ -2449,6 +2449,9 @@ namespace Billing.Infrastructure.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0.00m);
 
+                    b.Property<int?>("ExternalApplicationId")
+                        .HasColumnType("int");
+
                     b.Property<string>("HsnSacCode")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");
@@ -2456,6 +2459,11 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("IsSubscriptionEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsVisibleToCustomers")
                         .ValueGeneratedOnAdd()
@@ -2518,7 +2526,11 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("CreatedAtUtc");
 
+                    b.HasIndex("ExternalApplicationId");
+
                     b.HasIndex("TenantId", "CategoryId");
+
+                    b.HasIndex("TenantId", "ExternalApplicationId");
 
                     b.HasIndex("TenantId", "ProductCode")
                         .IsUnique();
@@ -3235,6 +3247,20 @@ namespace Billing.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AccessConfirmedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("AccessNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("AccessStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasDefaultValue("Inactive");
+
                     b.Property<DateTime?>("ActivatedAtUtc")
                         .HasColumnType("datetime(6)");
 
@@ -3258,6 +3284,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("DeactivatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<int?>("DurationDays")
                         .HasColumnType("int");
 
@@ -3266,6 +3295,13 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<DateTime>("ExpiryDateUtc")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("ExternalApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
 
                     b.Property<int?>("InvoiceId")
                         .HasColumnType("int");
@@ -3325,6 +3361,8 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("LatestInvoiceId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("TenantId", "AccessStatus");
 
                     b.HasIndex("TenantId", "InvoiceId");
 
@@ -4751,11 +4789,18 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Billing.Domain.Entities.IntegrationApplication", "ExternalApplication")
+                        .WithMany()
+                        .HasForeignKey("ExternalApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Billing.Domain.Entities.Tenant", "Tenant")
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ExternalApplication");
 
                     b.Navigation("ProductCategory");
 

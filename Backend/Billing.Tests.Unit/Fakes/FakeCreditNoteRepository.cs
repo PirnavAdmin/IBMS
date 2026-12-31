@@ -310,4 +310,10 @@ public class FakeCreditNoteRepository : ICreditNoteRepository
         };
         return copy;
     }
+
+    public Task<CustomerCreditNoteRequestSummaryDto> GetCustomerRequestSummaryAsync(
+        int tenantId,
+        int? customerId = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(new CustomerCreditNoteRequestSummaryDto());
 }

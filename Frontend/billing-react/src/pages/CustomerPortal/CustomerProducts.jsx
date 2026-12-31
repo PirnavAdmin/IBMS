@@ -19,8 +19,11 @@ import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import ShoppingCartCheckoutOutlined from '@mui/icons-material/ShoppingCartCheckoutOutlined';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined';
 import { productApi, purchaseRequestApi } from 'billing-api-client';
 import { formatCurrencyValue } from '../../services/currencyService';
+import { SearchField } from '../../components/SearchField';
+import { FilterSelectField } from '../../components/FilterSelectField';
 import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { useNavbarSearch } from '../../hooks/useNavbarSearch';
 import { isCustomerPortalRole } from '../../utils/permissionUtils';
@@ -260,17 +263,15 @@ export function CustomerProducts() {
           alignItems: 'center',
         }}
       >
-        <TextField
+        <SearchField
           size="small"
+          label="Search catalog"
           placeholder="Search products or services..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch}
           sx={{ flex: '1 1 260px' }}
-          InputProps={{
-            startAdornment: <SearchOutlined fontSize="small" sx={{ color: '#8A7362', mr: 1 }} />,
-          }}
         />
-        <TextField
+        <FilterSelectField
           select
           size="small"
           label="Type"
@@ -281,10 +282,11 @@ export function CustomerProducts() {
           <MenuItem value="All">All Types</MenuItem>
           <MenuItem value="Product">Products</MenuItem>
           <MenuItem value="Service">Services</MenuItem>
-        </TextField>
+        </FilterSelectField>
         {(search || typeFilter !== 'All') && (
           <Button
             size="small"
+            startIcon={<RestartAltOutlined />}
             onClick={() => {
               setSearch('');
               setTypeFilter('All');

@@ -175,8 +175,8 @@ public class CreditNoteService : ICreditNoteService
         {
             InvoiceId = request.InvoiceId,
             Type = request.CreditType,
-            Reason = request.ReasonCategory.Trim(),
-            Notes = request.DetailedExplanation.Trim(),
+            Reason = request.ReasonCategory?.Trim() ?? string.Empty,
+            Notes = request.DetailedExplanation?.Trim() ?? string.Empty,
             IdempotencyKey = request.IdempotencyKey?.Trim(),
             Items = request.Items.Select(item => new CreateCreditNoteItemRequest
             {
@@ -1272,7 +1272,7 @@ public class CreditNoteService : ICreditNoteService
             await _unitOfWork.CommitTransactionAsync();
 
             var invoice = await _invoiceRepository.GetByIdAsync(creditNote.InvoiceId, tenantId, cancellationToken);
-            if (creditNote.IsCustomerRequest)
+            if (creditNote.IsCustomerRequest && invoice != null)
                 await NotifyTenantOfCustomerRequestAsync(creditNote, invoice, cancelled: true);
             return ApiResponse<CreditNoteDetailDto>.Ok(MapToDetailDto(updated, invoice), "Credit note cancelled successfully.");
         }

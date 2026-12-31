@@ -22,6 +22,13 @@ public class StandardizedApiErrorMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 499;
+            }
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception intercepted by StandardizedApiErrorMiddleware: {Message}", ex.Message);

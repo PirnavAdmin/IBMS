@@ -608,7 +608,7 @@ public class InvoiceTemplatesController : ControllerBase
     }
 
     /// <summary>
-    /// Retrieve audit trail activity log for all template and PDF document events (Audit & Traceability screen).
+    /// Retrieve audit trail activity log for all template and PDF document events (Audit &amp; Traceability screen).
     /// </summary>
     [HttpGet("audit")]
     [ProducesResponseType(typeof(ApiResponse<List<TemplateAuditLogDto>>), StatusCodes.Status200OK)]

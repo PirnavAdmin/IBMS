@@ -86,6 +86,10 @@ public class CreateProductRequest
 
     public bool IsVisibleToCustomers { get; set; } = true;
 
+    public bool IsSubscriptionEnabled { get; set; } = false;
+
+    public int? ExternalApplicationId { get; set; }
+
     public List<ServicePricingPlanRequest>? PricingPlans { get; set; }
 
     [Range(0.00, 999999999.99, ErrorMessage = "Weekly price must be a non-negative number.")]

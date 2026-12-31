@@ -22,6 +22,12 @@ public class SoftwareSubscriptionDto
     public DateTime ExpiryDateUtc { get; set; }
     public string SubscriptionStatus { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
+    public string AccessStatus { get; set; } = "Inactive";
+    public int? ExternalApplicationId { get; set; }
+    public string? ExternalReference { get; set; }
+    public DateTime? AccessConfirmedAtUtc { get; set; }
+    public DateTime? DeactivatedAtUtc { get; set; }
+    public string? AccessNotes { get; set; }
     public string BillingCycle { get; set; } = string.Empty;
     public int? DurationDays { get; set; }
     public bool AutoActivateOnPayment { get; set; }
@@ -122,6 +128,8 @@ public class CreateSubscriptionRequest
 
     public bool AutoRenew { get; set; } = false;
 
+    public int? ExternalApplicationId { get; set; }
+
     [MaxLength(1000)]
     public string? Notes { get; set; }
 }
@@ -192,10 +200,12 @@ public class SubscriptionQueryParameters
 {
     public string? Search { get; set; }
     public string? Status { get; set; }
+    public string? AccessStatus { get; set; }
     public bool ExpiringSoonOnly { get; set; }
     public int ExpiringWithinDays { get; set; } = 7;
     public int? CustomerId { get; set; }
     public int? ProductId { get; set; }
+    public int? ExternalApplicationId { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 10;
 }
@@ -219,4 +229,63 @@ public class SubscriptionSummaryDto
     public int ExpiredCount { get; set; }
     public int SuspendedCount { get; set; }
     public int CancelledCount { get; set; }
+    public int ActivationPendingCount { get; set; }
+    public int DeactivationPendingCount { get; set; }
+}
+
+public class ExternalAccessConfirmationRequest
+{
+    public bool Success { get; set; } = true;
+
+    [MaxLength(128)]
+    public string? ExternalReference { get; set; }
+
+    [MaxLength(1000)]
+    public string? Notes { get; set; }
+}
+
+public class SubscriptionRenewalPlanOptionDto
+{
+    public int? ServicePlanId { get; set; }
+    public string BillingCycle { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string Currency { get; set; } = "INR";
+    public int DurationDays { get; set; }
+}
+
+public class SubscriptionRenewalLinkDto
+{
+    public int SubscriptionId { get; set; }
+    public string SubscriptionCode { get; set; } = string.Empty;
+    public string CustomerName { get; set; } = string.Empty;
+    public string SoftwareProductName { get; set; } = string.Empty;
+    public string PreviousBillingCycle { get; set; } = string.Empty;
+    public string SubscriptionStatus { get; set; } = string.Empty;
+    public string AccessStatus { get; set; } = string.Empty;
+    public DateTime ExpiryDateUtc { get; set; }
+    public string Currency { get; set; } = "INR";
+    public string? RenewalInstructions { get; set; }
+    public string? ContactEmail { get; set; }
+    public string? ContactPhone { get; set; }
+    public List<SubscriptionRenewalPlanOptionDto> AvailablePlans { get; set; } = new();
+}
+
+public class SelfServiceRenewSubscriptionRequest
+{
+    [Required]
+    [MaxLength(40)]
+    public string BillingCycle { get; set; } = "Monthly";
+
+    public int? DurationDays { get; set; }
+    public int? ServicePlanId { get; set; }
+}
+
+public class SelfServiceRenewSubscriptionResponse
+{
+    public int SubscriptionId { get; set; }
+    public int InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+    public string Currency { get; set; } = "INR";
+    public string PaymentPath { get; set; } = string.Empty;
 }

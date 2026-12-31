@@ -96,6 +96,8 @@ public class ProductService : IProductService
             Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim(),
             ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim(),
             IsVisibleToCustomers = request.IsVisibleToCustomers,
+            IsSubscriptionEnabled = request.IsSubscriptionEnabled,
+            ExternalApplicationId = request.ExternalApplicationId,
             CreatedAtUtc = DateTime.UtcNow,
             RowVersion = DateTime.UtcNow
         };
@@ -211,6 +213,8 @@ public class ProductService : IProductService
         product.Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim();
         product.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
         product.IsVisibleToCustomers = request.IsVisibleToCustomers;
+        product.IsSubscriptionEnabled = request.IsSubscriptionEnabled;
+        product.ExternalApplicationId = request.ExternalApplicationId;
         product.UpdatedAtUtc = DateTime.UtcNow;
         product.RowVersion = DateTime.UtcNow;
 
@@ -678,6 +682,8 @@ public class ProductService : IProductService
             IsActive = p.IsActive,
             ImageUrl = p.ImageUrl,
             IsVisibleToCustomers = p.IsVisibleToCustomers,
+            IsSubscriptionEnabled = p.IsSubscriptionEnabled,
+            ExternalApplicationId = p.ExternalApplicationId,
             CreatedAtUtc = p.CreatedAtUtc,
             UpdatedAtUtc = p.UpdatedAtUtc,
             RowVersion = Convert.ToBase64String(BitConverter.GetBytes(p.RowVersion.Ticks)),

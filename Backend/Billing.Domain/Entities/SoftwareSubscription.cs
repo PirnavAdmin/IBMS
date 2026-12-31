@@ -38,6 +38,17 @@ public class SoftwareSubscription
     public string PaymentStatus { get; set; } = "Pending";
 
     /// <summary>
+    /// External software access status: Inactive, ActivationPending, Active, ActivationFailed, DeactivationPending, Deactivated.
+    /// </summary>
+    public string AccessStatus { get; set; } = "Inactive";
+
+    public int? ExternalApplicationId { get; set; }
+    public string? ExternalReference { get; set; }
+    public DateTime? AccessConfirmedAtUtc { get; set; }
+    public DateTime? DeactivatedAtUtc { get; set; }
+    public string? AccessNotes { get; set; }
+
+    /// <summary>
     /// Billing cycle / duration: Weekly, Monthly, Quarterly, Half-Yearly, Yearly, Custom.
     /// </summary>
     public string BillingCycle { get; set; } = "Monthly";

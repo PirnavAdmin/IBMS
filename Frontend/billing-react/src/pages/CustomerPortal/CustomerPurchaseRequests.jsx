@@ -16,11 +16,21 @@ import Typography from '@mui/material/Typography';
 import CancelOutlined from '@mui/icons-material/CancelOutlined';
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import OpenInNewOutlined from '@mui/icons-material/OpenInNewOutlined';
-import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
+import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
 import { purchaseRequestApi } from 'billing-api-client';
 import { formatCurrencyValue } from '../../services/currencyService';
 import { displayDate } from '../../utils/localDate';
+import { SearchField } from '../../components/SearchField';
+import { FilterSelectField } from '../../components/FilterSelectField';
+import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { WorkspacePagination } from '../../components/WorkspacePagination';
 import { useNavbarSearch } from '../../hooks/useNavbarSearch';
 
@@ -132,28 +142,35 @@ export function CustomerPurchaseRequests() {
             Track your product &amp; service purchase requests, view responses, and access linked quotations.
           </Typography>
         </Box>
-        <Button
-          component={RouterLink}
-          to="/portal/products"
-          variant="contained"
-          startIcon={<Inventory2Outlined />}
-          sx={{
-            textTransform: 'none',
-            borderRadius: '10px',
-            backgroundColor: '#65442E',
-            fontWeight: 600,
-            '&:hover': { backgroundColor: '#523624' },
-          }}
-        >
-          Browse Products &amp; Services
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            startIcon={<RefreshOutlined />}
+            disabled={loading}
+            onClick={loadRequests}
+            sx={{ textTransform: 'none', borderRadius: '10px', borderColor: '#D6C5B3', color: '#65442E', fontWeight: 600 }}
+          >
+            Refresh
+          </Button>
+          <Button
+            component={RouterLink}
+            to="/portal/products"
+            variant="contained"
+            startIcon={<Inventory2Outlined />}
+            sx={{
+              textTransform: 'none',
+              borderRadius: '10px',
+              backgroundColor: '#65442E',
+              fontWeight: 600,
+              '&:hover': { backgroundColor: '#523624' },
+            }}
+          >
+            Browse Products &amp; Services
+          </Button>
+        </Box>
       </Box>
 
-      {notice && (
-        <Alert severity="success" onClose={() => setNotice('')} sx={{ mb: 2, borderRadius: '12px' }}>
-          {notice}
-        </Alert>
-      )}
+      <FeedbackSnackbar message={notice} onClose={() => setNotice('')} />
       {error && (
         <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2, borderRadius: '12px' }}>
           {error}
@@ -175,28 +192,26 @@ export function CustomerPurchaseRequests() {
           alignItems: 'center',
         }}
       >
-        <TextField
+        <SearchField
           size="small"
+          label="Search requests"
           placeholder="Search request # or item..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch}
           sx={{ flex: '1 1 220px' }}
-          InputProps={{
-            startAdornment: <SearchOutlined fontSize="small" sx={{ color: '#8A7362', mr: 1 }} />,
-          }}
         />
-        <TextField
+        <FilterSelectField
           select
           size="small"
           label="Status"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          sx={{ minWidth: 160 }}
+          sx={{ minWidth: 165 }}
         >
           {['All', 'Pending', 'Under Review', 'Accepted', 'Quoted', 'Rejected', 'Cancelled'].map((s) => (
             <MenuItem key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</MenuItem>
           ))}
-        </TextField>
+        </FilterSelectField>
         <TextField
           type="date"
           size="small"
@@ -216,6 +231,7 @@ export function CustomerPurchaseRequests() {
         {(search || status !== 'All' || fromDate || toDate) && (
           <Button
             size="small"
+            startIcon={<RestartAltOutlined />}
             onClick={() => {
               setSearch('');
               setStatus('All');
@@ -256,52 +272,52 @@ export function CustomerPurchaseRequests() {
             </Button>
           </Box>
         ) : (
-          <Box sx={{ overflowX: 'auto' }}>
-            <table className="quote-list-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th>Request #</th>
-                  <th>Product / Service</th>
-                  <th>Type</th>
-                  <th>Qty</th>
-                  <th>Billing Plan</th>
-                  <th>Requested Date</th>
-                  <th>Status</th>
-                  <th>Linked Quotation</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+          <TableContainer>
+            <Table size="small" aria-label="Purchase requests">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Request #</TableCell>
+                  <TableCell>Product / Service</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Qty</TableCell>
+                  <TableCell>Billing Plan</TableCell>
+                  <TableCell>Requested Date</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Linked Quotation</TableCell>
+                  <TableCell align="right">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
                 {rows.map((row) => {
                   const badge = STATUS_STYLE[row.status] || { bg: '#F3F4F6', color: '#374151' };
                   const canCancel = ['Pending', 'Under Review'].includes(row.status) && !row.quotationId;
                   return (
-                    <tr key={row.id}>
-                      <td style={{ fontWeight: 700, color: '#231914' }}>{row.requestNumber}</td>
-                      <td>
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 700, color: '#231914' }}>{row.requestNumber}</TableCell>
+                      <TableCell>
                         <Typography variant="body2" fontWeight={600}>{row.primaryItemName}</Typography>
                         {row.tenantResponseReason && (
                           <Typography variant="caption" color="error" display="block">
                             Reason: {row.tenantResponseReason}
                           </Typography>
                         )}
-                      </td>
-                      <td>{row.primaryItemType}</td>
-                      <td>{row.primaryQuantity}</td>
-                      <td>{formatPlan(row.primaryBillingPlan)}</td>
-                      <td>{displayDate(row.createdAtUtc)}</td>
-                      <td>
+                      </TableCell>
+                      <TableCell>{row.primaryItemType}</TableCell>
+                      <TableCell>{row.primaryQuantity}</TableCell>
+                      <TableCell>{formatPlan(row.primaryBillingPlan)}</TableCell>
+                      <TableCell>{displayDate(row.createdAtUtc)}</TableCell>
+                      <TableCell>
                         <Chip
                           size="small"
                           label={row.status}
                           sx={{ backgroundColor: badge.bg, color: badge.color, fontWeight: 700 }}
                         />
-                      </td>
-                      <td>
+                      </TableCell>
+                      <TableCell>
                         {row.quotationNumber ? (
                           <Button
                             component={RouterLink}
-                            to={`/quotations`}
+                            to={row.quotationId ? `/quotations?quotationId=${row.quotationId}` : '/quotations'}
                             size="small"
                             endIcon={<OpenInNewOutlined sx={{ fontSize: 14 }} />}
                             sx={{ textTransform: 'none', fontWeight: 600, color: '#65442E' }}
@@ -311,9 +327,9 @@ export function CustomerPurchaseRequests() {
                         ) : (
                           '—'
                         )}
-                      </td>
-                      <td>
-                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Box sx={{ display: 'inline-flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           <Button
                             size="small"
                             variant="outlined"
@@ -336,13 +352,13 @@ export function CustomerPurchaseRequests() {
                             </Button>
                           )}
                         </Box>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </Box>
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
       </Paper>
 
@@ -389,8 +405,11 @@ export function CustomerPurchaseRequests() {
               {selected.quotationNumber && (
                 <Alert severity="info" sx={{ borderRadius: '10px' }}>
                   Linked Quotation: <strong>{selected.quotationNumber}</strong> — open{' '}
-                  <RouterLink to="/quotations" style={{ color: '#65442E', fontWeight: 700 }}>
-                    My Quotations
+                  <RouterLink
+                    to={selected.quotationId ? `/quotations?quotationId=${selected.quotationId}` : '/quotations'}
+                    style={{ color: '#65442E', fontWeight: 700 }}
+                  >
+                    Open Quotation
                   </RouterLink>{' '}
                   to review, approve, or decline it.
                 </Alert>

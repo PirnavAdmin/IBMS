@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Billing.Application.Common;
 using Billing.Application.Interfaces;
+using Billing.Contracts.Notification;
 using Billing.Domain.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +16,8 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
     private readonly IOutboxService? _outboxService;
     private readonly IEmailService? _emailService;
     private readonly IAuditLogRepository? _auditLogRepository;
+    private readonly IInAppNotificationService? _inAppNotificationService;
+    private readonly IUserRepository? _userRepository;
     private readonly ILogger<SubscriptionTriggerService> _logger;
 
     public SubscriptionTriggerService(
@@ -21,13 +25,17 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
         ILogger<SubscriptionTriggerService> logger,
         IOutboxService? outboxService = null,
         IEmailService? emailService = null,
-        IAuditLogRepository? auditLogRepository = null)
+        IAuditLogRepository? auditLogRepository = null,
+        IInAppNotificationService? inAppNotificationService = null,
+        IUserRepository? userRepository = null)
     {
         _subscriptionRepository = subscriptionRepository;
         _logger = logger;
         _outboxService = outboxService;
         _emailService = emailService;
         _auditLogRepository = auditLogRepository;
+        _inAppNotificationService = inAppNotificationService;
+        _userRepository = userRepository;
     }
 
     public async Task<SubscriptionTriggerEvent> EmitEventAsync(
@@ -62,11 +70,13 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
             CustomerName = subscription.Customer?.Name,
             CustomerEmail = subscription.Customer?.Email,
             ProductId = subscription.ProductId,
+            ExternalApplicationId = subscription.ExternalApplicationId,
             InvoiceId = resolvedInvoiceId,
             SoftwareProductName = productName,
             BillingCycle = subscription.BillingCycle,
             SubscriptionStatus = subscription.SubscriptionStatus,
             PaymentStatus = subscription.PaymentStatus,
+            AccessStatus = subscription.AccessStatus,
             EventDateUtc = now,
             SubscriptionExpiryDateUtc = subscription.ExpiryDateUtc,
             ReminderDaysBeforeExpiry = reminderDaysBeforeExpiry
@@ -109,6 +119,7 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
         }
 
         await DispatchAsync(triggerEvent, subscription, sendCustomerEmail, publishWebhook, reminderSetting, ct);
+        await DispatchInAppNotificationsAsync(triggerEvent, subscription, ct);
         await LogAuditAsync(triggerEvent, ct);
 
         return triggerEvent;
@@ -289,7 +300,7 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
         }
     }
 
-    private static (string Subject, string Body) BuildSubscriptionEmail(
+    private (string Subject, string Body) BuildSubscriptionEmail(
         SubscriptionTriggerEvent ev,
         SoftwareSubscription sub,
         SubscriptionReminderSetting? setting)
@@ -299,11 +310,21 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
         var expiryStr = sub.ExpiryDateUtc.ToString("dd MMM yyyy 'at' HH:mm 'UTC'");
         var instructions = WebUtility.HtmlEncode(
             string.IsNullOrWhiteSpace(setting?.RenewalInstructions)
-                ? "Please log in to your customer portal or contact your billing administrator to renew your subscription before expiry."
+                ? "Please log in to your customer portal or use the Continue Subscription link below to renew."
                 : setting.RenewalInstructions);
         var contactLine = string.IsNullOrWhiteSpace(setting?.ContactEmail) && string.IsNullOrWhiteSpace(setting?.ContactPhone)
             ? string.Empty
             : $"<p><strong>Support Contact:</strong> {WebUtility.HtmlEncode(setting?.ContactEmail ?? "")} {WebUtility.HtmlEncode(setting?.ContactPhone ?? "")}</p>";
+
+        var renewUrl = BuildRenewalUrl(sub);
+        var renewButton = string.IsNullOrWhiteSpace(renewUrl)
+            ? string.Empty
+            : $@"<p style='margin: 20px 0;'>
+                    <a href='{WebUtility.HtmlEncode(renewUrl)}'
+                       style='display:inline-block;padding:12px 22px;background:#5A2508;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;'>
+                        Continue Subscription
+                    </a>
+                </p>";
 
         if (ev.EventType == "SubscriptionExpiryReminder")
         {
@@ -315,8 +336,10 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
                     <h2>Subscription Expiry Reminder</h2>
                     <p>Dear {customerName},</p>
                     <p>Your subscription for <strong>{softwareName}</strong> ({WebUtility.HtmlEncode(sub.SubscriptionCode)}) is approaching expiration: <strong>{stageLabel}</strong>.</p>
-                    <p><strong>Expiry Date:</strong> {expiryStr}</p>
+                    <p><strong>Plan:</strong> {WebUtility.HtmlEncode(sub.BillingCycle)}<br/>
+                       <strong>Expiry Date:</strong> {expiryStr}</p>
                     <p><strong>Renewal Instructions:</strong> {instructions}</p>
+                    {renewButton}
                     {contactLine}
                 </div>";
             return (subject, body);
@@ -330,7 +353,9 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
                     <h2>Subscription Expired</h2>
                     <p>Dear {customerName},</p>
                     <p>Your subscription for <strong>{softwareName}</strong> ({WebUtility.HtmlEncode(sub.SubscriptionCode)}) expired on <strong>{expiryStr}</strong>.</p>
+                    <p><strong>Previous Plan:</strong> {WebUtility.HtmlEncode(sub.BillingCycle)}</p>
                     <p><strong>Renewal Instructions:</strong> {instructions}</p>
+                    {renewButton}
                     {contactLine}
                 </div>";
             return (subject, body);
@@ -346,6 +371,79 @@ public class SubscriptionTriggerService : ISubscriptionTriggerService
                 {contactLine}
             </div>";
         return (genericSubject, genericBody);
+    }
+
+    private static string BuildRenewalUrl(SoftwareSubscription sub)
+    {
+        var baseUrl = AppUrlResolver.GetFrontendBaseUrl().TrimEnd('/');
+        var token = SubscriptionRenewalTokenHelper.GenerateToken(sub.Id, sub.TenantId, sub.CustomerId);
+        return $"{baseUrl}/renew-subscription/{Uri.EscapeDataString(token)}";
+    }
+
+    private async Task DispatchInAppNotificationsAsync(SubscriptionTriggerEvent triggerEvent, SoftwareSubscription subscription, CancellationToken ct)
+    {
+        if (_inAppNotificationService == null) return;
+        if (triggerEvent.EventType is not ("SubscriptionExpiryReminder" or "SubscriptionExpired")) return;
+
+        var isExpired = triggerEvent.EventType == "SubscriptionExpired";
+        var title = isExpired
+            ? $"Subscription Expired: {triggerEvent.SoftwareProductName}"
+            : $"Subscription Expiring in {triggerEvent.ReminderDaysBeforeExpiry ?? 0} Day(s): {triggerEvent.SoftwareProductName}";
+        var customerName = subscription.Customer?.Name ?? $"Customer #{subscription.CustomerId}";
+        var adminMessage = isExpired
+            ? $"{customerName}'s subscription {subscription.SubscriptionCode} for {triggerEvent.SoftwareProductName} expired on {subscription.ExpiryDateUtc:dd MMM yyyy}. External access is pending deactivation."
+            : $"{customerName}'s subscription {subscription.SubscriptionCode} for {triggerEvent.SoftwareProductName} expires on {subscription.ExpiryDateUtc:dd MMM yyyy}.";
+        var customerMessage = isExpired
+            ? $"Your subscription {subscription.SubscriptionCode} for {triggerEvent.SoftwareProductName} expired on {subscription.ExpiryDateUtc:dd MMM yyyy}. Please renew to restore access."
+            : $"Your subscription {subscription.SubscriptionCode} for {triggerEvent.SoftwareProductName} expires on {subscription.ExpiryDateUtc:dd MMM yyyy}.";
+
+        try
+        {
+            await _inAppNotificationService.PublishTenantNotificationAsync(new PublishTenantNotificationCommand
+            {
+                TenantId = triggerEvent.TenantId,
+                EventType = triggerEvent.EventType,
+                EventDeduplicationId = $"{triggerEvent.EventId}:admin",
+                Title = title,
+                Message = adminMessage,
+                ActionModule = "subscriptions",
+                ActionEntityId = subscription.Id.ToString(),
+                TargetRoles = new List<string> { "TenantAdmin", "Admin" }
+            }, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to publish admin in-app notification for subscription event {EventId}", triggerEvent.EventId);
+        }
+
+        if (_userRepository == null) return;
+        try
+        {
+            var users = await _userRepository.GetActiveUsersByTenantAsync(triggerEvent.TenantId);
+            var customerUsers = users.Where(u =>
+                u.CustomerId == subscription.CustomerId ||
+                (!string.IsNullOrWhiteSpace(subscription.Customer?.Email) &&
+                 string.Equals(u.Email, subscription.Customer.Email, StringComparison.OrdinalIgnoreCase)));
+
+            foreach (var cu in customerUsers)
+            {
+                await _inAppNotificationService.CreateInAppNotificationAsync(new CreateInAppNotificationCommand
+                {
+                    TenantId = triggerEvent.TenantId,
+                    RecipientUserId = cu.Id,
+                    EventType = triggerEvent.EventType,
+                    EventDeduplicationId = $"{triggerEvent.EventId}:cust:{cu.Id}",
+                    Title = title,
+                    Message = customerMessage,
+                    ActionModule = "quotations",
+                    ActionEntityId = subscription.Id.ToString()
+                }, ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to publish customer in-app notification for subscription event {EventId}", triggerEvent.EventId);
+        }
     }
 
     private static string ToSnakeCase(string input)
