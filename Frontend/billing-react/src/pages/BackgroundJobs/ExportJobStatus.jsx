@@ -241,15 +241,15 @@ export function ExportJobStatus() {
                 : query.isFetching && !result ? <div role="status">Loading export history…</div>
                   : <div className="background-jobs-table-scroll ibms-table-frame">
                     <table className="background-jobs-table" aria-label="Export job history" aria-busy={query.isFetching}>
-                      <thead><tr><th>Export</th><th>Status</th><th>Progress</th><th>Requested</th><th>Started</th><th>Completed</th><th>File size</th><th>Actions</th></tr></thead>
+                      <thead><tr><th>Export</th><th align="center">Status</th><th>Progress</th><th>Requested</th><th>Started</th><th>Completed</th><th>File size</th><th align="center">Actions</th></tr></thead>
                       <tbody>
                         {visibleItems.map(job => <tr key={job.id}>
                           <td><strong>#{job.id} · {jobTypeLabel(job.jobType)}</strong><span>{job.exportFormat} · {job.requestedBy || 'User'}</span>{job.errorMessage && <span className="export-job-error">{job.errorMessage}</span>}</td>
-                          <td><span className={`export-job-status status-${job.status.toLowerCase()}`}>{job.status}</span></td>
+                          <td align="center"><span className={`export-job-status status-${job.status.toLowerCase()}`}>{job.status}</span></td>
                           <td>{job.totalRecords ? `${job.processedRecords} / ${job.totalRecords}` : job.processedRecords > 0 ? job.processedRecords : job.status === 'Pending' ? 'Queued' : job.status === 'Processing' ? 'Processing…' : 0}</td>
                           <td>{dateTime(job.createdAtUtc)}</td><td>{dateTime(job.startedAtUtc)}</td><td>{dateTime(job.completedAtUtc)}</td>
                           <td>{formatBytes(job.fileSizeBytes)}</td>
-                          <td>{job.status === 'Completed' ? <Button size="small" startIcon={<Download />} onClick={() => download(job)}>Download</Button> : '—'}</td>
+                          <td align="center">{job.status === 'Completed' ? <Button size="small" startIcon={<Download />} onClick={() => download(job)}>Download</Button> : '—'}</td>
                         </tr>)}
                         {!query.isFetching && !visibleItems.length && <tr><td colSpan="8" className="background-jobs-empty">No export jobs found.</td></tr>}
                       </tbody>

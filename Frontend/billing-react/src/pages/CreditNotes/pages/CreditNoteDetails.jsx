@@ -137,14 +137,14 @@ export function CreditNoteDetails() {
             <div className="cn-amount-summary"><div><small>Credit subtotal</small><strong>{money(note.subtotal, note.currency)}</strong></div><div><small>Tax adjustment</small><strong>{money(note.taxAmount, note.currency)}</strong></div><div className="emphasis"><small>Total credit</small><strong>{money(note.total, note.currency)}</strong></div></div>
             <div className="cn-detail-table-wrap ibms-table-frame"><Table size="small"><TableHead><TableRow><TableCell>Description</TableCell><TableCell>Code</TableCell><TableCell align="right">Qty</TableCell><TableCell align="right">Unit price</TableCell><TableCell align="right">Tax</TableCell><TableCell align="right">Total</TableCell></TableRow></TableHead><TableBody>{note.items.map((item, index) => <TableRow key={`${item.id}-${index}`}><TableCell><strong>{item.description}</strong></TableCell><TableCell>{item.code}</TableCell><TableCell align="right">{item.quantity}</TableCell><TableCell align="right">{money(item.unitPrice, note.currency)}</TableCell><TableCell align="right">{item.taxRate}%</TableCell><TableCell align="right">{money(item.totalAmount, note.currency)}</TableCell></TableRow>)}</TableBody></Table></div>
             <div className="cn-detail-summary-footer">
-              <div className="cn-detail-tax-breakdown">
-                <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">Taxable credit</span><strong className="cn-tax-breakdown-value">{money(taxBreakdown.taxable, note.currency)}</strong></div>
-                {taxBreakdown.cgst > 0 && <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">CGST</span><strong className="cn-tax-breakdown-value">{money(taxBreakdown.cgst, note.currency)}</strong></div>}
-                {taxBreakdown.sgst > 0 && <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">SGST</span><strong className="cn-tax-breakdown-value">{money(taxBreakdown.sgst, note.currency)}</strong></div>}
-                {taxBreakdown.igst > 0 && <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">IGST</span><strong className="cn-tax-breakdown-value">{money(taxBreakdown.igst, note.currency)}</strong></div>}
-                <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">Tax adjustment</span><strong className="cn-tax-breakdown-value">{money(note.taxAmount, note.currency)}</strong></div>
-                {roundingAdjustment !== 0 && <div className="cn-tax-breakdown-item"><span className="cn-tax-breakdown-label">Rounding adjustment</span><strong className="cn-tax-breakdown-value">{money(roundingAdjustment, note.currency)}</strong></div>}
-              </div>
+              <table className="cn-detail-tax-breakdown"><tbody>
+                <tr><th scope="row" className="cn-tax-breakdown-label">Taxable credit</th><td className="cn-tax-breakdown-value">{money(taxBreakdown.taxable, note.currency)}</td></tr>
+                {taxBreakdown.cgst > 0 && <tr><th scope="row" className="cn-tax-breakdown-label">CGST</th><td className="cn-tax-breakdown-value">{money(taxBreakdown.cgst, note.currency)}</td></tr>}
+                {taxBreakdown.sgst > 0 && <tr><th scope="row" className="cn-tax-breakdown-label">SGST</th><td className="cn-tax-breakdown-value">{money(taxBreakdown.sgst, note.currency)}</td></tr>}
+                {taxBreakdown.igst > 0 && <tr><th scope="row" className="cn-tax-breakdown-label">IGST</th><td className="cn-tax-breakdown-value">{money(taxBreakdown.igst, note.currency)}</td></tr>}
+                <tr><th scope="row" className="cn-tax-breakdown-label">Tax adjustment</th><td className="cn-tax-breakdown-value">{money(note.taxAmount, note.currency)}</td></tr>
+                {roundingAdjustment !== 0 && <tr><th scope="row" className="cn-tax-breakdown-label">Rounding adjustment</th><td className="cn-tax-breakdown-value">{money(roundingAdjustment, note.currency)}</td></tr>}
+              </tbody></table>
               <div className="cn-detail-total"><span className="cn-detail-total-label">Total credit</span><strong className="cn-detail-total-value">{money(note.total, note.currency)}</strong></div>
             </div>
           </section>

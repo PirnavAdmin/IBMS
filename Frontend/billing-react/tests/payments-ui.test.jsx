@@ -212,6 +212,7 @@ test('Validation covers amount, method details, dates and reversal limits',async
  assert.throws(()=>paymentSchema.validateSync({...form,method:'Card',reference:'R',providerName:'OtherProvider'}));
  for(const badBank of ['canara bank 123^%$#*$', 'HDFC@Bank!', 'SBI<script>'])assert.throws(()=>paymentSchema.validateSync({...form,method:'BankTransfer',reference:'REF-1',bankName:badBank}), `Invalid bankName accepted: ${badBank}`);
  for(const goodBank of ['Jammu & Kashmir Bank', 'Shamrao Vithal Co-operative Bank (SVC Bank)', 'Canara Bank 123'])assert.doesNotThrow(()=>paymentSchema.validateSync({...form,method:'BankTransfer',reference:'REF-1',bankName:goodBank}));
+ assert.throws(()=>paymentSchema.validateSync({...form,method:'BankTransfer',reference:'36762384289734827389472983478927349872938479827349'}), /must not exceed 36 characters/i);
  assert.deepEqual(RECORD_PAYMENT_METHODS,['Cash','BankTransfer','InternetBanking','UPI','Card','Cheque']);
  assert.deepEqual(CARD_PROVIDER_OPTIONS,['Credit Card','Debit Card']);
  assert.deepEqual(methodFields.BankTransfer,['reference','bankName']);
