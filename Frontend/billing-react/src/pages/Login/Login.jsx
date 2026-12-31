@@ -54,9 +54,22 @@ import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
 // LOGIN VALIDATION
 // ============================================================
 
+const loginIdentifierSchema = yup
+  .string()
+  .transform((value) => (typeof value === 'string' ? value.trim() : ''))
+  .required('Email or username is required')
+  .test('valid-identifier', 'Enter a valid email address or username (min 3 characters, no spaces).', (value) => {
+    if (!value) return false;
+    if (/\s/.test(value)) return false;
+    if (value.includes('@')) {
+      return workEmailSchema().isValidSync(value);
+    }
+    return /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$/.test(value);
+  });
+
 const loginSchema = yup
   .object({
-    email: workEmailSchema(),
+    email: loginIdentifierSchema,
 
     password: yup
       .string()
@@ -292,7 +305,7 @@ export const Login = () => {
       if (status === 401) {
         setApiError(
           error?.response?.data?.message ||
-          'Invalid email or password.'
+          'Invalid email/username or password.'
         );
 
         return;
@@ -1013,7 +1026,7 @@ export const Login = () => {
 
               <Stack spacing={1.4}>
 
-                {/* EMAIL */}
+                {/* EMAIL OR USERNAME */}
 
                 <Box>
 
@@ -1021,7 +1034,7 @@ export const Login = () => {
                     className="billing-auth-input-label"
                     htmlFor="email"
                   >
-                    Work email<span className="billing-auth-required" aria-hidden="true"> *</span>
+                    Email or Username<span className="billing-auth-required" aria-hidden="true"> *</span>
                   </label>
 
                   <TextField
@@ -1029,9 +1042,9 @@ export const Login = () => {
                     size="small"
                     id="email"
                     required
-                    type="email"
-                    placeholder="name@company.com"
-                    autoComplete="email"
+                    type="text"
+                    placeholder="name@company.com or username"
+                    autoComplete="username"
                     disabled={isSubmitting}
                     {...register('email')}
                     error={Boolean(errors.email)}
@@ -1130,7 +1143,7 @@ export const Login = () => {
                     }
                     label={
                       <span className="billing-auth-remember-label">
-                        Remember email
+                        Remember email / username
                       </span>
                     }
                     sx={{

@@ -211,8 +211,39 @@ public class UserAdministrationService : IUserAdministrationService
                     return (false, "Another user is already registered with this email address.", null);
                 }
                 user.Email = normalizedEmail;
-                user.Username = normalizedEmail;
+                if (string.IsNullOrWhiteSpace(user.Username) ||
+                    user.Username.Contains('@', StringComparison.Ordinal))
+                {
+                    user.Username = normalizedEmail;
+                }
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Username))
+        {
+            var normalizedUsername = request.Username.Trim().ToLowerInvariant();
+            if (!string.Equals(normalizedUsername, user.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                var usernameValidation = ValidateUsername(normalizedUsername);
+                if (!usernameValidation.IsValid)
+                {
+                    return (false, usernameValidation.ErrorMessage, null);
+                }
+            }
+
+            var duplicateByUsername = await _userRepository.GetByUsernameAsync(normalizedUsername);
+            if (duplicateByUsername != null && duplicateByUsername.Id != id)
+            {
+                return (false, "This username is already taken. Please choose another username.", null);
+            }
+
+            var duplicateByEmail = await _userRepository.GetByEmailAsync(normalizedUsername);
+            if (duplicateByEmail != null && duplicateByEmail.Id != id)
+            {
+                return (false, "This username conflicts with another user's email address.", null);
+            }
+
+            user.Username = normalizedUsername;
         }
 
         if (request.TenantId.HasValue)
@@ -568,6 +599,27 @@ public class UserAdministrationService : IUserAdministrationService
         if (hasSpecialChars || !startsWithLetter)
         {
             return (false, "Full Name should not contain special characters.");
+        }
+
+        return (true, string.Empty);
+    }
+
+    public static (bool IsValid, string ErrorMessage) ValidateUsername(string? username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return (false, "Username is required.");
+        }
+
+        var trimmed = username.Trim();
+        if (trimmed.Length < 3 || trimmed.Length > 50)
+        {
+            return (false, "Username must be between 3 and 50 characters.");
+        }
+
+        if (!Regex.IsMatch(trimmed, @"^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$"))
+        {
+            return (false, "Username can only contain letters, numbers, dots, underscores, and hyphens, and must start with a letter or number.");
         }
 
         return (true, string.Empty);

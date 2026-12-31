@@ -25,6 +25,7 @@ import { useCurrentUser, publishProfile } from '../../hooks/useCurrentUser';
 import { publishAppBranding } from '../../hooks/useAppBranding';
 import { BrandName, BRAND_FULL_NAME } from '../../components/BrandName';
 import { InvoiceBillingLogo } from '../../components/InvoiceBillingLogo';
+import { FeedbackSnackbar } from '../../components/FeedbackSnackbar';
 import { SettingsPageHeader } from './SettingsPageHeader';
 import './settings.css';
 
@@ -73,6 +74,7 @@ export function ProfileSettings() {
   const id = user?.userId ?? user?.UserId ?? user?.id ?? user?.Id;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || user?.Name || getDisplayName(user) || '');
+  const [username, setUsername] = useState(user?.username || user?.Username || '');
   const [email, setEmail] = useState(user?.email || user?.Email || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -90,6 +92,7 @@ export function ProfileSettings() {
   useEffect(() => {
     if (!editing) {
       setName(user?.name || user?.Name || getDisplayName(user) || '');
+      setUsername(user?.username || user?.Username || '');
       setEmail(user?.email || user?.Email || '');
       setCurrentPassword('');
       setOtpSent(false);
@@ -115,10 +118,26 @@ export function ProfileSettings() {
   const { normalized: normalizedCompanyInput, error: companyInputError } = companyNameInput.trim()
     ? normalizeAndValidateCompanyName(companyNameInput)
     : { normalized: '', error: '' };
-  const valid = name.trim().length > 0 && name.trim().length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && (!company || (!companyInputError && Boolean(normalizedCompanyInput)));
+  const trimmedUsername = username.trim().toLowerCase();
+  const isUsernameValid =
+    !trimmedUsername ||
+    trimmedUsername === savedEmail ||
+    trimmedUsername === email.trim().toLowerCase() ||
+    /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$/.test(trimmedUsername);
+  const usernameError = !isUsernameValid
+    ? 'Username must be 3–50 characters (letters, numbers, dots, underscores, or hyphens) and start with a letter or number.'
+    : '';
+
+  const valid =
+    name.trim().length > 0 &&
+    name.trim().length <= 100 &&
+    isUsernameValid &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+    (!company || (!companyInputError && Boolean(normalizedCompanyInput)));
 
   const startEdit = () => {
     setName(user?.name || user?.Name || getDisplayName(user) || '');
+    setUsername(user?.username || user?.Username || '');
     setEmail(user?.email || user?.Email || '');
     setCompanyNameInput(company || '');
     setCurrentPassword('');
@@ -133,6 +152,7 @@ export function ProfileSettings() {
 
   const cancelEdit = () => {
     setName(user?.name || user?.Name || getDisplayName(user) || '');
+    setUsername(user?.username || user?.Username || '');
     setEmail(user?.email || user?.Email || '');
     setCurrentPassword('');
     setShowPassword(false);
@@ -191,6 +211,7 @@ export function ProfileSettings() {
 
         const confirmRes = await apiClient.post('/api/auth/profile/email-change/confirm', {
           name: name.trim(),
+          username: trimmedUsername || undefined,
           newEmail: email.trim(),
           otp: otp.trim(),
         });
@@ -202,12 +223,14 @@ export function ProfileSettings() {
         const current = authApi.getCurrentUser();
         const updatedProfile = payload.data || {};
         const updatedName = updatedProfile.name ?? updatedProfile.Name ?? name.trim();
+        const updatedUsername = updatedProfile.username ?? updatedProfile.Username ?? (trimmedUsername || current?.username || '');
         const updatedEmail = updatedProfile.email ?? updatedProfile.Email ?? email.trim().toLowerCase();
-        publishProfile({ ...current, name: updatedName, email: updatedEmail });
+        publishProfile({ ...current, name: updatedName, username: updatedUsername, email: updatedEmail });
         const updatedCompany = await persistTenantCompanyNameIfChanged(normalizedCompanyInput || company);
         publishProfile({
           ...current,
           name: updatedName,
+          username: updatedUsername,
           email: updatedEmail,
           ...(updatedCompany ? { companyName: updatedCompany, tenantName: updatedCompany } : {}),
         });
@@ -241,17 +264,20 @@ export function ProfileSettings() {
       }
       const result = await userRoleAdministrationService.updateUser(id, {
         name: name.trim(),
+        username: trimmedUsername || undefined,
         email: email.trim(),
         applicationId,
       });
       const current = authApi.getCurrentUser();
       const updatedName = result.data?.name ?? result.data?.Name ?? name.trim();
+      const updatedUsername = result.data?.username ?? result.data?.Username ?? (trimmedUsername || current?.username || '');
       const updatedEmail = result.data?.email ?? result.data?.Email ?? email.trim();
-      publishProfile({ ...current, name: updatedName, email: updatedEmail });
+      publishProfile({ ...current, name: updatedName, username: updatedUsername, email: updatedEmail });
       const updatedCompany = await persistTenantCompanyNameIfChanged(normalizedCompanyInput || company);
       publishProfile({
         ...current,
         name: updatedName,
+        username: updatedUsername,
         email: updatedEmail,
         ...(updatedCompany ? { companyName: updatedCompany, tenantName: updatedCompany } : {}),
       });
@@ -622,11 +648,18 @@ export function ProfileSettings() {
         )}
       </SettingsPageHeader>
 
-      {saved && (
-        <Alert severity="success" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setSaved(false)}>
-          Profile updated successfully.
-        </Alert>
-      )}
+      <FeedbackSnackbar
+        message={saved ? 'Profile updated successfully.' : ''}
+        onClose={() => setSaved(false)}
+      />
+      <FeedbackSnackbar
+        message={companyNotice}
+        onClose={() => setCompanyNotice('')}
+      />
+      <FeedbackSnackbar
+        message={logoNotice}
+        onClose={() => setLogoNotice('')}
+      />
       {error && (
         <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setError('')}>
           {error}
@@ -664,6 +697,22 @@ export function ProfileSettings() {
                   inputProps={{ maxLength: 100 }}
                   onChange={event => setName(event.target.value)}
                   helperText="Enter your official name as shown on invoices and audit records."
+                />
+              </div>
+              <div className="profile-form-field">
+                <TextField
+                  fullWidth
+                  label="Username"
+                  value={username}
+                  disabled={busy || otpSent}
+                  error={Boolean(usernameError)}
+                  placeholder="e.g. sumanth.admin"
+                  inputProps={{ maxLength: 50, 'aria-label': 'Username' }}
+                  onChange={event => {
+                    setUsername(event.target.value.replace(/\s/g, ''));
+                    setError('');
+                  }}
+                  helperText={usernameError || 'You can sign in using either your email or username with the same password.'}
                 />
               </div>
               <div className="profile-form-field">
@@ -829,6 +878,10 @@ export function ProfileSettings() {
               <strong className="profile-detail-value">{displayName}</strong>
             </div>
             <div className="profile-detail-item">
+              <span className="profile-detail-label">Username</span>
+              <strong className="profile-detail-value">{user?.username || user?.Username || 'Not set'}</strong>
+            </div>
+            <div className="profile-detail-item">
               <span className="profile-detail-label">Email Address</span>
               <strong className="profile-detail-value">{user?.email || user?.Email || 'Not available'}</strong>
             </div>
@@ -882,11 +935,6 @@ export function ProfileSettings() {
           )}
         </div>
 
-        {companyNotice && (
-          <Alert severity="success" icon={<CheckCircleOutline />} sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setCompanyNotice('')}>
-            {companyNotice}
-          </Alert>
-        )}
         {companyError && (
           <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setCompanyError('')}>
             {companyError}
@@ -1025,11 +1073,6 @@ export function ProfileSettings() {
           </Button>
         </div>
 
-        {logoNotice && (
-          <Alert severity="success" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setLogoNotice('')}>
-            {logoNotice}
-          </Alert>
-        )}
         {logoError && (
           <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }} onClose={() => setLogoError('')}>
             {logoError}

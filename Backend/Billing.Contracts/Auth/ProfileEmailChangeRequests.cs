@@ -26,4 +26,7 @@ public class ConfirmProfileEmailChangeRequest
 
     [MaxLength(100)]
     public string? Name { get; set; }
+
+    [MaxLength(50)]
+    public string? Username { get; set; }
 }

@@ -2373,7 +2373,8 @@ public class AuthService
         int userId,
         string newEmail,
         string otp,
-        string? name = null)
+        string? name = null,
+        string? username = null)
     {
         if (userId <= 0)
         {
@@ -2443,8 +2444,34 @@ public class AuthService
         _profileEmailChangeOtpStore.TryRemove(key, out _);
 
         user.Email = normalizedNewEmail;
-        if (string.IsNullOrWhiteSpace(user.Username) ||
-            user.Username.Contains('@', StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            var normalizedUsername = username.Trim().ToLowerInvariant();
+            if (!string.Equals(normalizedUsername, normalizedNewEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                if (normalizedUsername.Length < 3 || normalizedUsername.Length > 50 ||
+                    !Regex.IsMatch(normalizedUsername, @"^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$"))
+                {
+                    return (false, "Username must be 3–50 characters and can only contain letters, numbers, dots, underscores, and hyphens.", null);
+                }
+            }
+
+            var dupUsername = await _userRepository.GetByUsernameAsync(normalizedUsername);
+            if (dupUsername != null && dupUsername.Id != userId)
+            {
+                return (false, "This username is already taken. Please choose another username.", null);
+            }
+
+            var dupEmail = await _userRepository.GetByEmailAsync(normalizedUsername);
+            if (dupEmail != null && dupEmail.Id != userId)
+            {
+                return (false, "This username conflicts with another user's email address.", null);
+            }
+
+            user.Username = normalizedUsername;
+        }
+        else if (string.IsNullOrWhiteSpace(user.Username) ||
+                 user.Username.Contains('@', StringComparison.Ordinal))
         {
             user.Username = normalizedNewEmail;
         }

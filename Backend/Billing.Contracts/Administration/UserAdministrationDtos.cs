@@ -48,6 +48,8 @@ public class UpdateUserRequest
 {
     public string Name { get; set; } = string.Empty;
 
+    public string? Username { get; set; }
+
     [RegularExpression(@"^[a-zA-Z0-9]+([._+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$", ErrorMessage = "Special characters are not allowed in the email address format.")]
     public string Email { get; set; } = string.Empty;
     public string? Password { get; set; }

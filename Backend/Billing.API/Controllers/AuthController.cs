@@ -428,7 +428,8 @@ public class AuthController : ControllerBase
             userId,
             request.NewEmail,
             request.Otp,
-            request.Name);
+            request.Name,
+            request.Username);
 
         if (!success || profile == null)
         {
