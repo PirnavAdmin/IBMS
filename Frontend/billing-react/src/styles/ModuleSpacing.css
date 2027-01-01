@@ -23,7 +23,9 @@
     .settings-page,
     .module-placeholder,
     .integrations-page,
-    .background-jobs-page
+    .background-jobs-page,
+    .subscriptions-page,
+    .audit-page
   ),
   .app-layout > .app-layout-main > .app-layout-content > :is(.bd-shell, .tax-module) > main,
   .app-layout > .app-layout-main > .app-layout-content > fieldset > main.quotation-page {
@@ -73,7 +75,9 @@
     .settings-page,
     .module-placeholder,
     .integrations-page,
-    .background-jobs-page
+    .background-jobs-page,
+    .subscriptions-page,
+    .audit-page
   ),
   .app-layout > .app-layout-main > .app-layout-content > fieldset > main.quotation-page {
     min-height: 100%;

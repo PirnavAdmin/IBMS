@@ -206,17 +206,23 @@ export function ExportJobStatus() {
           : <>
             <section className="export-job-create">
               <h2>Create an export</h2>
-              <TextField select label="Data" value={jobType} onChange={event => setJobType(event.target.value)} size="small"
-                SelectProps={{ MenuProps: {
-                  anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
-                  transformOrigin: { vertical: 'top', horizontal: 'left' },
-                  PaperProps: { sx: { mt: '8px !important' } },
-                } }}>
-                {availableJobTypes.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-              </TextField>
-              <TextField select label="Format" value={exportFormat} onChange={event => setExportFormat(event.target.value)} size="small">
-                {formats.map(value => <MenuItem key={value} value={value}>{value}</MenuItem>)}
-              </TextField>
+              <div className="export-job-field">
+                <label htmlFor="export-job-data">Data</label>
+                <TextField id="export-job-data" select value={jobType} onChange={event => setJobType(event.target.value)} size="small"
+                  SelectProps={{ MenuProps: {
+                    anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                    transformOrigin: { vertical: 'top', horizontal: 'left' },
+                    PaperProps: { sx: { mt: '8px !important' } },
+                  } }}>
+                  {availableJobTypes.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+                </TextField>
+              </div>
+              <div className="export-job-field">
+                <label htmlFor="export-job-format">Format</label>
+                <TextField id="export-job-format" select value={exportFormat} onChange={event => setExportFormat(event.target.value)} size="small">
+                  {formats.map(value => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+                </TextField>
+              </div>
               <Button variant="contained" disabled={createJob.isPending || !availableJobTypes.length} onClick={() => { setFeedback(null); createJob.mutate(); }}>
                 {createJob.isPending ? 'Queueing…' : 'Queue export'}
               </Button>

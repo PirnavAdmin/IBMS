@@ -25,9 +25,12 @@
 .background-job-countdown { display: block; margin-top: 4px; color: var(--primary, #68462f); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .background-job-message { overflow-wrap: anywhere; margin: 0 0 14px; color: var(--text-secondary, #806b5b); font-size: 12px; }
 .background-job-message.is-error, .export-job-error { color: #b42318; }
-.export-job-create { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.export-job-create h2 { margin-right: auto; }
+.export-job-create { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; }
+.export-job-create h2 { margin-right: auto; align-self: center; }
+.export-job-field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+.export-job-field label { font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--primary, #68462f); }
 .export-job-create .MuiTextField-root { min-width: 150px; }
+.export-job-create > .MuiButton-root { height: 40px; }
 .export-job-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .export-job-list-heading > div { display: flex; gap: 10px; }
 .export-job-list-heading .MuiTextField-root { min-width: 145px; }

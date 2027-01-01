@@ -2,15 +2,15 @@
   min-height: 100%;
   width: 100%;
   box-sizing: border-box;
-  padding: 24px clamp(16px, 2vw, 28px) 32px;
+  padding: 24px clamp(12px, 1.1vw, 16px) 32px;
   color: var(--text-primary, #2f2523);
-  background: #fffaf2;
+  background: var(--workspace-surface, #fffaf2);
 }
 
 .subscriptions-shell {
   width: 100%;
-  max-width: 1800px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
