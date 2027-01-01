@@ -39,6 +39,11 @@ import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined';
 import SubscriptionsOutlined from '@mui/icons-material/SubscriptionsOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import CancelOutlined from '@mui/icons-material/CancelOutlined';
+import HourglassEmptyOutlined from '@mui/icons-material/HourglassEmptyOutlined';
+import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
+import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
+import ErrorOutline from '@mui/icons-material/ErrorOutline';
+import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import { subscriptionService } from './subscriptionService.js';
 import { SubscriptionReminderSettingsPanel } from './SubscriptionReminderSettingsPanel.jsx';
 import { SearchField } from '../../components/SearchField.jsx';
@@ -355,13 +360,13 @@ export function SubscriptionsPage() {
   };
 
   const kpiCards = summary ? [
-    { key: 'All', label: 'Total', value: summary.totalCount, expiring: false },
-    { key: 'Active', label: 'Active', value: summary.activeCount, expiring: false },
-    { key: 'PendingPayment', label: 'Pending Payment', value: summary.pendingPaymentCount, expiring: false },
-    { key: 'ReadyForActivation', label: 'Ready for Activation', value: summary.readyForActivationCount, expiring: false },
-    { key: 'ExpiringSoon', label: 'Expiring Soon (7d)', value: summary.expiringSoonCount, expiring: true },
-    { key: 'Expired', label: 'Expired', value: summary.expiredCount, expiring: false },
-    { key: 'Suspended', label: 'Suspended', value: summary.suspendedCount, expiring: false },
+    { key: 'All', label: 'Total', value: summary.totalCount, expiring: false, tone: 'total', icon: <LayersOutlined fontSize="small" /> },
+    { key: 'Active', label: 'Active', value: summary.activeCount, expiring: false, tone: 'active', icon: <CheckCircleOutline fontSize="small" /> },
+    { key: 'PendingPayment', label: 'Pending Payment', value: summary.pendingPaymentCount, expiring: false, tone: 'pending', icon: <HourglassEmptyOutlined fontSize="small" /> },
+    { key: 'ReadyForActivation', label: 'Ready to Activate', value: summary.readyForActivationCount, expiring: false, tone: 'ready', icon: <RocketLaunchOutlined fontSize="small" /> },
+    { key: 'ExpiringSoon', label: 'Expiring (7d)', value: summary.expiringSoonCount, expiring: true, tone: 'expiring', icon: <WarningAmberOutlined fontSize="small" /> },
+    { key: 'Expired', label: 'Expired', value: summary.expiredCount, expiring: false, tone: 'expired', icon: <ErrorOutline fontSize="small" /> },
+    { key: 'Suspended', label: 'Suspended', value: summary.suspendedCount, expiring: false, tone: 'suspended', icon: <PauseCircleOutline fontSize="small" /> },
   ] : [];
 
   const handleKpiClick = (kpi) => {
@@ -463,10 +468,13 @@ export function SubscriptionsPage() {
                     <button
                       key={kpi.label}
                       type="button"
-                      className={`subscriptions-kpi-card${isActive ? ' is-active' : ''}`}
+                      className={`subscriptions-kpi-card tone-${kpi.tone}${isActive ? ' is-active' : ''}`}
                       onClick={() => handleKpiClick(kpi)}
                     >
-                      <div className="subscriptions-kpi-label">{kpi.label}</div>
+                      <div className="subscriptions-kpi-top">
+                        <span className="subscriptions-kpi-label">{kpi.label}</span>
+                        <span className="subscriptions-kpi-icon" aria-hidden="true">{kpi.icon}</span>
+                      </div>
                       <div className="subscriptions-kpi-value">{kpi.value}</div>
                     </button>
                   );
@@ -474,73 +482,73 @@ export function SubscriptionsPage() {
               </div>
             )}
 
-            <div className="subscriptions-toolbar">
-              <div className="subscriptions-toolbar-search">
-                <SearchField
-                  fullWidth
-                  size="small"
-                  label="Search subscriptions"
-                  placeholder="Search code, customer, or software..."
-                  value={search}
-                  onChange={(val) => {
-                    setSearch(val);
-                    setPageNumber(1);
-                  }}
-                />
-              </div>
-
-              <FilterSelectField
-                select
-                size="small"
-                label="Status"
-                value={expiringSoonOnly ? 'ExpiringSoon' : statusFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === 'ExpiringSoon') {
-                    setExpiringSoonOnly(true);
-                    setStatusFilter('Active');
-                  } else {
-                    setExpiringSoonOnly(false);
-                    setStatusFilter(v);
-                  }
-                  setPageNumber(1);
-                }}
-                sx={{ minWidth: 210 }}
-              >
-                <MenuItem value="All">All Statuses</MenuItem>
-                <MenuItem value="Active">Active</MenuItem>
-                <MenuItem value="ExpiringSoon">Expiring Soon (7 days)</MenuItem>
-                <MenuItem value="ReadyForActivation">Ready for Activation</MenuItem>
-                <MenuItem value="PendingPayment">Pending Payment</MenuItem>
-                <MenuItem value="RenewalPending">Renewal Pending</MenuItem>
-                <MenuItem value="Expired">Expired</MenuItem>
-                <MenuItem value="Suspended">Suspended</MenuItem>
-                <MenuItem value="Cancelled">Cancelled</MenuItem>
-              </FilterSelectField>
-
-              {hasSubFilters && (
-                <Button
-                  type="button"
-                  variant="text"
-                  startIcon={<RestartAltOutlined />}
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('All');
-                    setExpiringSoonOnly(false);
-                    setPageNumber(1);
-                  }}
-                >
-                  Reset
-                </Button>
-              )}
-            </div>
-
             {error ? (
               <DashboardErrorState title="Unable to load subscriptions" message={error} onRetry={loadSubscriptions} />
             ) : (
-              <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+              <div className="subscriptions-panel">
+                <div className="subscriptions-toolbar">
+                  <div className="subscriptions-toolbar-search">
+                    <SearchField
+                      fullWidth
+                      size="small"
+                      label="Search subscriptions"
+                      placeholder="Search code, customer, or software..."
+                      value={search}
+                      onChange={(val) => {
+                        setSearch(val);
+                        setPageNumber(1);
+                      }}
+                    />
+                  </div>
+
+                  <FilterSelectField
+                    select
+                    size="small"
+                    label="Status"
+                    value={expiringSoonOnly ? 'ExpiringSoon' : statusFilter}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === 'ExpiringSoon') {
+                        setExpiringSoonOnly(true);
+                        setStatusFilter('Active');
+                      } else {
+                        setExpiringSoonOnly(false);
+                        setStatusFilter(v);
+                      }
+                      setPageNumber(1);
+                    }}
+                    sx={{ minWidth: 210 }}
+                  >
+                    <MenuItem value="All">All Statuses</MenuItem>
+                    <MenuItem value="Active">Active</MenuItem>
+                    <MenuItem value="ExpiringSoon">Expiring Soon (7 days)</MenuItem>
+                    <MenuItem value="ReadyForActivation">Ready for Activation</MenuItem>
+                    <MenuItem value="PendingPayment">Pending Payment</MenuItem>
+                    <MenuItem value="RenewalPending">Renewal Pending</MenuItem>
+                    <MenuItem value="Expired">Expired</MenuItem>
+                    <MenuItem value="Suspended">Suspended</MenuItem>
+                    <MenuItem value="Cancelled">Cancelled</MenuItem>
+                  </FilterSelectField>
+
+                  {hasSubFilters && (
+                    <Button
+                      type="button"
+                      variant="text"
+                      startIcon={<RestartAltOutlined />}
+                      onClick={() => {
+                        setSearch('');
+                        setStatusFilter('All');
+                        setExpiringSoonOnly(false);
+                        setPageNumber(1);
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  )}
+                </div>
+
                 {loading && <LinearProgress />}
-                <TableContainer>
+                <TableContainer className="subscriptions-table-wrap">
                   <Table size="small" aria-label="Software subscriptions">
                     <TableHead>
                       <TableRow>
@@ -565,8 +573,8 @@ export function SubscriptionsPage() {
                       ) : (
                         subscriptions.map((sub) => (
                           <TableRow key={sub.id} hover>
-                            <TableCell sx={{ fontWeight: 700 }}>{sub.subscriptionCode}</TableCell>
-                            <TableCell>{sub.customerName}</TableCell>
+                            <TableCell className="subscriptions-code-cell">{sub.subscriptionCode}</TableCell>
+                            <TableCell sx={{ fontWeight: 600 }}>{sub.customerName}</TableCell>
                             <TableCell>{sub.softwareProductName}</TableCell>
                             <TableCell>{sub.billingCycle}</TableCell>
                             <TableCell>
@@ -594,6 +602,7 @@ export function SubscriptionsPage() {
                                 variant="outlined"
                                 startIcon={<VisibilityOutlined fontSize="small" />}
                                 onClick={() => openDetails(sub.id)}
+                                sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, py: 0.35 }}
                               >
                                 View
                               </Button>
@@ -604,7 +613,7 @@ export function SubscriptionsPage() {
                     </TableBody>
                   </Table>
                 </TableContainer>
-                <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+                <div className="subscriptions-pagination">
                   <WorkspacePagination
                     page={pageNumber}
                     pageSize={pageSize}
@@ -617,8 +626,8 @@ export function SubscriptionsPage() {
                       setPageNumber(1);
                     }}
                   />
-                </Box>
-              </Paper>
+                </div>
+              </div>
             )}
           </>
         )}
@@ -632,48 +641,48 @@ export function SubscriptionsPage() {
 
         {activeTab === 'triggers' && (
           <>
-            <div className="subscriptions-toolbar">
-              <FilterSelectField
-                select
-                size="small"
-                label="Event Type"
-                value={triggerEventType}
-                onChange={(e) => {
-                  setTriggerEventType(e.target.value);
-                  setTriggerPage(1);
-                }}
-                sx={{ minWidth: 230 }}
-              >
-                {EVENT_TYPES.map((et) => (
-                  <MenuItem key={et} value={et}>{et === 'All' ? 'All Event Types' : et}</MenuItem>
-                ))}
-              </FilterSelectField>
-
-              <FilterSelectField
-                select
-                size="small"
-                label="Delivery Status"
-                value={triggerDeliveryStatus}
-                onChange={(e) => {
-                  setTriggerDeliveryStatus(e.target.value);
-                  setTriggerPage(1);
-                }}
-                sx={{ minWidth: 200 }}
-              >
-                <MenuItem value="All">All Delivery Statuses</MenuItem>
-                <MenuItem value="Delivered">Delivered</MenuItem>
-                <MenuItem value="Pending">Pending</MenuItem>
-                <MenuItem value="Failed">Failed</MenuItem>
-                <MenuItem value="DeadLetter">DeadLetter</MenuItem>
-              </FilterSelectField>
-            </div>
-
             {error ? (
               <DashboardErrorState title="Unable to load trigger logs" message={error} onRetry={loadTriggers} />
             ) : (
-              <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+              <div className="subscriptions-panel">
+                <div className="subscriptions-toolbar">
+                  <FilterSelectField
+                    select
+                    size="small"
+                    label="Event Type"
+                    value={triggerEventType}
+                    onChange={(e) => {
+                      setTriggerEventType(e.target.value);
+                      setTriggerPage(1);
+                    }}
+                    sx={{ minWidth: 230 }}
+                  >
+                    {EVENT_TYPES.map((et) => (
+                      <MenuItem key={et} value={et}>{et === 'All' ? 'All Event Types' : et}</MenuItem>
+                    ))}
+                  </FilterSelectField>
+
+                  <FilterSelectField
+                    select
+                    size="small"
+                    label="Delivery Status"
+                    value={triggerDeliveryStatus}
+                    onChange={(e) => {
+                      setTriggerDeliveryStatus(e.target.value);
+                      setTriggerPage(1);
+                    }}
+                    sx={{ minWidth: 200 }}
+                  >
+                    <MenuItem value="All">All Delivery Statuses</MenuItem>
+                    <MenuItem value="Delivered">Delivered</MenuItem>
+                    <MenuItem value="Pending">Pending</MenuItem>
+                    <MenuItem value="Failed">Failed</MenuItem>
+                    <MenuItem value="DeadLetter">DeadLetter</MenuItem>
+                  </FilterSelectField>
+                </div>
+
                 {loading && <LinearProgress />}
-                <TableContainer>
+                <TableContainer className="subscriptions-table-wrap">
                   <Table size="small" aria-label="Subscription trigger logs">
                     <TableHead>
                       <TableRow>
@@ -699,7 +708,7 @@ export function SubscriptionsPage() {
                           <TableRow key={t.id} hover>
                             <TableCell>{formatUtcDateTime(t.eventDateUtc)}</TableCell>
                             <TableCell sx={{ fontWeight: 700 }}>{t.EventType || t.eventType}</TableCell>
-                            <TableCell>{t.subscriptionCode || `#${t.subscriptionId}`}</TableCell>
+                            <TableCell className="subscriptions-code-cell">{t.subscriptionCode || `#${t.subscriptionId}`}</TableCell>
                             <TableCell>{t.softwareProductName}</TableCell>
                             <TableCell>
                               <StatusPill label={t.deliveryStatus} palette={DELIVERY_BADGE} />
@@ -716,6 +725,7 @@ export function SubscriptionsPage() {
                                   startIcon={<ReplayOutlined fontSize="small" />}
                                   disabled={retryingId === t.id}
                                   onClick={() => handleRetryTrigger(t.id)}
+                                  sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, py: 0.35 }}
                                 >
                                   {retryingId === t.id ? 'Retrying...' : 'Retry'}
                                 </Button>
@@ -727,7 +737,7 @@ export function SubscriptionsPage() {
                     </TableBody>
                   </Table>
                 </TableContainer>
-                <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+                <div className="subscriptions-pagination">
                   <WorkspacePagination
                     page={triggerPage}
                     pageSize={triggerPageSize}
@@ -740,8 +750,8 @@ export function SubscriptionsPage() {
                       setTriggerPage(1);
                     }}
                   />
-                </Box>
-              </Paper>
+                </div>
+              </div>
             )}
           </>
         )}

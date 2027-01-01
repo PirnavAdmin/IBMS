@@ -22,6 +22,7 @@ import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
+import SubscriptionsOutlined from '@mui/icons-material/SubscriptionsOutlined';
 import { InvoiceBillingLogo } from '../InvoiceBillingLogo';
 import { isPlatformAdmin, platformNavigation } from '../../pages/Platform/platformAccess';
 import { customerPortalNavigation, dashboardNavigation } from '../../data/dashboardNavigation';
@@ -35,6 +36,7 @@ const iconMap = {
   payment: PaymentsOutlined,
   customer: PeopleOutline,
   product: Inventory2Outlined,
+  subscription: SubscriptionsOutlined,
   'purchase-request': ShoppingBagOutlined,
   credit: RequestQuoteOutlined,
   template: BrandingWatermarkOutlined,

@@ -11,7 +11,7 @@ export const dashboardNavigation = [
       { id: 'payments', label: 'Payments', icon: 'payment', route: '/payments', permission: 'payments.view' },
       { id: 'customers', label: 'Customers', icon: 'customer', route: '/customers', permission: 'customers.view' },
       { id: 'products', label: 'Products & Services', icon: 'product', route: '/products', permission: 'products.view' },
-      { id: 'subscriptions', label: 'Subscriptions', icon: 'product', route: '/subscriptions', permission: 'invoices.view' },
+      { id: 'subscriptions', label: 'Subscriptions', icon: 'subscription', route: '/subscriptions', permission: 'invoices.view' },
       { id: 'credit-notes', label: 'Credit Notes', icon: 'credit', route: '/credit-notes', permission: 'creditnotes.view' },
     ],
   },
